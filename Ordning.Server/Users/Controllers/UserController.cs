@@ -119,7 +119,7 @@ namespace Ordning.Server.Users.Controllers
 
         /// <summary>
         /// Changes the signed-in user's own password once the current one is checked, and ends their other
-        /// sessions at their next refresh; this one carries on. A wrong current password is a 401 with no bearer
+        /// sessions at their next request; this one carries on. A wrong current password is a 401 with no bearer
         /// challenge, so the sign-in delay counts it while the browser keeps its session.
         /// </summary>
         /// <param name="request">The current and the new password.</param>
@@ -134,7 +134,7 @@ namespace Ordning.Server.Users.Controllers
         {
             await _userService.UpdatePasswordAsync(
                 HttpContext.GetUserGuid(),
-                HttpContext.GetRefreshFamilyId(),
+                HttpContext.GetSessionFamilyId(),
                 request.CurrentPassword,
                 request.NewPassword);
 

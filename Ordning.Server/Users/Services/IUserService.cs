@@ -52,7 +52,7 @@ namespace Ordning.Server.Users.Services
         /// <param name="roles">The roles it starts with: <c>--create-user</c>'s; none from the web app, which sets
         /// roles only through <see cref="SetRolesAsync"/>.</param>
         /// <returns>The account created.</returns>
-        /// <exception cref="ArgumentException">The email, display name, password or a role is refused.</exception>
+        /// <exception cref="Exceptions.InvalidUserInputException">The email, display name, password or a role is refused.</exception>
         /// <exception cref="Exceptions.DuplicateEmailException">An account has the email already.</exception>
         Task<User> CreateUserAsync(string email, string displayName, string password, IReadOnlyList<string> roles);
 
@@ -64,32 +64,32 @@ namespace Ordning.Server.Users.Services
         /// <param name="currentPassword">The password the user typed.</param>
         /// <returns>The account.</returns>
         /// <exception cref="Auth.AuthenticatedUserException">The account no longer exists (answered 401).</exception>
-        /// <exception cref="Exceptions.WrongCurrentPasswordException">The password is not the account's (answered 401, counted as a guess).</exception>
+        /// <exception cref="Exceptions.WrongCurrentPasswordException">The password is not the account's.</exception>
         Task<User> CheckCurrentPasswordAsync(Guid userId, string currentPassword);
 
         /// <summary>
         /// Changes the signed-in user's password once the current one is checked, and ends the account's other
-        /// sessions at their next refresh; the session making the change carries on.
+        /// sessions at their next request; the session making the change carries on.
         /// </summary>
         /// <param name="userId">The signed-in account's id.</param>
-        /// <param name="currentFamilyId">The refresh-token family of the session making the change; null ends every session.</param>
+        /// <param name="currentFamilyId">The refresh-token family of the session making the change.</param>
         /// <param name="currentPassword">The password the account has now.</param>
         /// <param name="newPassword">The new password.</param>
         /// <returns>A task that completes when the password is changed.</returns>
-        /// <exception cref="ArgumentException">The new password breaks the policy.</exception>
+        /// <exception cref="Exceptions.InvalidUserInputException">The new password breaks the policy.</exception>
         /// <exception cref="Exceptions.WrongCurrentPasswordException">The current password is wrong.</exception>
         /// <exception cref="Auth.AuthenticatedUserException">The account no longer exists.</exception>
-        Task UpdatePasswordAsync(Guid userId, string? currentFamilyId, string currentPassword, string newPassword);
+        Task UpdatePasswordAsync(Guid userId, string currentFamilyId, string currentPassword, string newPassword);
 
         /// <summary>
         /// Sets an account's password without the current one, for whoever runs <c>--reset-password</c> on the
-        /// server, and ends every session of it at once (<c>sessions_ended_at</c>), since the old password may be
-        /// known to someone else.
+        /// server, and ends every session of it at its next request, since the old password may be known to
+        /// someone else.
         /// </summary>
         /// <param name="userId">The account's id.</param>
         /// <param name="newPassword">The new password.</param>
         /// <returns>False, changing nothing, when there is no such account or it has no password login.</returns>
-        /// <exception cref="ArgumentException">The new password breaks the policy.</exception>
+        /// <exception cref="Exceptions.InvalidUserInputException">The new password breaks the policy.</exception>
         Task<bool> ResetPasswordAsync(Guid userId, string newPassword);
 
         /// <summary>
@@ -100,7 +100,7 @@ namespace Ordning.Server.Users.Services
         /// <param name="userId">The account's id.</param>
         /// <param name="roles">The account's roles from now on.</param>
         /// <returns>False, changing nothing, when there is no such account.</returns>
-        /// <exception cref="ArgumentException">A role is not one of <see cref="Auth.UserRole"/>'s.</exception>
+        /// <exception cref="Exceptions.InvalidUserInputException">A role is not one of <see cref="Auth.UserRole.All"/>.</exception>
         /// <exception cref="Exceptions.LastAdminException">It would take admin from the last admin.</exception>
         Task<bool> SetRolesAsync(Guid userId, IEnumerable<string> roles);
     }

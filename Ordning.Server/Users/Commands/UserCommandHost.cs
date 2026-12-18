@@ -47,7 +47,10 @@ namespace Ordning.Server.Users.Commands
             await using (ServiceProvider services = BuildServices(connectionString))
             await using (AsyncServiceScope scope = services.CreateAsyncScope())
             {
-                UserCommand command = new UserCommand(scope.ServiceProvider.GetRequiredService<IUserService>(), console);
+                UserCommand command = new UserCommand(
+                    scope.ServiceProvider.GetRequiredService<IUserService>(),
+                    scope.ServiceProvider.GetRequiredService<IPasskeyService>(),
+                    console);
                 return await command.RunAsync(arguments);
             }
         }

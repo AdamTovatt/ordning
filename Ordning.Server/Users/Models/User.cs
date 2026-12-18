@@ -16,6 +16,7 @@ namespace Ordning.Server.Users.Models
         public required string DisplayName { get; init; }
 
         /// <summary>Gets the roles the account holds.</summary>
+        [Auth.UserRoles]
         public required IReadOnlyList<string> Roles { get; init; }
     }
 }

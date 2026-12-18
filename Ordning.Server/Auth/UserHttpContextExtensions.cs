@@ -28,5 +28,17 @@ namespace Ordning.Server.Auth
 
             return userGuid;
         }
+
+        /// <summary>
+        /// The refresh-token family of the signed-in user's session, from the access token. Every token the
+        /// session check lets through names one.
+        /// </summary>
+        /// <param name="httpContext">The request.</param>
+        /// <returns>The family's id.</returns>
+        /// <exception cref="AuthenticatedUserException">The token names no family (answered 401).</exception>
+        public static string GetSessionFamilyId(this HttpContext httpContext)
+        {
+            return SessionFamilyClaim.Of(httpContext.User.Claims) ?? throw new AuthenticatedUserException("Missing session family.");
+        }
     }
 }

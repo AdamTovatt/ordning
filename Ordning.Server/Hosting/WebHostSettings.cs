@@ -18,6 +18,9 @@ namespace Ordning.Server.Hosting
         /// <summary>Gets the reverse proxies trusted to name the client (<see cref="TrustedProxies"/>).</summary>
         public required IReadOnlyList<IPAddress> TrustedProxies { get; init; }
 
+        /// <summary>Gets the origin the web app is served at, which passkeys are bound to (<see cref="Hosting.AppBaseUrl"/>).</summary>
+        public required Uri AppBaseUrl { get; init; }
+
         /// <summary>
         /// Reads the settings from the variables in <see cref="EnvironmentVariables"/>, after checking that every
         /// one is set.
@@ -34,6 +37,7 @@ namespace Ordning.Server.Hosting
                 DatabaseConnectionString = EnvironmentVariables.DatabaseConnectionString.GetValue(),
                 JwtSecret = EnvironmentVariables.JwtSecret.GetValue(),
                 TrustedProxies = Hosting.TrustedProxies.Parse(EnvironmentVariables.TrustedProxyAddresses.GetValue()),
+                AppBaseUrl = Hosting.AppBaseUrl.Parse(EnvironmentVariables.AppBaseUrl.GetValue()),
             };
         }
     }

@@ -1,9 +1,9 @@
 namespace Ordning.Server.Auth
 {
     /// <summary>
-    /// The roles an account can hold, the one vocabulary for <c>[Authorize(Roles)]</c>, for validating a role
-    /// set and for the server's <c>--set-roles</c> command: <c>admin</c> manages users, <c>write</c> changes
-    /// items and locations. Every account can read.
+    /// The roles an account can hold, the one vocabulary for <c>[Authorize(Roles)]</c>, for checking a role set
+    /// (<c>UserFields.NormalizeRoles</c>), for the server's <c>--set-roles</c> command and for the API's
+    /// schema: <c>admin</c> manages users, <c>write</c> changes items and locations. Every account can read.
     /// </summary>
     public static class UserRole
     {
@@ -19,24 +19,7 @@ namespace Ordning.Server.Auth
         /// </summary>
         public const string WriteOrAdmin = Write + "," + Admin;
 
-        private static readonly string[] ValidRoles = { Admin, Write };
-
-        /// <summary>
-        /// Throws when <paramref name="role"/> is not one of the roles.
-        /// </summary>
-        /// <param name="role">The role to check.</param>
-        /// <exception cref="ArgumentException">The role is empty or not one of the roles.</exception>
-        public static void Validate(string? role)
-        {
-            if (string.IsNullOrWhiteSpace(role))
-            {
-                throw new ArgumentException("A role cannot be empty.");
-            }
-
-            if (!ValidRoles.Contains(role))
-            {
-                throw new ArgumentException($"Invalid role '{role}'. Allowed roles: {string.Join(", ", ValidRoles)}.");
-            }
-        }
+        /// <summary>Every role, in the order they are listed to people.</summary>
+        public static readonly IReadOnlyList<string> All = new[] { Admin, Write };
     }
 }

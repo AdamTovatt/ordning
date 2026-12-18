@@ -16,7 +16,7 @@ namespace Ordning.Server.Tests.Endpoints
         private const string NewPassword = "a brand new password";
 
         [Fact]
-        public async Task UpdateMyPassword_KeepsThisSessionAndEndsTheOthersAtTheirRefresh()
+        public async Task UpdateMyPassword_KeepsThisSessionAndEndsTheOthersAtTheirNextRequest()
         {
             User ada = await CreateAccountAsync("ada@example.com", new[] { UserRole.Write });
             AuthResponse laptop = await SignInAsync(ada.Email);
@@ -25,6 +25,8 @@ namespace Ordning.Server.Tests.Endpoints
             HttpResponseMessage response = await SendAsync(HttpMethod.Put, "/api/User/me/password", laptop.Token, new { currentPassword = Password, newPassword = NewPassword });
 
             Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Get, "/api/User/me", laptop.Token)).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await SendAsync(HttpMethod.Get, "/api/User/me", phone.Token)).StatusCode);
             Assert.Equal(HttpStatusCode.OK, (await PostRefreshAsync(laptop.RefreshToken!)).StatusCode);
             Assert.Equal(HttpStatusCode.Unauthorized, (await PostRefreshAsync(phone.RefreshToken!)).StatusCode);
             await SignInAsync(ada.Email, NewPassword);

@@ -50,7 +50,7 @@ namespace Ordning.Server.Users.Services
                 return LoginResult.Failed(LoginFailureReason.InvalidCredentials, attemptedSubject: request.Username);
             }
 
-            AuthResponse session = await _sessions.StartAsync(user);
+            AuthResponse session = await _sessions.StartAsync(user, passkeyId: null);
             return LoginResult.Succeeded(session, subject: UserSessions.SubjectOf(user.Id));
         }
     }

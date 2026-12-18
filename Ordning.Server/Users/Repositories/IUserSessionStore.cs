@@ -8,7 +8,9 @@ namespace Ordning.Server.Users.Repositories
     {
         /// <summary>
         /// Invalidates every refresh-token family of <paramref name="subject"/> except
-        /// <paramref name="keepFamilyId"/>, so each of the account's other sessions ends at its next refresh.
+        /// <paramref name="keepFamilyId"/>, so each of the account's other sessions ends at its next request.
+        /// It commits on its own, never inside a longer transaction: a refresh racing it reads its family again
+        /// once its new token is stored, and must find it invalidated by then.
         /// </summary>
         /// <param name="subject">The account's subject.</param>
         /// <param name="keepFamilyId">The family to leave alone, the caller's own; null to leave none.</param>

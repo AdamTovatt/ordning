@@ -1,10 +1,9 @@
 namespace Ordning.Server.Users.Exceptions
 {
     /// <summary>
-    /// An account with the email already exists, compared without case. Answered 409; the server's
-    /// <c>--create-user</c> says so and changes nothing.
+    /// An account with the email already exists, compared without case.
     /// </summary>
-    public class DuplicateEmailException : Exception
+    public class DuplicateEmailException : UserRefusalException
     {
         /// <summary>
         /// Initializes a new instance of the <see cref="DuplicateEmailException"/> class.
@@ -24,5 +23,8 @@ namespace Ordning.Server.Users.Exceptions
             : base($"An account with the email {email} already exists.", innerException)
         {
         }
+
+        /// <inheritdoc />
+        public override UserRefusalKind Kind => UserRefusalKind.Conflict;
     }
 }

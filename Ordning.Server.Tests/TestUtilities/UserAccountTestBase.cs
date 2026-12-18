@@ -1,4 +1,5 @@
 using Dapper;
+using EasyReasy.Auth;
 using EasyReasy.Database;
 using EasyReasy.EnvironmentVariables;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,6 +15,9 @@ namespace Ordning.Server.Tests.TestUtilities
     /// </summary>
     public abstract class UserAccountTestBase : RepositoryTestBase
     {
+        /// <summary>The time the refresh tokens a test stores are issued around.</summary>
+        protected static readonly DateTime TokenTime = new DateTime(2026, 12, 18, 12, 0, 0, DateTimeKind.Utc);
+
         /// <summary>
         /// Gets the database's connection string, for tests that compose the services as the server does.
         /// </summary>
@@ -41,16 +45,34 @@ namespace Ordning.Server.Tests.TestUtilities
         }
 
         /// <summary>
-        /// Asserts <paramref name="endedAt"/> is a time between <paramref name="before"/> and
-        /// <paramref name="after"/>, give or take the microsecond PostgreSQL rounds it to.
+        /// Gets a store over the refresh tokens, as EasyReasy.Auth and the user service use it.
         /// </summary>
-        /// <param name="endedAt">When an account's sessions were ended, as stored.</param>
-        /// <param name="before">A time read before the change that ended them.</param>
-        /// <param name="after">A time read after it.</param>
-        protected static void AssertEndedDuring(DateTimeOffset? endedAt, DateTimeOffset before, DateTimeOffset after)
+        protected RefreshTokenStore TokenStore => new RefreshTokenStore(TestDatabaseManager.DataSource, SessionFactory);
+
+        /// <summary>
+        /// A refresh token as EasyReasy.Auth stores one: issued a minute before <see cref="TokenTime"/>, unused
+        /// and standing, and expiring 30 days after it unless <paramref name="expiresAt"/> says otherwise.
+        /// </summary>
+        /// <param name="tokenHash">The token's hash, its key.</param>
+        /// <param name="subject">The account's subject.</param>
+        /// <param name="familyId">The token's family.</param>
+        /// <param name="expiresAt">When it expires.</param>
+        /// <returns>The token.</returns>
+        protected static StoredRefreshToken RefreshToken(string tokenHash, string subject, string familyId, DateTime? expiresAt = null)
         {
-            Assert.NotNull(endedAt);
-            Assert.InRange(endedAt.Value, before.AddTicks(-10), after.AddTicks(10));
+            return new StoredRefreshToken
+            {
+                TokenHash = tokenHash,
+                Subject = subject,
+                AuthType = "user",
+                FamilyId = familyId,
+                CreatedAt = TokenTime.AddMinutes(-1),
+                ExpiresAt = expiresAt ?? TokenTime.AddDays(30),
+                ConsumedAt = null,
+                IsInvalidated = false,
+                SerializedClaims = "[{\"type\":\"passkey_id\",\"value\":\"6f1c2a9e-0b7d-4c55-9a43-2e8f5d1b7c60\"}]",
+                SerializedRoles = "[\"write\"]",
+            };
         }
 
         /// <inheritdoc />

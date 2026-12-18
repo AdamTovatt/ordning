@@ -59,17 +59,16 @@ namespace Ordning.Server.Tests.Commands
         public async Task RunAsync_ResetsThePasswordAndEndsTheSessions()
         {
             await UserCommandHost.RunAsync(new[] { "--create-user", "ada@example.com", "--name", "Ada" }, new ScriptedConsole(Password) { IsInputRedirected = true });
-            DateTimeOffset before = DateTimeOffset.UtcNow;
+            User? account = await AccountRepository.GetByEmailAsync("ada@example.com");
+            Assert.NotNull(account);
+            await TokenStore.StoreAsync(RefreshToken("hash-1", UserSessions.SubjectOf(account.Id), "family-1"));
 
             int status = await UserCommandHost.RunAsync(new[] { "--reset-password", "ada@example.com" }, new ScriptedConsole(NewPassword) { IsInputRedirected = true });
 
-            DateTimeOffset after = DateTimeOffset.UtcNow;
             Assert.Equal(UserCommand.Done, status);
-            User? account = await AccountRepository.GetByEmailAsync("ada@example.com");
-            Assert.NotNull(account);
-            UserSessionState? state = await AccountRepository.GetSessionStateAsync(account.Id);
+            UserSessionState? state = await AccountRepository.GetSessionStateAsync(account.Id, "family-1", sessionPasskeyId: null);
             Assert.NotNull(state);
-            AssertEndedDuring(state.SessionsEndedAt, before, after);
+            Assert.True(state.SessionFamilyEnded);
             Assert.True(await SignsInWithAsync("ada@example.com", NewPassword));
             Assert.False(await SignsInWithAsync("ada@example.com", Password));
         }

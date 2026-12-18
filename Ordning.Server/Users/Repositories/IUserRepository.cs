@@ -68,20 +68,13 @@ namespace Ordning.Server.Users.Repositories
         Task<bool> UpdateRolesAsync(Guid userId, IReadOnlyList<string> roles, IDbSession? session = null);
 
         /// <summary>
-        /// Ends every session of an account started before <paramref name="endedAt"/> (<c>sessions_ended_at</c>).
-        /// </summary>
-        /// <param name="userId">The account's id.</param>
-        /// <param name="endedAt">When the sessions end.</param>
-        /// <param name="session">Optional database session. If not provided, a new session will be created.</param>
-        /// <returns>True when the account exists.</returns>
-        Task<bool> EndSessionsAsync(Guid userId, DateTimeOffset endedAt, IDbSession? session = null);
-
-        /// <summary>
         /// Gets what decides whether a session of the account still stands, in one query.
         /// </summary>
         /// <param name="userId">The account's id.</param>
+        /// <param name="sessionFamilyId">The session's refresh-token family; null to leave it unread, as a refresh does.</param>
+        /// <param name="sessionPasskeyId">The passkey the session was started with; null for one no passkey started.</param>
         /// <param name="session">Optional database session. If not provided, a new session will be created.</param>
         /// <returns>The account's session state, or null when there is no such account.</returns>
-        Task<UserSessionState?> GetSessionStateAsync(Guid userId, IDbSession? session = null);
+        Task<UserSessionState?> GetSessionStateAsync(Guid userId, string? sessionFamilyId, Guid? sessionPasskeyId, IDbSession? session = null);
     }
 }

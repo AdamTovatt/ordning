@@ -3,15 +3,18 @@ using Ordning.Server.Users.Models;
 namespace Ordning.Server.Users.Repositories
 {
     /// <summary>
-    /// What a <c>user_account</c> row says about the account's sessions, as Dapper reads it.
+    /// What the database says about a session of an account, as Dapper reads it.
     /// </summary>
     public class UserSessionStateDbModel
     {
         /// <summary>Gets or sets the account's roles, the JSONB array as text.</summary>
         public string RolesJson { get; set; } = "[]";
 
-        /// <summary>Gets or sets when the account's sessions were last ended, in UTC; null if never.</summary>
-        public DateTime? SessionsEndedAt { get; set; }
+        /// <summary>Gets or sets whether the session's refresh-token family has ended, when one was asked about.</summary>
+        public bool SessionFamilyEnded { get; set; }
+
+        /// <summary>Gets or sets whether the session's passkey is no longer the account's, when one was asked about.</summary>
+        public bool SessionPasskeyRemoved { get; set; }
 
         /// <summary>
         /// The session state the row holds.
@@ -22,7 +25,8 @@ namespace Ordning.Server.Users.Repositories
             return new UserSessionState
             {
                 Roles = UserDbModel.ParseRoles(RolesJson),
-                SessionsEndedAt = SessionsEndedAt is DateTime endedAt ? new DateTimeOffset(DateTime.SpecifyKind(endedAt, DateTimeKind.Utc)) : null,
+                SessionFamilyEnded = SessionFamilyEnded,
+                SessionPasskeyRemoved = SessionPasskeyRemoved,
             };
         }
     }

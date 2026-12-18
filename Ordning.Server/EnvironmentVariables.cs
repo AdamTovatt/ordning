@@ -27,5 +27,12 @@ namespace Ordning.Server
         /// </summary>
         [EnvironmentVariableName]
         public static readonly VariableName TrustedProxyAddresses = new VariableName("TRUSTED_PROXY_ADDRESSES");
+
+        /// <summary>
+        /// The origin the web app is served at, as the browser sees it (for example
+        /// <c>https://ordning.sakurapi.se</c>): every passkey is bound to its host (<c>Hosting/AppBaseUrl</c>).
+        /// </summary>
+        [EnvironmentVariableName]
+        public static readonly VariableName AppBaseUrl = new VariableName("APP_BASE_URL");
     }
 }

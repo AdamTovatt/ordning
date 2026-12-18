@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
 import type { FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { IconLogin } from '@tabler/icons-react';
+import { IconFingerprint, IconLogin } from '@tabler/icons-react';
 import { useAuth } from '../contexts/useAuth';
+import { usePasskeySignIn } from '../hooks/usePasskeySignIn';
 import { ApiError } from '../services/apiClient';
 import { Button, Input, PasswordInput } from '../components/ui';
 
@@ -13,6 +14,7 @@ export function LoginPage() {
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const { signIn, isAuthenticated } = useAuth();
   const navigate = useNavigate();
+  const passkey = usePasskeySignIn(setError);
 
   // Signed in here or in another tab: on to the dashboard.
   useEffect(() => {
@@ -69,7 +71,8 @@ export function LoginPage() {
               placeholder="Enter your email"
               disabled={isLoading}
               required
-              autoComplete="username"
+              // "webauthn" lets the browser offer saved passkeys here (usePasskeySignIn).
+              autoComplete="username webauthn"
             />
 
             <PasswordInput
@@ -94,6 +97,24 @@ export function LoginPage() {
             >
               {!isLoading && 'Sign In'}
             </Button>
+
+            {passkey.available && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="md"
+                className="w-full"
+                onClick={() => {
+                  setError('');
+                  void passkey.signIn();
+                }}
+                disabled={isLoading || passkey.pending}
+                loading={passkey.pending}
+                icon={!passkey.pending ? <IconFingerprint size={16} /> : undefined}
+              >
+                {!passkey.pending && 'Sign in with passkey'}
+              </Button>
+            )}
           </form>
           </div>
         </div>

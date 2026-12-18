@@ -25,6 +25,9 @@ namespace Ordning.Server.Tests.TestUtilities
         /// <summary>The proxy in front of the host's own nginx, as .103 is in production.</summary>
         protected static readonly IPAddress FrontProxy = IPAddress.Parse("192.0.2.10");
 
+        /// <summary>The origin the web app is served at, which a test's passkeys are bound to.</summary>
+        protected static readonly Uri AppOrigin = new Uri("https://ordning.example");
+
         private const string JwtSecret = "a-test-secret-long-enough-to-sign-tokens-with";
 
         /// <summary>Gets the running server.</summary>
@@ -50,6 +53,7 @@ namespace Ordning.Server.Tests.TestUtilities
                 DatabaseConnectionString = ConnectionString,
                 JwtSecret = JwtSecret,
                 TrustedProxies = new[] { IPAddress.Loopback, FrontProxy },
+                AppBaseUrl = AppOrigin,
             });
 
             App = builder.Build();

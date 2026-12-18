@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Ordning.Server.Auth;
 using Ordning.Server.Users.Models;
 using Ordning.Server.Users.Repositories;
 
@@ -7,9 +8,11 @@ namespace Ordning.Server.Users.Services
     /// <summary>
     /// The one rule for whether a session still stands, run on every request with an access token
     /// (<see cref="CurrentUserTokenValidation"/>) and on every refresh (<see cref="UserSessionRefreshResolver"/>),
-    /// so both refuse the same sessions. A session stands while its account exists and it started after the
-    /// account's <c>sessions_ended_at</c>, which a password reset sets. A standing session gets the roles the
-    /// account holds now, so a role change takes effect at the next request.
+    /// so both refuse the same sessions. A session stands while its account exists, its refresh-token family has
+    /// not been invalidated, and the passkey it was started with, if any, is still the account's. Invalidating
+    /// the family is the one way a session is ended: a sign-out ends the caller's, a password change every other
+    /// one of the account's, and a reset all of them, each at its next request. A standing session gets the roles
+    /// the account holds now, so a role change takes effect at the next request too.
     /// </summary>
     public sealed class UserSessionCheck
     {
@@ -25,28 +28,50 @@ namespace Ordning.Server.Users.Services
         }
 
         /// <summary>
-        /// The roles the session of <paramref name="subject"/> that carries <paramref name="claims"/> has now, or
-        /// null when it no longer stands.
+        /// The roles the session an access token belongs to has now, or null when it no longer stands. The
+        /// token names the session's refresh-token family, which is checked with the rest.
         /// </summary>
-        /// <param name="subject">The session's subject, the account's id.</param>
-        /// <param name="claims">The session's claims, from its access token or its stored refresh token.</param>
+        /// <param name="subject">The token's subject, the account's id.</param>
+        /// <param name="tokenClaims">The token's claims.</param>
         /// <returns>The account's current roles, or null.</returns>
-        public async Task<IReadOnlyList<string>?> CurrentRolesAsync(string? subject, IEnumerable<Claim> claims)
+        public async Task<IReadOnlyList<string>?> RolesForRequestAsync(string? subject, IEnumerable<Claim> tokenClaims)
         {
-            if (!Guid.TryParse(subject, out Guid userId) || UserSessions.StartedAtOf(claims) is not long startedAt)
+            if (SessionFamilyClaim.Of(tokenClaims) is not string familyId)
             {
                 return null;
             }
 
-            UserSessionState? state = await _userRepository.GetSessionStateAsync(userId);
-            if (state == null)
+            return await CurrentRolesAsync(subject, familyId, tokenClaims);
+        }
+
+        /// <summary>
+        /// The roles a refresh of the session gives its next tokens, or null when it no longer stands. The
+        /// family is not read here: EasyReasy.Auth refuses an invalidated family's refresh token before it asks,
+        /// and gives up the new token of one invalidated while it rotates.
+        /// </summary>
+        /// <param name="subject">The refresh token's subject, the account's id.</param>
+        /// <param name="storedClaims">The claims stored with the refresh token.</param>
+        /// <returns>The account's current roles, or null.</returns>
+        public async Task<IReadOnlyList<string>?> RolesForRefreshAsync(string subject, IEnumerable<Claim> storedClaims)
+        {
+            return await CurrentRolesAsync(subject, familyId: null, storedClaims);
+        }
+
+        private async Task<IReadOnlyList<string>?> CurrentRolesAsync(string? subject, string? familyId, IEnumerable<Claim> claims)
+        {
+            if (!Guid.TryParse(subject, out Guid userId))
             {
                 return null;
             }
 
-            // Whole seconds, as the start is kept: a session started in the same second as a reset, before or
-            // after it, is refused too, since the ones before it must all go.
-            if (state.SessionsEndedAt is DateTimeOffset endedAt && startedAt <= endedAt.ToUnixTimeSeconds())
+            SessionCredential credential = UserSessions.CredentialOf(claims);
+            if (credential.Kind == SessionCredentialKind.Unreadable)
+            {
+                return null;
+            }
+
+            UserSessionState? state = await _userRepository.GetSessionStateAsync(userId, familyId, credential.PasskeyId);
+            if (state == null || state.SessionFamilyEnded || state.SessionPasskeyRemoved)
             {
                 return null;
             }

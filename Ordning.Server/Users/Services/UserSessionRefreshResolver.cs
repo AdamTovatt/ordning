@@ -23,9 +23,9 @@ namespace Ordning.Server.Users.Services
         /// <inheritdoc />
         public async Task<RefreshClaimsDecision> ResolveAsync(RefreshClaimsContext context, CancellationToken cancellationToken)
         {
-            IReadOnlyList<string>? roles = await _check.CurrentRolesAsync(context.Subject, context.StoredClaims);
+            IReadOnlyList<string>? roles = await _check.RolesForRefreshAsync(context.Subject, context.StoredClaims);
 
-            // The stored claims carry what cannot be read again, such as when the session started.
+            // The stored claims carry what cannot be read again, such as the passkey the session started with.
             return roles == null ? RefreshClaimsDecision.Deny() : RefreshClaimsDecision.Allow(context.StoredClaims, roles);
         }
     }

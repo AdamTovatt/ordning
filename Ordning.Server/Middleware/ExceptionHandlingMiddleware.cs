@@ -66,24 +66,10 @@ namespace Ordning.Server.Middleware
                     _logger.LogInformation("Signed-in user refused: {Message}", authEx.Message);
                     break;
 
-                case WrongCurrentPasswordException wrongPasswordEx:
-                    // A plain 401, which the sign-in delay counts as a guess; no challenge, so the browser keeps
-                    // its session.
-                    statusCode = HttpStatusCode.Unauthorized;
-                    message = wrongPasswordEx.Message;
-                    _logger.LogInformation("Change refused: {Message}", wrongPasswordEx.Message);
-                    break;
-
-                case DuplicateEmailException duplicateEx:
-                    statusCode = HttpStatusCode.Conflict;
-                    message = duplicateEx.Message;
-                    _logger.LogWarning("Account not created: {Message}", duplicateEx.Message);
-                    break;
-
-                case LastAdminException lastAdminEx:
-                    statusCode = HttpStatusCode.Conflict;
-                    message = lastAdminEx.Message;
-                    _logger.LogWarning("Roles not changed: {Message}", lastAdminEx.Message);
+                case UserRefusalException refusal:
+                    statusCode = StatusOf(refusal.Kind);
+                    message = refusal.Message;
+                    _logger.LogInformation("Refused ({Kind}): {Message}", refusal.Kind, refusal.Message);
                     break;
 
                 case DatabaseConstraintViolationException dbEx:
@@ -121,6 +107,21 @@ namespace Ordning.Server.Middleware
 
             string json = JsonSerializer.Serialize(new { message }, options);
             await context.Response.WriteAsync(json);
+        }
+
+        private static HttpStatusCode StatusOf(UserRefusalKind kind)
+        {
+            return kind switch
+            {
+                UserRefusalKind.Invalid => HttpStatusCode.BadRequest,
+                UserRefusalKind.NotFound => HttpStatusCode.NotFound,
+                UserRefusalKind.Conflict => HttpStatusCode.Conflict,
+
+                // A plain 401, which the sign-in delay counts as a guess; no challenge, so a signed-in browser
+                // keeps its session.
+                UserRefusalKind.WrongCredential => HttpStatusCode.Unauthorized,
+                _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Not a kind of refusal."),
+            };
         }
     }
 }

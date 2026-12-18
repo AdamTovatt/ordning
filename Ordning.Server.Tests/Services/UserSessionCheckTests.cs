@@ -1,5 +1,5 @@
-using System.Globalization;
 using System.Security.Claims;
+using EasyReasy.Auth;
 using EasyReasy.Database;
 using Moq;
 using Ordning.Server.Auth;
@@ -10,11 +10,12 @@ using Ordning.Server.Users.Services;
 namespace Ordning.Server.Tests.Services
 {
     /// <summary>
-    /// Unit tests for UserSessionCheck, the one session rule.
+    /// Unit tests for UserSessionCheck, the one session rule. Its query is tested against the database in
+    /// UserRepositoryTests, and the rule end to end in SessionEndpointsTests and PasskeyEndpointsTests.
     /// </summary>
     public class UserSessionCheckTests
     {
-        private static readonly DateTimeOffset ResetAt = new DateTimeOffset(2026, 12, 18, 13, 37, 42, 500, TimeSpan.Zero);
+        private const string FamilyId = "family-1";
 
         private Mock<IUserRepository> MockRepository { get; } = new Mock<IUserRepository>();
         private UserSessionCheck Check { get; }
@@ -26,92 +27,148 @@ namespace Ordning.Server.Tests.Services
         }
 
         [Fact]
-        public async Task CurrentRolesAsync_WhenNeverReset_ReturnsTheCurrentRoles()
+        public async Task RolesForRequestAsync_WhenTheFamilyStands_ReturnsTheCurrentRoles()
         {
-            GivenAccount(new[] { UserRole.Admin }, sessionsEndedAt: null);
+            GivenSession(FamilyId, passkeyId: null, new[] { UserRole.Admin });
 
-            IReadOnlyList<string>? result = await Check.CurrentRolesAsync(UserId.ToString(), StartedAt(ResetAt.AddDays(-1)));
+            IReadOnlyList<string>? result = await Check.RolesForRequestAsync(UserId.ToString(), InFamily(FamilyId));
 
             Assert.Equal(new[] { UserRole.Admin }, result);
         }
 
         [Fact]
-        public async Task CurrentRolesAsync_WhenStartedInALaterSecondThanTheReset_ReturnsTheRoles()
+        public async Task RolesForRequestAsync_WhenTheFamilyIsInvalidated_ReturnsNull()
         {
-            GivenAccount(new[] { UserRole.Write }, ResetAt);
+            GivenSession(FamilyId, passkeyId: null, new[] { UserRole.Admin }, familyEnded: true);
 
-            IReadOnlyList<string>? result = await Check.CurrentRolesAsync(UserId.ToString(), StartedAt(ResetAt.AddSeconds(1)));
+            IReadOnlyList<string>? result = await Check.RolesForRequestAsync(UserId.ToString(), InFamily(FamilyId));
+
+            Assert.Null(result);
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData(" ")]
+        public async Task RolesForRequestAsync_WhenTheTokenNamesNoFamily_ReturnsNullWithoutLookingItUp(string? familyId)
+        {
+            // Any read would find the session standing, so only the claim check can refuse.
+            GivenAnySessionStands();
+            Claim[] claims = familyId == null ? Array.Empty<Claim>() : InFamily(familyId);
+
+            IReadOnlyList<string>? result = await Check.RolesForRequestAsync(UserId.ToString(), claims);
+
+            Assert.Null(result);
+            VerifyNeverLookedUp();
+        }
+
+        [Fact]
+        public async Task RolesForRefreshAsync_LeavesTheFamilyToTheRotation_AndReturnsTheCurrentRoles()
+        {
+            GivenSession(familyId: null, passkeyId: null, new[] { UserRole.Write });
+
+            IReadOnlyList<string>? result = await Check.RolesForRefreshAsync(UserId.ToString(), Array.Empty<Claim>());
 
             Assert.Equal(new[] { UserRole.Write }, result);
         }
 
         [Fact]
-        public async Task CurrentRolesAsync_WhenStartedBeforeTheReset_ReturnsNull()
+        public async Task RolesForRequestAsync_WhenTheAccountIsGone_ReturnsNull()
         {
-            GivenAccount(new[] { UserRole.Write }, ResetAt);
+            MockRepository.Setup(r => r.GetSessionStateAsync(UserId, FamilyId, null, It.IsAny<IDbSession?>())).ReturnsAsync((UserSessionState?)null);
 
-            IReadOnlyList<string>? result = await Check.CurrentRolesAsync(UserId.ToString(), StartedAt(ResetAt.AddMinutes(-5)));
+            IReadOnlyList<string>? result = await Check.RolesForRequestAsync(UserId.ToString(), InFamily(FamilyId));
 
             Assert.Null(result);
         }
 
         [Fact]
-        public async Task CurrentRolesAsync_WhenStartedInTheSameSecondAsTheReset_ReturnsNull()
+        public async Task RolesForRequestAsync_WhenItsPasskeyIsStillTheAccounts_ReturnsTheRoles()
         {
-            GivenAccount(new[] { UserRole.Write }, ResetAt);
+            Guid passkeyId = Guid.NewGuid();
+            GivenSession(FamilyId, passkeyId, new[] { UserRole.Write });
 
-            // Kept in whole seconds: half a second after the reset reads as the reset's own second.
-            IReadOnlyList<string>? result = await Check.CurrentRolesAsync(UserId.ToString(), StartedAt(ResetAt.AddMilliseconds(400)));
+            IReadOnlyList<string>? result = await Check.RolesForRequestAsync(UserId.ToString(), StartedWithPasskey(passkeyId));
+
+            Assert.Equal(new[] { UserRole.Write }, result);
+        }
+
+        [Fact]
+        public async Task RolesForRequestAsync_WhenItsPasskeyIsGone_ReturnsNull()
+        {
+            Guid passkeyId = Guid.NewGuid();
+            GivenSession(FamilyId, passkeyId, new[] { UserRole.Write }, passkeyRemoved: true);
+
+            IReadOnlyList<string>? result = await Check.RolesForRequestAsync(UserId.ToString(), StartedWithPasskey(passkeyId));
 
             Assert.Null(result);
         }
 
         [Fact]
-        public async Task CurrentRolesAsync_WhenTheAccountIsGone_ReturnsNull()
+        public async Task RolesForRefreshAsync_WhenItsPasskeyIsGone_ReturnsNull()
         {
-            MockRepository.Setup(r => r.GetSessionStateAsync(UserId, It.IsAny<IDbSession?>())).ReturnsAsync((UserSessionState?)null);
+            Guid passkeyId = Guid.NewGuid();
+            GivenSession(familyId: null, passkeyId, new[] { UserRole.Write }, passkeyRemoved: true);
+            Claim[] storedClaims = { new Claim(UserSessions.PasskeyClaimType, passkeyId.ToString()) };
 
-            IReadOnlyList<string>? result = await Check.CurrentRolesAsync(UserId.ToString(), StartedAt(ResetAt));
+            IReadOnlyList<string>? result = await Check.RolesForRefreshAsync(UserId.ToString(), storedClaims);
 
             Assert.Null(result);
         }
 
         [Fact]
-        public async Task CurrentRolesAsync_WhenTheSessionSaysNotWhenItStarted_ReturnsNullWithoutLookingItUp()
+        public async Task RolesForRequestAsync_WhenItsPasskeyClaimIsUnreadable_ReturnsNullWithoutLookingItUp()
         {
-            IReadOnlyList<string>? result = await Check.CurrentRolesAsync(UserId.ToString(), Array.Empty<Claim>());
+            // Any read would find the session standing, so only the claim check can refuse.
+            GivenAnySessionStands();
+            Claim[] claims = InFamily(FamilyId).Append(new Claim(UserSessions.PasskeyClaimType, "not-a-guid")).ToArray();
+
+            IReadOnlyList<string>? result = await Check.RolesForRequestAsync(UserId.ToString(), claims);
 
             Assert.Null(result);
-            MockRepository.Verify(r => r.GetSessionStateAsync(It.IsAny<Guid>(), It.IsAny<IDbSession?>()), Times.Never);
+            VerifyNeverLookedUp();
         }
 
         [Theory]
         [InlineData(null)]
         [InlineData("not-a-guid")]
-        public async Task CurrentRolesAsync_WhenTheSubjectIsNoAccountId_ReturnsNull(string? subject)
+        public async Task RolesForRequestAsync_WhenTheSubjectIsNoAccountId_ReturnsNull(string? subject)
         {
-            // Any id read would find an account, so only the subject check can refuse.
-            MockRepository
-                .Setup(r => r.GetSessionStateAsync(It.IsAny<Guid>(), It.IsAny<IDbSession?>()))
-                .ReturnsAsync(new UserSessionState { Roles = new[] { UserRole.Admin }, SessionsEndedAt = null });
+            // Any read would find the session standing, so only the subject check can refuse.
+            GivenAnySessionStands();
 
-            IReadOnlyList<string>? result = await Check.CurrentRolesAsync(subject, StartedAt(ResetAt));
+            IReadOnlyList<string>? result = await Check.RolesForRequestAsync(subject, InFamily(FamilyId));
 
             Assert.Null(result);
-            MockRepository.Verify(r => r.GetSessionStateAsync(It.IsAny<Guid>(), It.IsAny<IDbSession?>()), Times.Never);
+            VerifyNeverLookedUp();
         }
 
-        private void GivenAccount(IReadOnlyList<string> roles, DateTimeOffset? sessionsEndedAt)
+        private void GivenSession(string? familyId, Guid? passkeyId, IReadOnlyList<string> roles, bool familyEnded = false, bool passkeyRemoved = false)
         {
             MockRepository
-                .Setup(r => r.GetSessionStateAsync(UserId, It.IsAny<IDbSession?>()))
-                .ReturnsAsync(new UserSessionState { Roles = roles, SessionsEndedAt = sessionsEndedAt });
+                .Setup(r => r.GetSessionStateAsync(UserId, familyId, passkeyId, It.IsAny<IDbSession?>()))
+                .ReturnsAsync(new UserSessionState { Roles = roles, SessionFamilyEnded = familyEnded, SessionPasskeyRemoved = passkeyRemoved });
         }
 
-        private static Claim[] StartedAt(DateTimeOffset startedAt)
+        private void GivenAnySessionStands()
         {
-            string value = startedAt.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
-            return new[] { new Claim(UserSessions.StartedAtClaimType, value) };
+            MockRepository
+                .Setup(r => r.GetSessionStateAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<Guid?>(), It.IsAny<IDbSession?>()))
+                .ReturnsAsync(new UserSessionState { Roles = new[] { UserRole.Admin }, SessionFamilyEnded = false, SessionPasskeyRemoved = false });
+        }
+
+        private void VerifyNeverLookedUp()
+        {
+            MockRepository.Verify(r => r.GetSessionStateAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<Guid?>(), It.IsAny<IDbSession?>()), Times.Never);
+        }
+
+        private static Claim[] StartedWithPasskey(Guid passkeyId)
+        {
+            return InFamily(FamilyId).Append(new Claim(UserSessions.PasskeyClaimType, passkeyId.ToString())).ToArray();
+        }
+
+        private static Claim[] InFamily(string familyId)
+        {
+            return new[] { new Claim(EasyReasyClaimTypes.RefreshFamilyId, familyId) };
         }
     }
 }

@@ -1,10 +1,9 @@
 namespace Ordning.Server.Users.Exceptions
 {
     /// <summary>
-    /// A role change would leave no admin, so nobody could manage users from the web app again. Answered 409;
-    /// the server's <c>--set-roles</c> says so and changes nothing.
+    /// A role change would leave no admin, so nobody could manage users from the web app again.
     /// </summary>
-    public class LastAdminException : Exception
+    public class LastAdminException : UserRefusalException
     {
         /// <summary>
         /// Initializes a new instance of the <see cref="LastAdminException"/> class.
@@ -13,5 +12,8 @@ namespace Ordning.Server.Users.Exceptions
             : base("This is the only admin; make someone else an admin first.")
         {
         }
+
+        /// <inheritdoc />
+        public override UserRefusalKind Kind => UserRefusalKind.Conflict;
     }
 }

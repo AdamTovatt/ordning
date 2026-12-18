@@ -6,6 +6,8 @@ export type AuthResponse = components['schemas']['AuthResponse'];
 export const LOGIN_PATH = '/api/auth/login' satisfies keyof paths;
 export const REFRESH_PATH = '/api/auth/refresh' satisfies keyof paths;
 export const LOGOUT_PATH = '/api/auth/logout' satisfies keyof paths;
+export const PASSKEY_CEREMONY_PATH = '/api/auth/passkey/ceremony' satisfies keyof paths;
+export const PASSKEY_SIGN_IN_PATH = '/api/auth/passkey' satisfies keyof paths;
 
 const TOKEN_STORAGE_KEY = 'auth_token';
 const EXPIRES_AT_STORAGE_KEY = 'auth_expires_at';
