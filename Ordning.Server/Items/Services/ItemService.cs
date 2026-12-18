@@ -1,21 +1,30 @@
-using System.Collections.Generic;
-using System.Linq;
 using EasyReasy.Database;
+using Ordning.Server.Auth;
 using Ordning.Server.ByteShelf;
+using Ordning.Server.Items.Exceptions;
 using Ordning.Server.Items.Models;
 using Ordning.Server.Items.Photos;
 using Ordning.Server.Items.Repositories;
 using Ordning.Server.Locations.Repositories;
+using Ordning.Server.Users.Models;
+using Ordning.Server.Users.Repositories;
 
 namespace Ordning.Server.Items.Services
 {
     /// <summary>
-    /// Implementation of <see cref="IItemService"/> that provides item business logic operations.
+    /// Implementation of <see cref="IItemService"/> that provides item business logic operations. Each write
+    /// command runs in one transaction of its own, which every repository call it makes shares, except setting a
+    /// photo: it stores the photo on ByteShelf before it updates the row, and holds no transaction open across that.
     /// </summary>
     public class ItemService : IItemService
     {
+        private const int MaxSearchLimit = 100;
+
         private readonly IItemRepository _itemRepository;
+        private readonly IItemEventRepository _itemEventRepository;
         private readonly ILocationRepository _locationRepository;
+        private readonly IUserRepository _userRepository;
+        private readonly IDbSessionFactory _sessionFactory;
         private readonly IItemPhotoStore _photoStore;
         private readonly IPhotoUrlSigner _photoUrlSigner;
 
@@ -23,186 +32,141 @@ namespace Ordning.Server.Items.Services
         /// Initializes a new instance of the <see cref="ItemService"/> class.
         /// </summary>
         /// <param name="itemRepository">The item repository for database access.</param>
+        /// <param name="itemEventRepository">The items' histories.</param>
         /// <param name="locationRepository">The location repository for validation.</param>
+        /// <param name="userRepository">The accounts, for who did what in an item's history.</param>
+        /// <param name="sessionFactory">Opens the transaction each write command runs in.</param>
         /// <param name="photoStore">Where the items' photos are kept.</param>
         /// <param name="photoUrlSigner">Issues and verifies the URLs a browser gets a photo from.</param>
-        public ItemService(IItemRepository itemRepository, ILocationRepository locationRepository, IItemPhotoStore photoStore, IPhotoUrlSigner photoUrlSigner)
+        public ItemService(
+            IItemRepository itemRepository,
+            IItemEventRepository itemEventRepository,
+            ILocationRepository locationRepository,
+            IUserRepository userRepository,
+            IDbSessionFactory sessionFactory,
+            IItemPhotoStore photoStore,
+            IPhotoUrlSigner photoUrlSigner)
         {
             _itemRepository = itemRepository;
+            _itemEventRepository = itemEventRepository;
             _locationRepository = locationRepository;
+            _userRepository = userRepository;
+            _sessionFactory = sessionFactory;
             _photoStore = photoStore;
             _photoUrlSigner = photoUrlSigner;
         }
 
-        /// <summary>
-        /// Gets an item by its unique identifier.
-        /// </summary>
-        /// <param name="id">The unique identifier of the item.</param>
-        /// <returns>The item if found; otherwise, null.</returns>
-        public async Task<Item?> GetItemByIdAsync(Guid id)
+        /// <inheritdoc />
+        public async Task<Item> GetItemByIdAsync(Guid id)
         {
-            ItemDbModel? itemDbModel = await _itemRepository.GetByIdAsync(id);
-            if (itemDbModel == null)
-            {
-                return null;
-            }
-
+            ItemDbModel itemDbModel = await _itemRepository.GetByIdAsync(id) ?? throw new ItemNotFoundException(id);
             return ToItem(itemDbModel);
         }
 
-        /// <summary>
-        /// Gets all items in the system.
-        /// </summary>
-        /// <returns>A collection of all items.</returns>
+        /// <inheritdoc />
         public async Task<IEnumerable<Item>> GetAllItemsAsync()
         {
             IEnumerable<ItemDbModel> itemDbModels = await _itemRepository.GetAllAsync();
             return itemDbModels.Select(ToItem);
         }
 
-        /// <summary>
-        /// Gets all items in a specific location.
-        /// </summary>
-        /// <param name="locationId">The unique identifier of the location.</param>
-        /// <returns>A collection of items in the specified location.</returns>
+        /// <inheritdoc />
         public async Task<IEnumerable<Item>> GetItemsByLocationIdAsync(string locationId)
         {
             IEnumerable<ItemDbModel> itemDbModels = await _itemRepository.GetByLocationIdAsync(locationId);
             return itemDbModels.Select(ToItem);
         }
 
-        /// <summary>
-        /// Creates a new item in the system.
-        /// </summary>
-        /// <param name="name">The name of the item.</param>
-        /// <param name="locationId">The location identifier where the item is stored.</param>
-        /// <param name="description">The description of the item. Defaults to null.</param>
-        /// <param name="properties">The optional properties of the item as key/value pairs. Defaults to null.</param>
-        /// <returns>The created item.</returns>
-        /// <exception cref="ArgumentException">Thrown when the location does not exist.</exception>
-        /// <exception cref="InvalidOperationException">Thrown when the location does not exist or when the location has child locations.</exception>
+        /// <inheritdoc />
         public async Task<Item> CreateItemAsync(string name, string locationId, string? description = null, Dictionary<string, string>? properties = null)
         {
-            bool locationExists = await _locationRepository.ExistsAsync(locationId);
-            if (!locationExists)
+            await using (IDbSession session = await _sessionFactory.CreateSessionWithTransactionAsync())
             {
-                throw new InvalidOperationException($"Location with ID '{locationId}' does not exist.");
+                await CheckItemsCanGoInAsync(locationId, session);
+
+                ItemDbModel itemDbModel = await _itemRepository.CreateAsync(
+                    id: Guid.NewGuid(),
+                    name: name,
+                    description: description,
+                    locationId: locationId,
+                    properties: properties,
+                    session: session);
+
+                await session.CommitAsync();
+                return ToItem(itemDbModel);
             }
-
-            bool hasChildren = await _locationRepository.HasChildrenAsync(locationId);
-            if (hasChildren)
-            {
-                throw new InvalidOperationException("Items cannot be added to the selected location because it has child locations. Please select a more specific location.");
-            }
-
-            Guid itemId = Guid.NewGuid();
-            ItemDbModel itemDbModel = await _itemRepository.CreateAsync(
-                id: itemId,
-                name: name,
-                description: description,
-                locationId: locationId,
-                properties: properties);
-
-            return ToItem(itemDbModel);
         }
 
-        /// <summary>
-        /// Updates an existing item in the system.
-        /// </summary>
-        /// <param name="id">The unique identifier of the item to update.</param>
-        /// <param name="name">The new name of the item.</param>
-        /// <param name="description">The new description of the item. Defaults to null.</param>
-        /// <param name="properties">The new properties of the item as key/value pairs. Defaults to null.</param>
-        /// <returns>The updated item.</returns>
-        /// <exception cref="ArgumentException">Thrown when the item does not exist.</exception>
+        /// <inheritdoc />
         public async Task<Item> UpdateItemAsync(Guid id, string name, string? description = null, Dictionary<string, string>? properties = null)
         {
-            ItemDbModel? existingItem = await _itemRepository.GetByIdAsync(id);
-            if (existingItem == null)
+            await using (IDbSession session = await _sessionFactory.CreateSessionWithTransactionAsync())
             {
-                throw new ArgumentException($"Item with ID '{id}' does not exist.", nameof(id));
+                bool updated = await _itemRepository.UpdateAsync(
+                    id: id,
+                    name: name,
+                    description: description,
+                    properties: properties,
+                    session: session);
+
+                if (!updated)
+                {
+                    throw new ItemNotFoundException(id);
+                }
+
+                // The update holds the row's lock until the commit, so the item is still there to read.
+                ItemDbModel updatedItem = await _itemRepository.GetByIdAsync(id, session) ?? throw new ItemNotFoundException(id);
+
+                await session.CommitAsync();
+                return ToItem(updatedItem);
             }
-
-            bool updated = await _itemRepository.UpdateAsync(
-                id: id,
-                name: name,
-                description: description,
-                properties: properties);
-
-            if (!updated)
-            {
-                throw new ArgumentException($"Failed to update item with ID '{id}'.", nameof(id));
-            }
-
-            ItemDbModel? updatedItem = await _itemRepository.GetByIdAsync(id);
-            if (updatedItem == null)
-            {
-                throw new InvalidOperationException($"Item with ID '{id}' was updated but could not be retrieved.");
-            }
-
-            return ToItem(updatedItem);
         }
 
-        /// <summary>
-        /// Deletes an item from the system.
-        /// </summary>
-        /// <param name="id">The unique identifier of the item to delete.</param>
-        /// <returns>True if the item was found and deleted; otherwise, false.</returns>
-        public async Task<bool> DeleteItemAsync(Guid id)
+        /// <inheritdoc />
+        public async Task DeleteItemAsync(Guid id)
         {
-            return await _itemRepository.DeleteAsync(id);
+            await using (IDbSession session = await _sessionFactory.CreateSessionWithTransactionAsync())
+            {
+                // Its history goes with it (ON DELETE CASCADE): the one way an event is ever removed.
+                if (!await _itemRepository.DeleteAsync(id, session))
+                {
+                    throw new ItemNotFoundException(id);
+                }
+
+                await session.CommitAsync();
+            }
         }
 
-        /// <summary>
-        /// Sets an item's photo, replacing any it has. The photo is uploaded before the item's row is updated, so the row
-        /// never points at a file that was not stored.
-        /// </summary>
-        /// <param name="id">The unique identifier of the item.</param>
-        /// <param name="content">The photo's bytes, read from the stream's current position to its end. The stream must be seekable.</param>
-        /// <param name="cancellationToken">Cancels the upload. Once the photo is stored, the row is updated even if the caller has gone.</param>
-        /// <returns>The item with its new photo, if it was found; otherwise, null.</returns>
-        /// <exception cref="ArgumentException">The photo is not a JPEG, PNG, WebP or HEIC/HEIF image.</exception>
-        /// <exception cref="ByteShelfUnavailableException">ByteShelf did not store the photo.</exception>
-        public async Task<Item?> SetPhotoAsync(Guid id, Stream content, CancellationToken cancellationToken)
+        /// <inheritdoc />
+        public async Task<Item> SetPhotoAsync(Guid id, Stream content, CancellationToken cancellationToken)
         {
-            PhotoFormat? format = await PhotoFormatDetector.DetectAsync(content, cancellationToken);
-            if (format == null)
-            {
-                // No parameter name: the message is shown to whoever chose the photo, who has no use for one.
-                throw new ArgumentException("The photo must be a JPEG, PNG, WebP or HEIC/HEIF image.");
-            }
+            PhotoFormat format = await PhotoFormatDetector.DetectAsync(content, cancellationToken)
+                ?? throw new InvalidItemInputException("The photo must be a JPEG, PNG, WebP or HEIC/HEIF image.");
 
-            bool itemExists = await _itemRepository.ExistsAsync(id);
-            if (!itemExists)
+            if (!await _itemRepository.ExistsAsync(id))
             {
-                return null;
+                throw new ItemNotFoundException(id);
             }
 
             Guid photoFileId = await _photoStore.StoreAsync(id, content, format, cancellationToken);
 
             // Null when the item was deleted while its photo was being stored.
-            ItemDbModel? updated = await _itemRepository.SetPhotoFileIdAsync(id, photoFileId);
-            return updated == null ? null : ToItem(updated);
+            ItemDbModel updated = await _itemRepository.SetPhotoFileIdAsync(id, photoFileId) ?? throw new ItemNotFoundException(id);
+            return ToItem(updated);
         }
 
-        /// <summary>
-        /// Removes an item's photo by clearing it from the item's row.
-        /// </summary>
-        /// <param name="id">The unique identifier of the item.</param>
-        /// <returns>The item without a photo, if it was found; otherwise, null.</returns>
-        public async Task<Item?> RemovePhotoAsync(Guid id)
+        /// <inheritdoc />
+        public async Task<Item> RemovePhotoAsync(Guid id)
         {
-            ItemDbModel? updated = await _itemRepository.SetPhotoFileIdAsync(id, null);
-            return updated == null ? null : ToItem(updated);
+            ItemDbModel updated = await _itemRepository.SetPhotoFileIdAsync(id, null) ?? throw new ItemNotFoundException(id);
+            return ToItem(updated);
         }
 
-        /// <summary>
-        /// Opens the photo a signed link points at. The signature is checked first, so a forged link costs no database read.
-        /// Then the item's row must still point at the link's file, so a replaced or removed photo is never served.
-        /// </summary>
-        /// <param name="link">What the request for the photo carries.</param>
-        /// <param name="cancellationToken">Cancels the request.</param>
-        /// <returns><see cref="PhotoReady"/>, <see cref="PhotoNotReady"/>, <see cref="PhotoMissing"/> or <see cref="PhotoLinkRefused"/>.</returns>
+        /// <inheritdoc />
+        /// <remarks>
+        /// The signature is checked first, so a forged link costs no database read. Then the item's row must still
+        /// point at the link's file, so a replaced or removed photo is never served.
+        /// </remarks>
         /// <exception cref="ByteShelfUnavailableException">ByteShelf did not answer.</exception>
         public async Task<PhotoReadResult> OpenPhotoAsync(SignedPhotoLink link, CancellationToken cancellationToken)
         {
@@ -229,71 +193,126 @@ namespace Ordning.Server.Items.Services
             };
         }
 
-        /// <summary>
-        /// Moves one or more items to a new location.
-        /// </summary>
-        /// <param name="itemIds">The unique identifiers of the items to move.</param>
-        /// <param name="newLocationId">The unique identifier of the new location.</param>
-        /// <returns>The number of items that were moved.</returns>
-        /// <exception cref="ArgumentException">Thrown when any item does not exist or when the new location does not exist.</exception>
-        /// <exception cref="InvalidOperationException">Thrown when the new location does not exist or when the location has child locations.</exception>
-        public async Task<int> MoveItemsAsync(IEnumerable<Guid> itemIds, string newLocationId)
+        /// <inheritdoc />
+        public async Task<int> MoveItemsAsync(IEnumerable<Guid> itemIds, string newLocationId, Guid actorId)
         {
-            Guid[] itemIdsArray = itemIds.ToArray();
+            Guid[] itemIdsArray = itemIds.Distinct().ToArray();
             if (itemIdsArray.Length == 0)
             {
-                throw new ArgumentException("At least one item ID must be provided.", nameof(itemIds));
+                throw new InvalidItemInputException("At least one item ID must be provided.");
             }
 
-            bool locationExists = await _locationRepository.ExistsAsync(newLocationId);
-            if (!locationExists)
+            await using (IDbSession session = await _sessionFactory.CreateSessionWithTransactionAsync())
             {
-                throw new InvalidOperationException($"Location with ID '{newLocationId}' does not exist.");
-            }
+                User actor = await GetActorAsync(actorId, session);
+                ItemEventLocation to = await CheckItemsCanGoInAsync(newLocationId, session);
 
-            bool hasChildren = await _locationRepository.HasChildrenAsync(newLocationId);
-            if (hasChildren)
-            {
-                throw new InvalidOperationException("Items cannot be added to the selected location because it has child locations. Please select a more specific location.");
-            }
+                IReadOnlyList<ItemForWriteDbModel> items = await RequireForWriteAsync(itemIdsArray, session);
 
-            foreach (Guid itemId in itemIdsArray)
-            {
-                bool itemExists = await _itemRepository.ExistsAsync(itemId);
-                if (!itemExists)
+                // An item already in the location stays as it is, with nothing in its history.
+                List<ItemForWriteDbModel> moving = items.Where(item => item.LocationId != newLocationId).ToList();
+                Dictionary<string, ItemEventLocation> fromLocations = new Dictionary<string, ItemEventLocation>();
+                foreach (ItemForWriteDbModel item in moving)
                 {
-                    throw new ArgumentException($"Item with ID '{itemId}' does not exist.", nameof(itemIds));
-                }
-            }
+                    if (!fromLocations.TryGetValue(item.LocationId, out ItemEventLocation? from))
+                    {
+                        from = await GetEventLocationAsync(item.LocationId, session)
+                            // The item's location cannot be deleted while it is there (ON DELETE RESTRICT), so the
+                            // item was moved away since it was read.
+                            ?? throw new ItemChangedConcurrentlyException();
+                        fromLocations[item.LocationId] = from;
+                    }
 
-            int movedCount = await _itemRepository.MoveItemsAsync(itemIdsArray, newLocationId);
-            return movedCount;
+                    if (!await _itemEventRepository.AppendMovedAsync(item.Id, item.NextSeq, from, to, actor, session))
+                    {
+                        throw new ItemChangedConcurrentlyException();
+                    }
+                }
+
+                if (moving.Count > 0)
+                {
+                    await _itemRepository.MoveItemsAsync(moving.Select(item => item.Id), newLocationId, session);
+                }
+
+                await session.CommitAsync();
+                return moving.Count;
+            }
         }
 
-        /// <summary>
-        /// Searches items using full-text search with relevance ranking.
-        /// If the search term is empty or whitespace, returns all items with pagination.
-        /// </summary>
-        /// <param name="searchTerm">The search term to match against item names, descriptions, and properties.</param>
-        /// <param name="offset">The number of results to skip for pagination.</param>
-        /// <param name="limit">The maximum number of results to return.</param>
-        /// <returns>A tuple containing the matching items and the total count of matches.</returns>
-        /// <exception cref="ArgumentException">Thrown when pagination parameters are invalid.</exception>
+        /// <inheritdoc />
+        public async Task<Item> TakeOutItemAsync(Guid id, string? note, Guid actorId)
+        {
+            string? checkedNote = ItemNote.Optional(note);
+
+            return await AppendToHistoryAsync(id, actorId, async (item, actor, session) =>
+            {
+                if (item.TakenOutAt != null)
+                {
+                    throw new ItemAlreadyTakenOutException();
+                }
+
+                return await _itemEventRepository.AppendTakenOutAsync(id, item.NextSeq, checkedNote, actor, session);
+            });
+        }
+
+        /// <inheritdoc />
+        public async Task<Item> AddNoteAsync(Guid id, string? note, Guid actorId)
+        {
+            string checkedNote = ItemNote.Required(note);
+
+            return await AppendToHistoryAsync(id, actorId, async (item, actor, session) =>
+            {
+                if (item.TakenOutAt == null)
+                {
+                    throw new ItemNotTakenOutException();
+                }
+
+                return await _itemEventRepository.AppendNoteAsync(id, item.NextSeq, checkedNote, actor, session);
+            });
+        }
+
+        /// <inheritdoc />
+        public async Task<Item> PutBackItemAsync(Guid id, Guid actorId)
+        {
+            return await AppendToHistoryAsync(id, actorId, async (item, actor, session) =>
+            {
+                if (item.TakenOutAt == null)
+                {
+                    throw new ItemNotTakenOutException();
+                }
+
+                return await _itemEventRepository.AppendPutBackAsync(id, item.NextSeq, actor, session);
+            });
+        }
+
+        /// <inheritdoc />
+        public async Task<IReadOnlyList<ItemEvent>> GetItemHistoryAsync(Guid id)
+        {
+            if (!await _itemRepository.ExistsAsync(id))
+            {
+                throw new ItemNotFoundException(id);
+            }
+
+            IReadOnlyList<ItemEventDbModel> events = await _itemEventRepository.GetHistoryAsync(id);
+            return events.Select(itemEvent => itemEvent.ToDomainEvent()).ToList();
+        }
+
+        /// <inheritdoc />
         public async Task<(IEnumerable<Item> Results, int TotalCount)> SearchItemsAsync(string searchTerm, int offset, int limit)
         {
             if (offset < 0)
             {
-                throw new ArgumentException("Offset must be greater than or equal to zero.", nameof(offset));
+                throw new InvalidItemInputException("Offset must be greater than or equal to zero.");
             }
 
             if (limit <= 0)
             {
-                throw new ArgumentException("Limit must be greater than zero.", nameof(limit));
+                throw new InvalidItemInputException("Limit must be greater than zero.");
             }
 
-            if (limit > 100)
+            if (limit > MaxSearchLimit)
             {
-                throw new ArgumentException("Limit cannot exceed 100.", nameof(limit));
+                throw new InvalidItemInputException($"Limit cannot exceed {MaxSearchLimit}.");
             }
 
             // If search term is empty or whitespace, return all items with pagination
@@ -312,6 +331,92 @@ namespace Ordning.Server.Items.Services
             IEnumerable<Item> items = results.Select(ToItem);
 
             return (items, totalCount);
+        }
+
+        /// <summary>
+        /// Appends one event to an item's history in a transaction of its own: reads the item, lets
+        /// <paramref name="append"/> refuse or append after its last seq, and answers the item as it then is.
+        /// </summary>
+        /// <param name="id">The item's id.</param>
+        /// <param name="actorId">The account of who does it.</param>
+        /// <param name="append">Refuses what the item's state does not allow, or appends; false when another write got there first.</param>
+        /// <returns>The item, with its new take-out state.</returns>
+        private async Task<Item> AppendToHistoryAsync(Guid id, Guid actorId, Func<ItemForWriteDbModel, User, IDbSession, Task<bool>> append)
+        {
+            await using (IDbSession session = await _sessionFactory.CreateSessionWithTransactionAsync())
+            {
+                User actor = await GetActorAsync(actorId, session);
+                ItemForWriteDbModel item = (await RequireForWriteAsync(new[] { id }, session))[0];
+
+                if (!await append(item, actor, session))
+                {
+                    throw new ItemChangedConcurrentlyException();
+                }
+
+                // The event's foreign key holds the item's row until the commit, so it is still there to read.
+                ItemDbModel updated = await _itemRepository.GetByIdAsync(id, session) ?? throw new ItemNotFoundException(id);
+
+                await session.CommitAsync();
+                return ToItem(updated);
+            }
+        }
+
+        /// <summary>
+        /// Reads items for a write to their histories (<see cref="IItemRepository.GetForWriteAsync"/>), refusing
+        /// unless every one exists.
+        /// </summary>
+        /// <param name="ids">The items' ids, each once.</param>
+        /// <param name="session">The write's session.</param>
+        /// <returns>The items, by id.</returns>
+        /// <exception cref="ItemNotFoundException">One of the items does not exist.</exception>
+        private async Task<IReadOnlyList<ItemForWriteDbModel>> RequireForWriteAsync(Guid[] ids, IDbSession session)
+        {
+            IReadOnlyList<ItemForWriteDbModel> items = await _itemRepository.GetForWriteAsync(ids, session);
+            if (items.Count < ids.Length)
+            {
+                HashSet<Guid> found = items.Select(item => item.Id).ToHashSet();
+                throw new ItemNotFoundException(ids.First(id => !found.Contains(id)));
+            }
+
+            return items;
+        }
+
+        /// <summary>
+        /// The account that does a write, as its history records it.
+        /// </summary>
+        /// <param name="actorId">The signed-in account's id.</param>
+        /// <param name="session">The write's session.</param>
+        /// <returns>The account.</returns>
+        /// <exception cref="AuthenticatedUserException">The account no longer exists.</exception>
+        private async Task<User> GetActorAsync(Guid actorId, IDbSession session)
+        {
+            return await _userRepository.GetByIdAsync(actorId, session) ?? throw AuthenticatedUserException.AccountGone();
+        }
+
+        /// <summary>
+        /// Checks that items can be put in a location: it exists and has no child locations.
+        /// </summary>
+        /// <param name="locationId">The location's id.</param>
+        /// <param name="session">The write's session.</param>
+        /// <returns>The location, as a move records it.</returns>
+        /// <exception cref="InvalidItemInputException">The location does not exist or has child locations.</exception>
+        private async Task<ItemEventLocation> CheckItemsCanGoInAsync(string locationId, IDbSession session)
+        {
+            ItemEventLocation location = await GetEventLocationAsync(locationId, session)
+                ?? throw new InvalidItemInputException($"Location with ID '{locationId}' does not exist.");
+
+            if (await _locationRepository.HasChildrenAsync(locationId, session))
+            {
+                throw new InvalidItemInputException("Items cannot be added to the selected location because it has child locations. Please select a more specific location.");
+            }
+
+            return location;
+        }
+
+        private async Task<ItemEventLocation?> GetEventLocationAsync(string locationId, IDbSession session)
+        {
+            LocationDbModel? location = await _locationRepository.GetByIdAsync(locationId, session);
+            return location == null ? null : new ItemEventLocation { Id = location.Id, Name = location.Name };
         }
 
         /// <summary>

@@ -6,31 +6,38 @@ using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.Logging.Abstractions;
 using Ordning.Server.Auth;
 using Ordning.Server.ByteShelf;
+using Ordning.Server.Items.Exceptions;
 using Ordning.Server.Middleware;
+using Ordning.Server.Refusals;
 using Ordning.Server.Users.Exceptions;
 
 namespace Ordning.Server.Tests.Middleware
 {
     /// <summary>
-    /// Unit tests for the statuses ExceptionHandlingMiddleware answers the account exceptions with, each Users
-    /// refusal by its kind, and which of its 401s tell the browser its session is over; for a request body refused
-    /// while it was read; for ByteShelf not answering; and for the requests it leaves unanswered: one whose caller went away, and one whose response has
-    /// started.
+    /// Unit tests for the statuses ExceptionHandlingMiddleware answers the account exceptions with, each refusal
+    /// by its kind, and which of its 401s tell the browser its session is over; for a request body refused while
+    /// it was read; for ByteShelf not answering; and for the requests it leaves unanswered: one whose caller went
+    /// away, and one whose response has started.
     /// </summary>
     public class ExceptionHandlingMiddlewareTests
     {
-        public static TheoryData<UserRefusalException, HttpStatusCode> Refusals { get; } = new TheoryData<UserRefusalException, HttpStatusCode>
+        public static TheoryData<RefusalException, HttpStatusCode> Refusals { get; } = new TheoryData<RefusalException, HttpStatusCode>
         {
             { new InvalidUserInputException("A display name is required."), HttpStatusCode.BadRequest },
             { new UserNotFoundException(), HttpStatusCode.NotFound },
             { new PasskeyNotFoundException(), HttpStatusCode.NotFound },
             { new DuplicateEmailException("ada@example.com"), HttpStatusCode.Conflict },
             { new LastAdminException(), HttpStatusCode.Conflict },
+            { new InvalidItemInputException("A note is required."), HttpStatusCode.BadRequest },
+            { new ItemNotFoundException(Guid.NewGuid()), HttpStatusCode.NotFound },
+            { new ItemAlreadyTakenOutException(), HttpStatusCode.Conflict },
+            { new ItemNotTakenOutException(), HttpStatusCode.Conflict },
+            { new ItemChangedConcurrentlyException(), HttpStatusCode.Conflict },
         };
 
         [Theory]
         [MemberData(nameof(Refusals))]
-        public async Task InvokeAsync_WhenTheServicesRefuse_AnswersTheStatusOfTheKindWithTheMessage(UserRefusalException refusal, HttpStatusCode expected)
+        public async Task InvokeAsync_WhenTheServicesRefuse_AnswersTheStatusOfTheKindWithTheMessage(RefusalException refusal, HttpStatusCode expected)
         {
             HttpContext context = await AnswerAsync(refusal);
 

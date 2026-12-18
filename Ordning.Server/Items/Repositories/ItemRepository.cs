@@ -13,18 +13,42 @@ namespace Ordning.Server.Items.Repositories
     /// </summary>
     public class ItemRepository : RepositoryBase, IItemRepository
     {
-        /// <summary>
-        /// The columns every query answers an <see cref="ItemDbModel"/> with, named as its properties.
-        /// </summary>
+        // An item's columns as every query here reads them, its take-out state included: one list, since Dapper
+        // leaves a property at its default when its column is missing. It names the table "items" unaliased, so it
+        // serves a SELECT from items, an INSERT's RETURNING and the join back after search alike. The take-out
+        // state comes from the item_take_out view, never from item_event itself.
         private const string ItemColumns = @"
-                        id,
-                        name,
-                        description,
-                        location_id AS LocationId,
-                        properties::text AS PropertiesJson,
-                        photo_file_id AS PhotoFileId,
-                        created_at AS CreatedAt,
-                        updated_at AS UpdatedAt";
+            items.id AS Id,
+            items.name AS Name,
+            items.description AS Description,
+            items.location_id AS LocationId,
+            items.properties::text AS PropertiesJson,
+            items.photo_file_id AS PhotoFileId,
+            items.created_at AS CreatedAt,
+            items.updated_at AS UpdatedAt,
+            (SELECT take_out.taken_out_at FROM item_take_out take_out WHERE take_out.item_id = items.id) AS TakenOutAt,
+            (SELECT take_out.note FROM item_take_out take_out WHERE take_out.item_id = items.id) AS TakeOutNote";
+
+        // Each item's search document, by weight: its name, description, properties, and the notes in its history
+        // from the item_history_summary view; and the items whose document matches the query's three forms.
+        private const string SearchMatches = @"
+            WITH documents AS (
+                SELECT
+                    items.id,
+                    setweight(to_tsvector('english', items.name), 'A') ||
+                    setweight(to_tsvector('english', COALESCE(items.description, '')), 'B') ||
+                    setweight(to_tsvector('english', COALESCE(items.properties::text, '')), 'C') ||
+                    setweight(to_tsvector('english', COALESCE(summary.notes, '')), 'D') AS document
+                FROM items
+                LEFT JOIN item_history_summary summary ON summary.item_id = items.id
+            ),
+            matches AS (
+                SELECT id, document
+                FROM documents
+                WHERE document @@ to_tsquery('english', @phraseQuery)
+                    OR document @@ to_tsquery('english', @andQuery)
+                    OR document @@ to_tsquery('english', @orQuery)
+            )";
 
         /// <summary>
         /// Initializes a new instance of the <see cref="ItemRepository"/> class.
@@ -49,7 +73,7 @@ namespace Ordning.Server.Items.Repositories
                 string query = $@"
                     SELECT {ItemColumns}
                     FROM items
-                    WHERE id = @{nameof(id)}";
+                    WHERE items.id = @{nameof(id)}";
 
                 ItemDbModel? result = await dbSession.Connection.QuerySingleOrDefaultAsync<ItemDbModel>(
                     query,
@@ -57,6 +81,39 @@ namespace Ordning.Server.Items.Repositories
                     transaction: dbSession.Transaction);
 
                 return result;
+            }, session);
+        }
+
+        /// <summary>
+        /// Gets items as a write to their histories reads them: each with its take-out state and the seq of its
+        /// last event, in one statement.
+        /// </summary>
+        /// <param name="ids">The items' ids.</param>
+        /// <param name="session">The write's session, with its transaction.</param>
+        /// <returns>The items that exist, by id.</returns>
+        public async Task<IReadOnlyList<ItemForWriteDbModel>> GetForWriteAsync(IEnumerable<Guid> ids, IDbSession session)
+        {
+            return await UseSessionAsync(async (dbSession) =>
+            {
+                Guid[] idsArray = ids.ToArray();
+
+                // One statement is one snapshot, so the state and the last seq agree: of two writes that read the
+                // same last seq, the second to append hits uq_item_event_item_seq. By id, so two writes to the same
+                // items append, and wait on each other, in the same order, and never deadlock.
+                string query = $@"
+                    SELECT
+                        {ItemColumns},
+                        COALESCE((SELECT summary.last_seq FROM item_history_summary summary WHERE summary.item_id = items.id), 0) AS LastSeq
+                    FROM items
+                    WHERE items.id = ANY(@{nameof(idsArray)})
+                    ORDER BY items.id";
+
+                IEnumerable<ItemForWriteDbModel> result = await dbSession.Connection.QueryAsync<ItemForWriteDbModel>(
+                    query,
+                    new { idsArray },
+                    transaction: dbSession.Transaction);
+
+                return (IReadOnlyList<ItemForWriteDbModel>)result.ToList();
             }, session);
         }
 
@@ -72,7 +129,7 @@ namespace Ordning.Server.Items.Repositories
                 string query = $@"
                     SELECT {ItemColumns}
                     FROM items
-                    ORDER BY name";
+                    ORDER BY items.name";
 
                 IEnumerable<ItemDbModel> result = await dbSession.Connection.QueryAsync<ItemDbModel>(
                     query,
@@ -95,8 +152,8 @@ namespace Ordning.Server.Items.Repositories
                 string query = $@"
                     SELECT {ItemColumns}
                     FROM items
-                    WHERE location_id = @{nameof(locationId)}
-                    ORDER BY name";
+                    WHERE items.location_id = @{nameof(locationId)}
+                    ORDER BY items.name";
 
                 IEnumerable<ItemDbModel> result = await dbSession.Connection.QueryAsync<ItemDbModel>(
                     query,
@@ -140,6 +197,7 @@ namespace Ordning.Server.Items.Repositories
             }
             catch (PostgresException ex) when (ex.SqlState == "23503")
             {
+                // As in MoveItemsAsync: a location deleted from under ItemService's check in the same transaction.
                 string constraintName = ex.ConstraintName ?? string.Empty;
                 if (constraintName.Contains("fk_items_location"))
                 {
@@ -333,6 +391,8 @@ namespace Ordning.Server.Items.Repositories
             }
             catch (PostgresException ex) when (ex.SqlState == "23503")
             {
+                // ItemService checks the location inside the same transaction, so this is a location deleted from
+                // under that check: answered 400, as Locations' own constraint violations are.
                 string constraintName = ex.ConstraintName ?? string.Empty;
                 if (constraintName.Contains("fk_items_location"))
                 {
@@ -346,7 +406,7 @@ namespace Ordning.Server.Items.Repositories
         /// <summary>
         /// Searches items using full-text search with relevance ranking.
         /// </summary>
-        /// <param name="searchTerm">The search term to match against item names, descriptions, and properties.</param>
+        /// <param name="searchTerm">The search term to match against item names, descriptions, properties and the notes in their histories.</param>
         /// <param name="offset">The number of results to skip for pagination.</param>
         /// <param name="limit">The maximum number of results to return.</param>
         /// <param name="session">Optional database session. If not provided, a new session will be created.</param>
@@ -373,52 +433,25 @@ namespace Ordning.Server.Items.Repositories
                     orQuery = prefixWords[0];
                 }
 
-                // Build the search query with relevance ranking
+                // Ranked by id alone, then joined back to the items for their columns
                 string searchQuery = $@"
+                    {SearchMatches}
                     SELECT {ItemColumns}
                     FROM (
                         SELECT
                             id,
-                            name,
-                            description,
-                            location_id,
-                            properties,
-                            photo_file_id,
-                            created_at,
-                            updated_at,
                             (
                                 -- Phrase match score (highest weight)
-                                COALESCE(ts_rank_cd(
-                                    setweight(to_tsvector('english', name), 'A') ||
-                                    setweight(to_tsvector('english', COALESCE(description, '')), 'B') ||
-                                    setweight(to_tsvector('english', COALESCE(properties::text, '')), 'C'),
-                                    to_tsquery('english', @phraseQuery)
-                                ), 0) * 3.0 +
+                                COALESCE(ts_rank_cd(document, to_tsquery('english', @phraseQuery)), 0) * 3.0 +
                                 -- Both words match score
-                                COALESCE(ts_rank_cd(
-                                    setweight(to_tsvector('english', name), 'A') ||
-                                    setweight(to_tsvector('english', COALESCE(description, '')), 'B') ||
-                                    setweight(to_tsvector('english', COALESCE(properties::text, '')), 'C'),
-                                    to_tsquery('english', @andQuery)
-                                ), 0) * 2.0 +
+                                COALESCE(ts_rank_cd(document, to_tsquery('english', @andQuery)), 0) * 2.0 +
                                 -- Either word match score
-                                COALESCE(ts_rank_cd(
-                                    setweight(to_tsvector('english', name), 'A') ||
-                                    setweight(to_tsvector('english', COALESCE(description, '')), 'B') ||
-                                    setweight(to_tsvector('english', COALESCE(properties::text, '')), 'C'),
-                                    to_tsquery('english', @orQuery)
-                                ), 0)
+                                COALESCE(ts_rank_cd(document, to_tsquery('english', @orQuery)), 0)
                             ) AS relevance_score
-                        FROM items
-                        WHERE 
-                            to_tsvector('english', name || ' ' || COALESCE(description, '') || ' ' || COALESCE(properties::text, '')) 
-                            @@ to_tsquery('english', @phraseQuery)
-                            OR to_tsvector('english', name || ' ' || COALESCE(description, '') || ' ' || COALESCE(properties::text, '')) 
-                            @@ to_tsquery('english', @andQuery)
-                            OR to_tsvector('english', name || ' ' || COALESCE(description, '') || ' ' || COALESCE(properties::text, '')) 
-                            @@ to_tsquery('english', @orQuery)
-                    ) AS ranked_items
-                    ORDER BY relevance_score DESC, name ASC
+                        FROM matches
+                    ) AS ranked
+                    JOIN items ON items.id = ranked.id
+                    ORDER BY ranked.relevance_score DESC, items.name ASC
                     LIMIT @limit OFFSET @offset";
 
                 IEnumerable<ItemDbModel> results = await dbSession.Connection.QueryAsync<ItemDbModel>(
@@ -427,16 +460,10 @@ namespace Ordning.Server.Items.Repositories
                     transaction: dbSession.Transaction);
 
                 // Get total count
-                string countQuery = @"
+                string countQuery = $@"
+                    {SearchMatches}
                     SELECT COUNT(*)
-                    FROM items
-                    WHERE 
-                        to_tsvector('english', name || ' ' || COALESCE(description, '') || ' ' || COALESCE(properties::text, '')) 
-                        @@ to_tsquery('english', @phraseQuery)
-                        OR to_tsvector('english', name || ' ' || COALESCE(description, '') || ' ' || COALESCE(properties::text, '')) 
-                        @@ to_tsquery('english', @andQuery)
-                        OR to_tsvector('english', name || ' ' || COALESCE(description, '') || ' ' || COALESCE(properties::text, '')) 
-                        @@ to_tsquery('english', @orQuery)";
+                    FROM matches";
 
                 int totalCount = await dbSession.Connection.QuerySingleAsync<int>(
                     countQuery,

@@ -49,6 +49,17 @@ namespace Ordning.Server.Items.Repositories
         public DateTimeOffset UpdatedAt { get; set; }
 
         /// <summary>
+        /// Gets or sets when the item was taken out, from the <c>item_take_out</c> view; null while it is in its
+        /// usual location.
+        /// </summary>
+        public DateTimeOffset? TakenOutAt { get; set; }
+
+        /// <summary>
+        /// Gets or sets the taken-out item's current note, from the <c>item_take_out</c> view.
+        /// </summary>
+        public string? TakeOutNote { get; set; }
+
+        /// <summary>
         /// Converts the database model to a domain Item model.
         /// </summary>
         /// <param name="photo">The URLs issued for the item's photo, or null when it has none.</param>
@@ -69,15 +80,20 @@ namespace Ordning.Server.Items.Repositories
                 }
             }
 
-            return new Item(
-                id: Id,
-                name: Name,
-                description: Description,
-                locationId: LocationId,
-                properties: properties,
-                photo: photo,
-                createdAt: CreatedAt,
-                updatedAt: UpdatedAt);
+            return new Item
+            {
+                Id = Id,
+                Name = Name,
+                Description = Description,
+                LocationId = LocationId,
+                Properties = properties,
+                Photo = photo,
+                CreatedAt = CreatedAt,
+                UpdatedAt = UpdatedAt,
+                TakeOut = TakenOutAt is DateTimeOffset takenOutAt
+                    ? new ItemTakeOut { TakenOutAt = takenOutAt, Note = TakeOutNote }
+                    : null,
+            };
         }
     }
 }

@@ -73,9 +73,10 @@ Ordning.sln
 │   ├── CommandLine/                 # Arguments and the terminal, for the user commands
 │   ├── Database/                    # Migrator, DI config, the database's own id
 │   ├── Hosting/                     # Web host settings, services and pipeline; APP_BASE_URL, trusted proxies
-│   ├── Items/                       # Items domain (photos in Items/Photos, see Photos.md)
+│   ├── Items/                       # Items and their history: take-outs, notes, put-backs, moves (see Items.md); photos in Items/Photos (see Photos.md)
 │   ├── Locations/                   # Locations domain
 │   ├── Users/                       # Accounts, sessions, passkeys, user commands (see Users.md)
+│   ├── Refusals/                    # The base of every domain's refusals and their kinds
 │   ├── Middleware/                  # Exception handling middleware, and the filter that reads a form before binding
 │   ├── OpenApi/                     # Swagger schema filters
 │   ├── RateLimiting/                # Rate limit policies (see RateLimiting.md)
@@ -95,7 +96,7 @@ Ordning.sln
         └── types/                  # Generated API types (api.ts)
 ```
 
-Each backend domain follows: **Controllers → Services → Repositories → Models**. Users adds `Commands/` (the user commands) and `Exceptions/` (its refusals); Items adds `Photos/` (storing, signing and sweeping its photos).
+Each backend domain follows: **Controllers → Services → Repositories → Models**, and keeps its refusals in `Exceptions/`. Users adds `Commands/` (the user commands); Items adds `Photos/` (storing, signing and sweeping its photos).
 
 All `EasyReasy.*` NuGet packages are in separate repos but we own the source.
 
@@ -107,6 +108,7 @@ All `EasyReasy.*` NuGet packages are in separate repos but we own the source.
 - **SOLID principles**: Dependency inversion, low coupling, one public type per file
 - **Test coverage**: Aim for full unit test coverage with proper dependency injection. Integration tests run against PostgreSQL in `Ordning.Server.Tests`.
 - **Convention-first**: Look at how similar features are implemented before building new ones
+- **Refusals**: What a service's rules refuse (a value they do not allow, an id that names nothing, a clash with what is stored) it throws as an exception deriving from `Refusals/RefusalException`, kept in the domain's `Exceptions/`. Its `Kind` sets the HTTP status in `ExceptionHandlingMiddleware`; a controller does not catch it.
 
 ### Database
 

@@ -5,9 +5,11 @@ using Ordning.Server.ByteShelf;
 using Ordning.Server.Database;
 using Ordning.Server.Items;
 using Ordning.Server.Items.Photos;
+using Ordning.Server.Items.Repositories;
 using Ordning.Server.Items.Services;
 using Ordning.Server.Locations.Repositories;
 using Ordning.Server.Tests.TestUtilities;
+using Ordning.Server.Users.Repositories;
 
 namespace Ordning.Server.Tests.Items
 {
@@ -28,6 +30,7 @@ namespace Ordning.Server.Tests.Items
             services.AddLogging();
             services.AddDatabaseServices(UnreachableDatabase);
             services.AddScoped<ILocationRepository, LocationRepository>();
+            services.AddScoped<IUserRepository, UserRepository>();
 
             // Act
             services.AddByteShelf(TestPhotoSettings.ByteShelf);
@@ -37,6 +40,7 @@ namespace Ordning.Server.Tests.Items
 
             // Assert
             Assert.IsType<ItemService>(scope.ServiceProvider.GetRequiredService<IItemService>());
+            Assert.IsType<ItemEventRepository>(scope.ServiceProvider.GetRequiredService<IItemEventRepository>());
             Assert.IsType<PhotoUrlSigner>(provider.GetRequiredService<IPhotoUrlSigner>());
             Assert.IsType<ByteShelfItemPhotoStore>(scope.ServiceProvider.GetRequiredService<IItemPhotoStore>());
             Assert.Equal(TestPhotoSettings.ByteShelf.Shelf, provider.GetRequiredService<IShelfClient>().Name);
