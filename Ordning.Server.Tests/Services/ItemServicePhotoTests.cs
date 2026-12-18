@@ -2,10 +2,10 @@ using ByteShelfClient;
 using ByteShelfClient.InMemory;
 using ByteShelfCommon;
 using EasyReasy.Database;
-using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using Moq;
 using Ordning.Server.ByteShelf;
+using Ordning.Server.Database;
 using Ordning.Server.Items.Models;
 using Ordning.Server.Items.Photos;
 using Ordning.Server.Items.Repositories;
@@ -21,6 +21,7 @@ namespace Ordning.Server.Tests.Services
     public class ItemServicePhotoTests : IAsyncLifetime
     {
         private readonly Guid _itemId = Guid.NewGuid();
+        private readonly Guid _databaseId = Guid.NewGuid();
 
         private Mock<IItemRepository> MockItemRepository { get; } = new Mock<IItemRepository>(MockBehavior.Strict);
         private PhotoUrlSigner Signer { get; } = new PhotoUrlSigner("a-photo-url-signing-key-for-the-tests-of-it", new FakeTimeProvider(new DateTimeOffset(2026, 12, 18, 13, 30, 0, TimeSpan.Zero)));
@@ -32,7 +33,9 @@ namespace Ordning.Server.Tests.Services
             InMemoryByteShelfClient client = new InMemoryByteShelfClient();
             await client.CreateShelfAsync("ordning-test");
             Shelf = client.Shelf("ordning-test");
-            Store = new ByteShelfItemPhotoStore(Shelf);
+            Mock<IDatabaseIdentityRepository> databaseIdentity = new Mock<IDatabaseIdentityRepository>(MockBehavior.Strict);
+            databaseIdentity.Setup(repository => repository.GetDatabaseIdAsync(null)).ReturnsAsync(_databaseId);
+            Store = new ByteShelfItemPhotoStore(Shelf, databaseIdentity.Object);
         }
 
         public Task DisposeAsync()
@@ -45,7 +48,7 @@ namespace Ordning.Server.Tests.Services
         {
             // Arrange
             ItemExists(true);
-            PhotoSwap swap = SwapsPhoto(previousPhotoFileId: null);
+            PhotoRowUpdate update = SetsPhoto();
             using MemoryStream content = new MemoryStream(TestPhotos.Jpeg);
 
             // Act
@@ -53,22 +56,22 @@ namespace Ordning.Server.Tests.Services
 
             // Assert
             Assert.NotNull(result);
-            Guid stored = swap.SetPhotoFileId();
+            Guid stored = update.SetPhotoFileId();
             ShelfFile file = await Shelf.GetFileAsync(stored);
-            Assert.StartsWith($"/items/{_itemId}/", file.Path);
+            Assert.StartsWith($"/{_databaseId}/items/{_itemId}.", file.Path);
             Assert.Equal("image/jpeg", file.ContentType);
             Assert.Equal(TestPhotos.Jpeg.Length, file.SizeBytes);
             AssertPhotoIs(stored, result.Photo);
         }
 
         [Fact]
-        public async Task SetPhotoAsync_WhenItemHasAPhoto_DeletesThePreviousOneLast()
+        public async Task SetPhotoAsync_WhenItemHasAPhoto_LeavesThePreviousFileForTheSweeper()
         {
             // Arrange
             using MemoryStream previous = new MemoryStream(TestPhotos.Png);
             Guid previousPhotoFileId = await Store.StoreAsync(_itemId, previous, PhotoFormat.Png, CancellationToken.None);
             ItemExists(true);
-            PhotoSwap swap = SwapsPhoto(previousPhotoFileId);
+            PhotoRowUpdate update = SetsPhoto();
             using MemoryStream content = new MemoryStream(TestPhotos.Heic);
 
             // Act
@@ -76,9 +79,9 @@ namespace Ordning.Server.Tests.Services
 
             // Assert
             Assert.NotNull(result);
-            AssertPhotoIs(swap.SetPhotoFileId(), result.Photo);
-            await AssertDeletedAsync(previousPhotoFileId);
-            Assert.Single(await Shelf.GetTrashAsync());
+            AssertPhotoIs(update.SetPhotoFileId(), result.Photo);
+            await AssertStillStoredAsync(previousPhotoFileId);
+            Assert.Empty(await Shelf.GetTrashAsync());
         }
 
         [Fact]
@@ -110,11 +113,11 @@ namespace Ordning.Server.Tests.Services
         }
 
         [Fact]
-        public async Task SetPhotoAsync_WhenItemIsDeletedWhileThePhotoIsStored_DeletesThePhotoAndReturnsNull()
+        public async Task SetPhotoAsync_WhenItemIsDeletedWhileThePhotoIsStored_ReturnsNullAndLeavesTheFileForTheSweeper()
         {
             // Arrange
             ItemExists(true);
-            PhotoSwap swap = SwapsPhoto(previousPhotoFileId: null, itemFound: false);
+            PhotoRowUpdate update = SetsPhoto(itemFound: false);
             using MemoryStream content = new MemoryStream(TestPhotos.Jpeg);
 
             // Act
@@ -122,51 +125,21 @@ namespace Ordning.Server.Tests.Services
 
             // Assert
             Assert.Null(result);
-            await AssertDeletedAsync(swap.SetPhotoFileId());
+            await AssertStillStoredAsync(update.SetPhotoFileId());
         }
 
         [Fact]
-        public async Task SetPhotoAsync_WhenTheRowUpdateFailsAndTheRowDoesNotNameThePhoto_DeletesThePhotoAndThrows()
+        public async Task SetPhotoAsync_WhenTheRowUpdateFails_ThrowsAndLeavesTheFileForTheSweeper()
         {
-            // Arrange
+            // Arrange: the strict repository would refuse any read of the row, so the failure is all that comes out.
             ItemExists(true);
-            PhotoSwap swap = SwapFails();
-            MockItemRepository.Setup(r => r.GetPhotoFileIdAsync(_itemId, null)).ReturnsAsync((Guid?)null);
-            using MemoryStream content = new MemoryStream(TestPhotos.Jpeg);
-
-            // Act & Assert
-            await Assert.ThrowsAsync<TimeoutException>(() => CreateService(Store).SetPhotoAsync(_itemId, content, CancellationToken.None));
-            await AssertDeletedAsync(swap.SetPhotoFileId());
-        }
-
-        [Fact]
-        public async Task SetPhotoAsync_WhenTheRowUpdateCommittedButItsAnswerWasLost_KeepsThePhotoAndThrows()
-        {
-            // Arrange
-            ItemExists(true);
-            PhotoSwap swap = SwapFails();
-            MockItemRepository.Setup(r => r.GetPhotoFileIdAsync(_itemId, null)).ReturnsAsync(() => swap.SetPhotoFileId());
-            using MemoryStream content = new MemoryStream(TestPhotos.Jpeg);
-
-            // Act & Assert
-            await Assert.ThrowsAsync<TimeoutException>(() => CreateService(Store).SetPhotoAsync(_itemId, content, CancellationToken.None));
-            ShelfFile kept = await Shelf.GetFileAsync(swap.SetPhotoFileId());
-            Assert.Equal("image/jpeg", kept.ContentType);
-        }
-
-        [Fact]
-        public async Task SetPhotoAsync_WhenTheRowUpdateFailsAndTheRowCannotBeRead_KeepsThePhotoAndThrows()
-        {
-            // Arrange
-            ItemExists(true);
-            PhotoSwap swap = SwapFails();
-            MockItemRepository.Setup(r => r.GetPhotoFileIdAsync(_itemId, null)).ThrowsAsync(new TimeoutException("Still no database."));
+            PhotoRowUpdate update = SetPhotoFails();
             using MemoryStream content = new MemoryStream(TestPhotos.Jpeg);
 
             // Act & Assert
             TimeoutException exception = await Assert.ThrowsAsync<TimeoutException>(() => CreateService(Store).SetPhotoAsync(_itemId, content, CancellationToken.None));
             Assert.Equal("The database did not answer.", exception.Message);
-            await Shelf.GetFileAsync(swap.SetPhotoFileId());
+            await AssertStillStoredAsync(update.SetPhotoFileId());
         }
 
         [Fact]
@@ -182,35 +155,7 @@ namespace Ordning.Server.Tests.Services
 
             // Act & Assert
             await Assert.ThrowsAsync<ByteShelfUnavailableException>(() => CreateService(store.Object).SetPhotoAsync(_itemId, content, CancellationToken.None));
-            MockItemRepository.Verify(r => r.SwapPhotoAsync(It.IsAny<Guid>(), It.IsAny<Guid?>(), It.IsAny<IDbSession?>()), Times.Never);
-        }
-
-        [Fact]
-        public async Task SetPhotoAsync_WhenThePreviousPhotoIsNotDeleted_StillReturnsTheItemWithItsNewPhoto()
-        {
-            // Arrange
-            Guid newPhotoFileId = Guid.NewGuid();
-            Guid previousPhotoFileId = Guid.NewGuid();
-            ItemExists(true);
-            MockItemRepository
-                .Setup(r => r.SwapPhotoAsync(_itemId, newPhotoFileId, null))
-                .ReturnsAsync(Swapped(newPhotoFileId, previousPhotoFileId));
-            Mock<IItemPhotoStore> store = new Mock<IItemPhotoStore>(MockBehavior.Strict);
-            store
-                .Setup(s => s.StoreAsync(_itemId, It.IsAny<Stream>(), PhotoFormat.Jpeg, It.IsAny<CancellationToken>()))
-                .ReturnsAsync(newPhotoFileId);
-            store
-                .Setup(s => s.DeleteAsync(previousPhotoFileId, It.IsAny<CancellationToken>()))
-                .ThrowsAsync(Unavailable());
-            using MemoryStream content = new MemoryStream(TestPhotos.Jpeg);
-
-            // Act
-            Item? result = await CreateService(store.Object).SetPhotoAsync(_itemId, content, CancellationToken.None);
-
-            // Assert
-            Assert.NotNull(result);
-            AssertPhotoIs(newPhotoFileId, result.Photo);
-            store.Verify(s => s.DeleteAsync(previousPhotoFileId, It.IsAny<CancellationToken>()), Times.Once);
+            MockItemRepository.Verify(r => r.SetPhotoFileIdAsync(It.IsAny<Guid>(), It.IsAny<Guid?>(), It.IsAny<IDbSession?>()), Times.Never);
         }
 
         [Fact]
@@ -218,7 +163,7 @@ namespace Ordning.Server.Tests.Services
         {
             // Arrange
             ItemExists(true);
-            PhotoSwap swap = SwapsPhoto(previousPhotoFileId: null);
+            PhotoRowUpdate update = SetsPhoto();
             using MemoryStream content = new MemoryStream(new byte[] { 1, 2, 3 }.Concat(TestPhotos.WebP).ToArray());
             content.Position = 3;
 
@@ -226,20 +171,20 @@ namespace Ordning.Server.Tests.Services
             await CreateService(Store).SetPhotoAsync(_itemId, content, CancellationToken.None);
 
             // Assert
-            ShelfFile stored = await Shelf.GetFileAsync(swap.SetPhotoFileId());
+            ShelfFile stored = await Shelf.GetFileAsync(update.SetPhotoFileId());
             Assert.Equal("image/webp", stored.ContentType);
             Assert.Equal(TestPhotos.WebP.Length, stored.SizeBytes);
         }
 
         [Fact]
-        public async Task RemovePhotoAsync_WhenItemHasAPhoto_ClearsItAndThenDeletesIt()
+        public async Task RemovePhotoAsync_WhenItemHasAPhoto_ClearsItAndLeavesTheFileForTheSweeper()
         {
             // Arrange
             using MemoryStream content = new MemoryStream(TestPhotos.Jpeg);
             Guid photoFileId = await Store.StoreAsync(_itemId, content, PhotoFormat.Jpeg, CancellationToken.None);
             MockItemRepository
-                .Setup(r => r.SwapPhotoAsync(_itemId, null, null))
-                .ReturnsAsync(Swapped(photoFileId: null, previousPhotoFileId: photoFileId));
+                .Setup(r => r.SetPhotoFileIdAsync(_itemId, null, null))
+                .ReturnsAsync(ItemWithPhoto(photoFileId: null));
 
             // Act
             Item? result = await CreateService(Store).RemovePhotoAsync(_itemId);
@@ -247,23 +192,7 @@ namespace Ordning.Server.Tests.Services
             // Assert
             Assert.NotNull(result);
             Assert.Null(result.Photo);
-            await AssertDeletedAsync(photoFileId);
-        }
-
-        [Fact]
-        public async Task RemovePhotoAsync_WhenItemHasNoPhoto_DeletesNothing()
-        {
-            // Arrange
-            MockItemRepository
-                .Setup(r => r.SwapPhotoAsync(_itemId, null, null))
-                .ReturnsAsync(Swapped(photoFileId: null, previousPhotoFileId: null));
-
-            // Act
-            Item? result = await CreateService(new Mock<IItemPhotoStore>(MockBehavior.Strict).Object).RemovePhotoAsync(_itemId);
-
-            // Assert
-            Assert.NotNull(result);
-            Assert.Null(result.Photo);
+            await AssertStillStoredAsync(photoFileId);
         }
 
         [Fact]
@@ -271,8 +200,8 @@ namespace Ordning.Server.Tests.Services
         {
             // Arrange
             MockItemRepository
-                .Setup(r => r.SwapPhotoAsync(_itemId, null, null))
-                .ReturnsAsync((ItemPhotoSwapDbModel?)null);
+                .Setup(r => r.SetPhotoFileIdAsync(_itemId, null, null))
+                .ReturnsAsync((ItemDbModel?)null);
 
             // Act
             Item? result = await CreateService(Store).RemovePhotoAsync(_itemId);
@@ -282,63 +211,62 @@ namespace Ordning.Server.Tests.Services
         }
 
         [Fact]
-        public async Task DeleteItemAsync_WhenItemHasAPhoto_DeletesItAfterTheItem()
+        public async Task DeleteItemAsync_WhenTheItemExists_NeverCallsThePhotoStore()
         {
-            // Arrange
-            using MemoryStream content = new MemoryStream(TestPhotos.Jpeg);
-            Guid photoFileId = await Store.StoreAsync(_itemId, content, PhotoFormat.Jpeg, CancellationToken.None);
-            MockItemRepository
-                .Setup(r => r.DeleteAsync(_itemId, null))
-                .ReturnsAsync(Swapped(photoFileId, previousPhotoFileId: null));
+            // Arrange: the strict store would refuse any call.
+            MockItemRepository.Setup(r => r.DeleteAsync(_itemId, null)).ReturnsAsync(true);
 
             // Act
-            bool result = await CreateService(Store).DeleteItemAsync(_itemId);
-
-            // Assert
-            Assert.True(result);
-            await AssertDeletedAsync(photoFileId);
-        }
-
-        [Fact]
-        public async Task DeleteItemAsync_WhenThePhotoIsNotDeleted_StillReturnsTheItemDeleted()
-        {
-            // Arrange
-            Guid photoFileId = Guid.NewGuid();
-            MockItemRepository
-                .Setup(r => r.DeleteAsync(_itemId, null))
-                .ReturnsAsync(Swapped(photoFileId, previousPhotoFileId: null));
-            Mock<IItemPhotoStore> store = new Mock<IItemPhotoStore>(MockBehavior.Strict);
-            store
-                .Setup(s => s.DeleteAsync(photoFileId, It.IsAny<CancellationToken>()))
-                .ThrowsAsync(Unavailable());
-
-            // Act
-            bool result = await CreateService(store.Object).DeleteItemAsync(_itemId);
+            bool result = await CreateService(new Mock<IItemPhotoStore>(MockBehavior.Strict).Object).DeleteItemAsync(_itemId);
 
             // Assert
             Assert.True(result);
         }
 
         [Fact]
-        public async Task OpenPhotoAsync_WhenTheItemStillHasThePhoto_OpensItsFileInItsSize()
+        public async Task OpenPhotoAsync_WhenTheStoreHasThePhoto_AnswersItForAsLongAsTheLinkIsValid()
         {
             // Arrange
-            Guid photoFileId = Guid.NewGuid();
-            SignedPhotoLink link = TestPhotoLinks.LinkFrom(Signer.Issue(_itemId, photoFileId).PreviewUrl);
-            TimeSpan? validFor = Signer.Verify(link);
-            Assert.NotNull(validFor);
-            MockItemRepository.Setup(r => r.GetPhotoFileIdAsync(_itemId, null)).ReturnsAsync(photoFileId);
-            PhotoNotReady notReady = new PhotoNotReady();
-            Mock<IItemPhotoStore> store = new Mock<IItemPhotoStore>(MockBehavior.Strict);
-            store
-                .Setup(s => s.OpenAsync(photoFileId, PhotoSize.Preview, validFor.Value, It.IsAny<CancellationToken>()))
-                .ReturnsAsync(notReady);
+            IssuedLink issued = ValidPreviewLink();
+            using MemoryStream webp = new MemoryStream(TestPhotos.WebP);
+            Mock<IItemPhotoStore> store = StoreAnswers(issued.PhotoFileId, new StoredPhoto("image/webp", webp));
 
             // Act
-            PhotoReadResult result = await CreateService(store.Object).OpenPhotoAsync(link, CancellationToken.None);
+            PhotoReadResult result = await CreateService(store.Object).OpenPhotoAsync(issued.Link, CancellationToken.None);
 
             // Assert
-            Assert.Same(notReady, result);
+            PhotoReady ready = Assert.IsType<PhotoReady>(result);
+            Assert.Equal("image/webp", ready.ContentType);
+            Assert.Same(webp, ready.Content);
+            Assert.Equal(issued.ValidFor, ready.CacheFor);
+        }
+
+        [Fact]
+        public async Task OpenPhotoAsync_WhenTheStoreIsStillMakingTheSize_AnswersNotReady()
+        {
+            // Arrange
+            IssuedLink issued = ValidPreviewLink();
+            Mock<IItemPhotoStore> store = StoreAnswers(issued.PhotoFileId, new StoredPhotoNotReady());
+
+            // Act
+            PhotoReadResult result = await CreateService(store.Object).OpenPhotoAsync(issued.Link, CancellationToken.None);
+
+            // Assert
+            Assert.IsType<PhotoNotReady>(result);
+        }
+
+        [Fact]
+        public async Task OpenPhotoAsync_WhenTheStoreHasNoneOfTheSize_AnswersMissing()
+        {
+            // Arrange
+            IssuedLink issued = ValidPreviewLink();
+            Mock<IItemPhotoStore> store = StoreAnswers(issued.PhotoFileId, new StoredPhotoMissing());
+
+            // Act
+            PhotoReadResult result = await CreateService(store.Object).OpenPhotoAsync(issued.Link, CancellationToken.None);
+
+            // Assert
+            Assert.IsType<PhotoMissing>(result);
         }
 
         [Theory]
@@ -346,7 +274,7 @@ namespace Ordning.Server.Tests.Services
         [InlineData(false)]
         public async Task OpenPhotoAsync_WhenTheItemNoLongerHasThePhoto_ReturnsMissingWithoutAskingByteShelf(bool itemHasAnotherPhoto)
         {
-            // Arrange: the photo was replaced or removed, but deleting its file failed, so ByteShelf would still serve it.
+            // Arrange: the photo was replaced or removed, though its file may still be on the shelf.
             SignedPhotoLink link = TestPhotoLinks.LinkFrom(Signer.Issue(_itemId, Guid.NewGuid()).ThumbnailUrl);
             MockItemRepository
                 .Setup(r => r.GetPhotoFileIdAsync(_itemId, null))
@@ -386,8 +314,7 @@ namespace Ordning.Server.Tests.Services
                 MockItemRepository.Object,
                 new Mock<ILocationRepository>(MockBehavior.Strict).Object,
                 store,
-                Signer,
-                NullLogger<ItemService>.Instance);
+                Signer);
         }
 
         private void ItemExists(bool exists)
@@ -396,41 +323,61 @@ namespace Ordning.Server.Tests.Services
         }
 
         /// <summary>
+        /// Issues a preview link for a new photo of the item, which the item's row still names.
+        /// </summary>
+        private IssuedLink ValidPreviewLink()
+        {
+            Guid photoFileId = Guid.NewGuid();
+            SignedPhotoLink link = TestPhotoLinks.LinkFrom(Signer.Issue(_itemId, photoFileId).PreviewUrl);
+            TimeSpan validFor = Signer.Verify(link) ?? throw new InvalidOperationException("The signer refused its own link.");
+            MockItemRepository.Setup(r => r.GetPhotoFileIdAsync(_itemId, null)).ReturnsAsync(photoFileId);
+            return new IssuedLink(link, photoFileId, validFor);
+        }
+
+        private static Mock<IItemPhotoStore> StoreAnswers(Guid photoFileId, StoredPhotoResult answer)
+        {
+            Mock<IItemPhotoStore> store = new Mock<IItemPhotoStore>(MockBehavior.Strict);
+            store
+                .Setup(s => s.OpenAsync(photoFileId, PhotoSize.Preview, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(answer);
+            return store;
+        }
+
+        /// <summary>
         /// Sets up the row update that sets the item's photo, recording the photo it is set to; when
         /// <paramref name="itemFound"/> is false, the item is gone by then.
         /// </summary>
-        private PhotoSwap SwapsPhoto(Guid? previousPhotoFileId, bool itemFound = true)
+        private PhotoRowUpdate SetsPhoto(bool itemFound = true)
         {
-            PhotoSwap swap = new PhotoSwap();
+            PhotoRowUpdate update = new PhotoRowUpdate();
             MockItemRepository
-                .Setup(r => r.SwapPhotoAsync(_itemId, It.IsAny<Guid?>(), null))
-                .Callback((Guid _, Guid? photoFileId, IDbSession? _) => swap.Record(photoFileId))
-                .ReturnsAsync((Guid _, Guid? photoFileId, IDbSession? _) => itemFound ? Swapped(photoFileId, previousPhotoFileId) : null);
-            return swap;
+                .Setup(r => r.SetPhotoFileIdAsync(_itemId, It.IsAny<Guid?>(), null))
+                .Callback((Guid _, Guid? photoFileId, IDbSession? _) => update.Record(photoFileId))
+                .ReturnsAsync((Guid _, Guid? photoFileId, IDbSession? _) => itemFound ? ItemWithPhoto(photoFileId) : null);
+            return update;
         }
 
         /// <summary>
         /// Sets up the row update that sets the item's photo to fail, recording the photo it was asked to set.
         /// </summary>
-        private PhotoSwap SwapFails()
+        private PhotoRowUpdate SetPhotoFails()
         {
-            PhotoSwap swap = new PhotoSwap();
+            PhotoRowUpdate update = new PhotoRowUpdate();
             MockItemRepository
-                .Setup(r => r.SwapPhotoAsync(_itemId, It.IsAny<Guid?>(), null))
-                .Callback((Guid _, Guid? photoFileId, IDbSession? _) => swap.Record(photoFileId))
+                .Setup(r => r.SetPhotoFileIdAsync(_itemId, It.IsAny<Guid?>(), null))
+                .Callback((Guid _, Guid? photoFileId, IDbSession? _) => update.Record(photoFileId))
                 .ThrowsAsync(new TimeoutException("The database did not answer."));
-            return swap;
+            return update;
         }
 
-        private ItemPhotoSwapDbModel Swapped(Guid? photoFileId, Guid? previousPhotoFileId)
+        private ItemDbModel ItemWithPhoto(Guid? photoFileId)
         {
-            return new ItemPhotoSwapDbModel
+            return new ItemDbModel
             {
                 Id = _itemId,
                 Name = "Item With Photo",
                 LocationId = "test-location",
                 PhotoFileId = photoFileId,
-                PreviousPhotoFileId = previousPhotoFileId,
             };
         }
 
@@ -442,10 +389,11 @@ namespace Ordning.Server.Tests.Services
             Assert.Equal(expected.PreviewUrl, photo.PreviewUrl);
         }
 
-        private async Task AssertDeletedAsync(Guid photoFileId)
+        private async Task AssertStillStoredAsync(Guid photoFileId)
         {
-            ByteShelfException exception = await Assert.ThrowsAsync<ByteShelfException>(() => Shelf.GetFileAsync(photoFileId));
-            Assert.True(exception.IsNotFound);
+            // Throws not-found for a file that was never stored or was moved to the trash.
+            ShelfFile file = await Shelf.GetFileAsync(photoFileId);
+            Assert.Equal(photoFileId, file.Id);
         }
 
         private static ByteShelfUnavailableException Unavailable()
@@ -454,9 +402,14 @@ namespace Ordning.Server.Tests.Services
         }
 
         /// <summary>
+        /// A link the signer issued for a photo the item's row names, and how long it is valid.
+        /// </summary>
+        private sealed record IssuedLink(SignedPhotoLink Link, Guid PhotoFileId, TimeSpan ValidFor);
+
+        /// <summary>
         /// The photo file id the service asked the row update to set.
         /// </summary>
-        private sealed class PhotoSwap
+        private sealed class PhotoRowUpdate
         {
             private Guid? _photoFileId;
 

@@ -18,7 +18,6 @@ namespace Ordning.Server.Items.Services
         private readonly ILocationRepository _locationRepository;
         private readonly IItemPhotoStore _photoStore;
         private readonly IPhotoUrlSigner _photoUrlSigner;
-        private readonly ILogger<ItemService> _logger;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="ItemService"/> class.
@@ -27,14 +26,12 @@ namespace Ordning.Server.Items.Services
         /// <param name="locationRepository">The location repository for validation.</param>
         /// <param name="photoStore">Where the items' photos are kept.</param>
         /// <param name="photoUrlSigner">Issues and verifies the URLs a browser gets a photo from.</param>
-        /// <param name="logger">The logger.</param>
-        public ItemService(IItemRepository itemRepository, ILocationRepository locationRepository, IItemPhotoStore photoStore, IPhotoUrlSigner photoUrlSigner, ILogger<ItemService> logger)
+        public ItemService(IItemRepository itemRepository, ILocationRepository locationRepository, IItemPhotoStore photoStore, IPhotoUrlSigner photoUrlSigner)
         {
             _itemRepository = itemRepository;
             _locationRepository = locationRepository;
             _photoStore = photoStore;
             _photoUrlSigner = photoUrlSigner;
-            _logger = logger;
         }
 
         /// <summary>
@@ -147,29 +144,18 @@ namespace Ordning.Server.Items.Services
         }
 
         /// <summary>
-        /// Deletes an item from the system, and then its photo, if it has one.
+        /// Deletes an item from the system.
         /// </summary>
         /// <param name="id">The unique identifier of the item to delete.</param>
         /// <returns>True if the item was found and deleted; otherwise, false.</returns>
         public async Task<bool> DeleteItemAsync(Guid id)
         {
-            ItemDbModel? deleted = await _itemRepository.DeleteAsync(id);
-            if (deleted == null)
-            {
-                return false;
-            }
-
-            if (deleted.PhotoFileId is Guid photoFileId)
-            {
-                await DeletePhotoFileAsync(id, photoFileId);
-            }
-
-            return true;
+            return await _itemRepository.DeleteAsync(id);
         }
 
         /// <summary>
         /// Sets an item's photo, replacing any it has. The photo is uploaded before the item's row is updated, so the row
-        /// never points at a file that was not stored. The previous photo's file is deleted last.
+        /// never points at a file that was not stored.
         /// </summary>
         /// <param name="id">The unique identifier of the item.</param>
         /// <param name="content">The photo's bytes, read from the stream's current position to its end. The stream must be seekable.</param>
@@ -194,59 +180,25 @@ namespace Ordning.Server.Items.Services
 
             Guid photoFileId = await _photoStore.StoreAsync(id, content, format, cancellationToken);
 
-            ItemPhotoSwapDbModel? swapped;
-            try
-            {
-                swapped = await _itemRepository.SwapPhotoAsync(id, photoFileId);
-            }
-            catch
-            {
-                // The update may have committed with only its answer lost, so the file is deleted only if the row
-                // does not point at it.
-                await DeletePhotoFileUnlessNamedAsync(id, photoFileId);
-                throw;
-            }
-
-            if (swapped == null)
-            {
-                // The item was deleted while its photo was being stored.
-                await DeletePhotoFileAsync(id, photoFileId);
-                return null;
-            }
-
-            if (swapped.PreviousPhotoFileId is Guid previousPhotoFileId)
-            {
-                await DeletePhotoFileAsync(id, previousPhotoFileId);
-            }
-
-            return ToItem(swapped);
+            // Null when the item was deleted while its photo was being stored.
+            ItemDbModel? updated = await _itemRepository.SetPhotoFileIdAsync(id, photoFileId);
+            return updated == null ? null : ToItem(updated);
         }
 
         /// <summary>
-        /// Removes an item's photo: the item's row is cleared first, then the photo's file is deleted.
+        /// Removes an item's photo by clearing it from the item's row.
         /// </summary>
         /// <param name="id">The unique identifier of the item.</param>
         /// <returns>The item without a photo, if it was found; otherwise, null.</returns>
         public async Task<Item?> RemovePhotoAsync(Guid id)
         {
-            ItemPhotoSwapDbModel? swapped = await _itemRepository.SwapPhotoAsync(id, null);
-            if (swapped == null)
-            {
-                return null;
-            }
-
-            if (swapped.PreviousPhotoFileId is Guid previousPhotoFileId)
-            {
-                await DeletePhotoFileAsync(id, previousPhotoFileId);
-            }
-
-            return ToItem(swapped);
+            ItemDbModel? updated = await _itemRepository.SetPhotoFileIdAsync(id, null);
+            return updated == null ? null : ToItem(updated);
         }
 
         /// <summary>
         /// Opens the photo a signed link points at. The signature is checked first, so a forged link costs no database read.
-        /// Then the item's row must still point at the link's file: a replaced or removed photo is never served, even when
-        /// deleting its file failed.
+        /// Then the item's row must still point at the link's file, so a replaced or removed photo is never served.
         /// </summary>
         /// <param name="link">What the request for the photo carries.</param>
         /// <param name="cancellationToken">Cancels the request.</param>
@@ -266,7 +218,15 @@ namespace Ordning.Server.Items.Services
                 return new PhotoMissing();
             }
 
-            return await _photoStore.OpenAsync(link.FileId, link.Size, cacheFor, cancellationToken);
+            StoredPhotoResult stored = await _photoStore.OpenAsync(link.FileId, link.Size, cancellationToken);
+            return stored switch
+            {
+                // A browser may keep the photo as long as the link it asked through stays valid.
+                StoredPhoto photo => new PhotoReady(photo.ContentType, photo.Content, cacheFor),
+                StoredPhotoNotReady => new PhotoNotReady(),
+                StoredPhotoMissing => new PhotoMissing(),
+                _ => throw new InvalidOperationException($"Unexpected stored photo result: {stored.GetType().Name}."),
+            };
         }
 
         /// <summary>
@@ -362,48 +322,6 @@ namespace Ordning.Server.Items.Services
         {
             ItemPhoto? photo = itemDbModel.PhotoFileId is Guid photoFileId ? _photoUrlSigner.Issue(itemDbModel.Id, photoFileId) : null;
             return itemDbModel.ToDomainItem(photo);
-        }
-
-        /// <summary>
-        /// Deletes a photo file that no row points at any more. If the delete fails, the item is still as the caller asked and
-        /// the file only stays on the shelf, so the failure is logged rather than failing the request.
-        /// </summary>
-        private async Task DeletePhotoFileAsync(Guid itemId, Guid photoFileId)
-        {
-            try
-            {
-                // Not the request's token: the row no longer points at the file, so the delete finishes even if the caller
-                // has gone.
-                await _photoStore.DeleteAsync(photoFileId, CancellationToken.None);
-            }
-            catch (ByteShelfUnavailableException exception)
-            {
-                _logger.LogWarning(exception, "The photo file {PhotoFileId} of item {ItemId} was not deleted and stays on the shelf.", photoFileId, itemId);
-            }
-        }
-
-        /// <summary>
-        /// Deletes a just-stored photo file after updating the row failed, unless the row points at it after all (the update
-        /// committed but its answer was lost). If the row cannot be read either, the file stays on the shelf: deleting a
-        /// file the row may point at would break the item's photo.
-        /// </summary>
-        private async Task DeletePhotoFileUnlessNamedAsync(Guid itemId, Guid photoFileId)
-        {
-            Guid? currentPhotoFileId;
-            try
-            {
-                currentPhotoFileId = await _itemRepository.GetPhotoFileIdAsync(itemId);
-            }
-            catch (Exception exception)
-            {
-                _logger.LogWarning(exception, "Whether item {ItemId} points at the photo file {PhotoFileId} is unknown, so the file stays on the shelf.", itemId, photoFileId);
-                return;
-            }
-
-            if (currentPhotoFileId != photoFileId)
-            {
-                await DeletePhotoFileAsync(itemId, photoFileId);
-            }
         }
     }
 }

@@ -565,12 +565,10 @@ namespace Ordning.Server.Tests.Repositories
                     session: session);
 
                 // Act
-                ItemDbModel? result = await Repository.DeleteAsync(itemId, session);
+                bool result = await Repository.DeleteAsync(itemId, session);
 
                 // Assert
-                Assert.NotNull(result);
-                Assert.Equal(itemId, result.Id);
-                Assert.Equal(name, result.Name);
+                Assert.True(result);
 
                 // Verify item was deleted
                 ItemDbModel? retrieved = await Repository.GetByIdAsync(itemId, session);
@@ -579,7 +577,7 @@ namespace Ordning.Server.Tests.Repositories
         }
 
         [Fact]
-        public async Task DeleteAsync_WhenItemDoesNotExist_ReturnsNull()
+        public async Task DeleteAsync_WhenItemDoesNotExist_ReturnsFalse()
         {
             // Arrange
             await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
@@ -587,10 +585,10 @@ namespace Ordning.Server.Tests.Repositories
                 Guid nonExistentId = Guid.NewGuid();
 
                 // Act
-                ItemDbModel? result = await Repository.DeleteAsync(nonExistentId, session);
+                bool result = await Repository.DeleteAsync(nonExistentId, session);
 
                 // Assert
-                Assert.Null(result);
+                Assert.False(result);
             }
         }
 

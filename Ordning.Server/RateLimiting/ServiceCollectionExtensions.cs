@@ -13,8 +13,9 @@ namespace Ordning.Server.RateLimiting
         /// <summary>
         /// Adds and configures rate limiting services to the service collection: the default, strict, very
         /// strict, lenient and photos policies and a global limiter, each with a window per caller
-        /// (<see cref="RateLimitCaller"/>). The global limiter skips endpoints under the photos policy. The pipeline
-        /// runs the limiter after authentication, so a signed-in caller is known.
+        /// (<see cref="RateLimitCaller"/>). The global limiter skips endpoints marked
+        /// <see cref="SkipGlobalRateLimitAttribute"/>. The pipeline runs the limiter after authentication, so a
+        /// signed-in caller is known.
         /// </summary>
         /// <param name="services">The service collection to add rate limiting to.</param>
         /// <returns>The service collection for chaining.</returns>
@@ -37,13 +38,14 @@ namespace Ordning.Server.RateLimiting
                     await context.HttpContext.Response.WriteAsync("Rate limit exceeded. Please try again later.", cancellationToken);
                 };
 
-                // Every request, whatever its endpoint's policy, except one under the photos policy, which only its own
-                // policy limits. The skipped partition's key has a prefix no caller's key has.
+                // Every request, whatever its endpoint's policy, except one to an endpoint marked [SkipGlobalRateLimit],
+                // which only its own policy limits. Every caller's key has a prefix naming its kind, so none is the
+                // skipped partition's.
                 options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(httpContext =>
                 {
-                    if (httpContext.GetEndpoint()?.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName == RateLimitPolicies.Photos)
+                    if (httpContext.GetEndpoint()?.Metadata.GetMetadata<SkipGlobalRateLimitAttribute>() != null)
                     {
-                        return RateLimitPartition.GetNoLimiter($"policy:{RateLimitPolicies.Photos}");
+                        return RateLimitPartition.GetNoLimiter(SkipGlobalRateLimitAttribute.PartitionKey);
                     }
 
                     return RateLimitPartition.GetFixedWindowLimiter(

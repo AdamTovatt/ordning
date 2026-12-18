@@ -8,7 +8,7 @@ Rate limiting middleware configured per user to prevent abuse and ensure fair re
 - `RateLimitPolicies.Strict`: 30 requests per minute per user
 - `RateLimitPolicies.VeryStrict`: 10 requests per minute per user
 - `RateLimitPolicies.Lenient`: 120 requests per minute per user
-- `RateLimitPolicies.Photos`: 1000 requests per minute per user, for serving item photos. A photo request carries no JWT, so its counter is its client address's. The global limiter skips endpoints under it, so a list full of thumbnails cannot use up the limit every other request counts against
+- `RateLimitPolicies.Photos`: 1000 requests per minute per user, for serving item photos. A photo request carries no JWT, so its counter is its client address's. The endpoint that serves them is also marked `[SkipGlobalRateLimit]`, so a list full of thumbnails cannot use up the global limit every other request counts against
 
 ## Usage
 
@@ -35,4 +35,4 @@ public class MyController : ControllerBase
 - The limiter runs after authentication (`Hosting/WebHostSetup`), so a signed-in caller is known
 - Behind the reverse proxies in `TRUSTED_PROXY_ADDRESSES`, the IP address is the client's own (`Hosting/TrustedProxies`)
 - When a limit is exceeded, requests return HTTP 429 (Too Many Requests)
-- A global limiter (100 requests/minute) applies as a fallback to all endpoints, except those under `RateLimitPolicies.Photos`
+- A global limiter (100 requests/minute) applies as a fallback to all endpoints, except an endpoint marked `[SkipGlobalRateLimit]`, which only its own policy limits

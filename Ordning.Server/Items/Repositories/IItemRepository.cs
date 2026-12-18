@@ -58,8 +58,8 @@ namespace Ordning.Server.Items.Repositories
         /// </summary>
         /// <param name="id">The unique identifier of the item to delete.</param>
         /// <param name="session">Optional database session. If not provided, a new session will be created.</param>
-        /// <returns>The deleted item as it was, if it was found; otherwise, null.</returns>
-        Task<ItemDbModel?> DeleteAsync(Guid id, IDbSession? session = null);
+        /// <returns>True if the item was found and deleted; otherwise, false.</returns>
+        Task<bool> DeleteAsync(Guid id, IDbSession? session = null);
 
         /// <summary>
         /// Gets the ByteShelf file id of an item's photo.
@@ -70,15 +70,20 @@ namespace Ordning.Server.Items.Repositories
         Task<Guid?> GetPhotoFileIdAsync(Guid id, IDbSession? session = null);
 
         /// <summary>
-        /// Sets or clears an item's photo and returns the photo it had before, so the caller can delete that file.
-        /// When two calls run at once, the second waits for the first and returns the photo the first one set,
-        /// so every replaced photo is returned exactly once.
+        /// Gets the ByteShelf file ids of every item's photo.
+        /// </summary>
+        /// <param name="session">Optional database session. If not provided, a new session will be created.</param>
+        /// <returns>The file id of each item's photo, for the items that have one.</returns>
+        Task<IReadOnlySet<Guid>> GetPhotoFileIdsAsync(IDbSession? session = null);
+
+        /// <summary>
+        /// Sets or clears an item's photo.
         /// </summary>
         /// <param name="id">The unique identifier of the item.</param>
         /// <param name="photoFileId">The ByteShelf file id of the item's new photo, or null to clear it.</param>
         /// <param name="session">Optional database session. If not provided, a new session will be created.</param>
-        /// <returns>The item as the swap left it, with the photo it named before, if it was found; otherwise, null.</returns>
-        Task<ItemPhotoSwapDbModel?> SwapPhotoAsync(Guid id, Guid? photoFileId, IDbSession? session = null);
+        /// <returns>The item as it now is, if it was found; otherwise, null.</returns>
+        Task<ItemDbModel?> SetPhotoFileIdAsync(Guid id, Guid? photoFileId, IDbSession? session = null);
 
         /// <summary>
         /// Checks if an item exists in the database.

@@ -1,11 +1,13 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { IconArrowLeft, IconTrash, IconMapPin, IconInfoCircle, IconChevronRight, IconArrowsMove, IconEdit } from '@tabler/icons-react';
+import { IconArrowLeft, IconTrash, IconMapPin, IconInfoCircle, IconChevronRight, IconArrowsMove, IconEdit, IconPhotoPlus } from '@tabler/icons-react';
 import { apiClient, unwrapResponse } from '../services/apiClient';
+import { useItemPhoto } from '../hooks/useItemPhoto';
 import type { components } from '../types/api';
-import { Button, ConfirmationModal } from '../components/ui';
+import { Button, ConfirmationModal, PhotoPicker } from '../components/ui';
 import { Header } from '../components/Header';
 import { IdTag } from '../components/IdTag';
+import { ItemPhotoSection } from '../components/ItemPhotoSection';
 import { LocationTree } from '../components/LocationTree';
 import { Modal } from '../components/ui/Modal';
 import toast from 'react-hot-toast';
@@ -30,6 +32,7 @@ export function ItemDetailPage() {
   const [locationTree, setLocationTree] = useState<LocationTreeNode[]>([]);
   const [isLoadingLocationTree, setIsLoadingLocationTree] = useState<boolean>(false);
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState<boolean>(false);
+  const photoActions = useItemPhoto(id, setItem);
 
   useEffect(() => {
     if (id) {
@@ -288,6 +291,8 @@ export function ItemDetailPage() {
           )}
 
           <div className="space-y-6">
+            <ItemPhotoSection item={item} photoActions={photoActions} />
+
             {item.locationId && (
               <div>
                 <div className="text-sm font-medium text-[var(--color-fg)] opacity-70 mb-2">
@@ -422,6 +427,18 @@ export function ItemDetailPage() {
               >
                 Move
               </Button>
+              {!item.photo?.previewUrl && (
+                <PhotoPicker
+                  variant="outlinePrimary"
+                  onPick={photoActions.save}
+                  loading={photoActions.isSaving}
+                  disabled={isDeleting}
+                  icon={<IconPhotoPlus size={20} />}
+                  className="w-full md:w-auto"
+                >
+                  Add Photo
+                </PhotoPicker>
+              )}
               <Button
                 type="button"
                 variant="outlineDanger"

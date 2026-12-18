@@ -52,7 +52,7 @@ namespace Ordning.Server.Items.Services
         Task<Item> UpdateItemAsync(Guid id, string name, string? description = null, Dictionary<string, string>? properties = null);
 
         /// <summary>
-        /// Deletes an item from the system, and then its photo, if it has one.
+        /// Deletes an item from the system.
         /// </summary>
         /// <param name="id">The unique identifier of the item to delete.</param>
         /// <returns>True if the item was found and deleted; otherwise, false.</returns>
@@ -60,7 +60,7 @@ namespace Ordning.Server.Items.Services
 
         /// <summary>
         /// Sets an item's photo, replacing any it has. The photo is uploaded before the item's row is updated, so the row
-        /// never points at a file that was not stored. The previous photo's file is deleted last.
+        /// never points at a file that was not stored.
         /// </summary>
         /// <param name="id">The unique identifier of the item.</param>
         /// <param name="content">The photo's bytes, read from the stream's current position to its end. The stream must be seekable.</param>
@@ -71,7 +71,7 @@ namespace Ordning.Server.Items.Services
         Task<Item?> SetPhotoAsync(Guid id, Stream content, CancellationToken cancellationToken);
 
         /// <summary>
-        /// Removes an item's photo: the item's row is cleared first, then the photo's file is deleted.
+        /// Removes an item's photo.
         /// </summary>
         /// <param name="id">The unique identifier of the item.</param>
         /// <returns>The item without a photo, if it was found; otherwise, null.</returns>

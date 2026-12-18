@@ -6,6 +6,7 @@ import type { components } from '../types/api';
 import { Button, ConfirmationModal } from '../components/ui';
 import { Header } from '../components/Header';
 import { IdTag } from '../components/IdTag';
+import { ItemCard } from '../components/ItemCard';
 import toast from 'react-hot-toast';
 
 type Location = components['schemas']['Location'];
@@ -354,20 +355,7 @@ export function LocationDetailPage() {
                 ) : (
                   <div className="space-y-1">
                     {items.map((item) => (
-                      <div
-                        key={item.id}
-                        className="bg-[var(--elevation-level-3-dark)] border border-[var(--color-border)] rounded-md p-3 cursor-pointer hover:bg-[var(--elevation-level-4-dark)] transition-colors"
-                        onClick={() => item.id && navigate(`/items/${item.id}`)}
-                      >
-                        <div className="text-[var(--color-fg)] font-medium">
-                          {item.name || 'Unnamed Item'}
-                        </div>
-                        {item.description && (
-                          <div className="text-[var(--color-fg)] opacity-70 text-sm mt-1">
-                            {item.description}
-                          </div>
-                        )}
-                      </div>
+                      <ItemCard key={item.id} item={item} placement="panel" />
                     ))}
                   </div>
                 )}

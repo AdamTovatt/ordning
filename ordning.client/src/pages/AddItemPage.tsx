@@ -1,9 +1,11 @@
 import { useState, useEffect, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { IconArrowLeft, IconPlus, IconX } from '@tabler/icons-react';
+import { IconArrowLeft, IconPlus, IconX, IconPhotoPlus, IconReplace } from '@tabler/icons-react';
 import { apiClient, unwrapResponse } from '../services/apiClient';
+import { setItemPhoto } from '../services/itemPhotos';
+import type { UnsavedPhotoState } from '../hooks/useItemPhoto';
 import type { components } from '../types/api';
-import { Input, Textarea, Button } from '../components/ui';
+import { Input, Textarea, Button, Photo, PhotoPicker } from '../components/ui';
 import { Header } from '../components/Header';
 import { LocationPicker } from '../components/LocationPicker';
 import toast from 'react-hot-toast';
@@ -11,9 +13,25 @@ import toast from 'react-hot-toast';
 type Item = components['schemas']['Item'];
 type CreateItemRequest = components['schemas']['CreateItemRequest'];
 
+interface PickedPhoto {
+  file: File;
+  previewUrl: string;
+}
+
 export function AddItemPage() {
   const navigate = useNavigate();
   const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [photo, setPhoto] = useState<PickedPhoto | null>(null);
+
+  // Frees each preview once it is replaced, removed or the page is left.
+  useEffect(() => {
+    if (!photo) return;
+    return () => URL.revokeObjectURL(photo.previewUrl);
+  }, [photo]);
+
+  const choosePhoto = (file: File | null) => {
+    setPhoto(file ? { file, previewUrl: URL.createObjectURL(file) } : null);
+  };
 
   const [formData, setFormData] = useState<CreateItemRequest>({
     name: '',
@@ -98,7 +116,22 @@ export function AddItemPage() {
         body: requestData,
       });
 
-      await unwrapResponse<Item>(responsePromise);
+      const createdItem = await unwrapResponse<Item>(responsePromise);
+
+      if (photo && createdItem.id) {
+        try {
+          await setItemPhoto(createdItem.id, photo.file);
+        } catch (error) {
+          console.error('Failed to upload photo:', error);
+          const reason = error instanceof Error && error.message ? `: ${error.message}` : '';
+          toast.error(`Item created, but its photo did not upload${reason}`);
+          // The item's page offers to try the upload again.
+          const state: UnsavedPhotoState = { unsavedPhoto: photo.file };
+          navigate(`/items/${createdItem.id}`, { state });
+          return;
+        }
+      }
+
       setIsLoading(false);
       toast.success('Item created successfully');
       navigate('/dashboard');
@@ -174,6 +207,45 @@ export function AddItemPage() {
               onChange={(e) => setFormData({ ...formData, description: e.target.value })}
               disabled={isLoading}
             />
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <label className="text-sm font-medium text-[var(--color-fg)]">
+                  Photo (optional)
+                </label>
+                <PhotoPicker
+                  variant="ghost"
+                  size="sm"
+                  onPick={choosePhoto}
+                  icon={photo ? <IconReplace size={16} /> : <IconPhotoPlus size={16} />}
+                  disabled={isLoading}
+                >
+                  {photo ? 'Replace Photo' : 'Add Photo'}
+                </PhotoPicker>
+              </div>
+              {photo && (
+                <div className="flex items-center gap-3">
+                  <Photo
+                    src={photo.previewUrl}
+                    alt="Photo to add"
+                    className="w-20 h-20 shrink-0 rounded-md border border-[var(--color-border)]"
+                  />
+                  <span className="flex-1 min-w-0 truncate text-sm text-[var(--color-fg)] opacity-70">
+                    {photo.file.name}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => choosePhoto(null)}
+                    disabled={isLoading}
+                    icon={<IconX size={16} />}
+                    className="shrink-0"
+                    aria-label="Remove photo"
+                  />
+                </div>
+              )}
+            </div>
 
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">

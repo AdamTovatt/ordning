@@ -21,7 +21,7 @@ namespace Ordning.Server.Tests.Repositories
         }
 
         [Fact]
-        public async Task SwapPhotoAsync_WhenItemHasNoPhoto_SetsItAndAnswersNoPreviousPhoto()
+        public async Task SetPhotoFileIdAsync_WhenItemHasNoPhoto_SetsIt()
         {
             await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
@@ -30,13 +30,12 @@ namespace Ordning.Server.Tests.Repositories
                 Guid photoFileId = Guid.NewGuid();
 
                 // Act
-                ItemPhotoSwapDbModel? result = await Repository.SwapPhotoAsync(itemId, photoFileId, session);
+                ItemDbModel? result = await Repository.SetPhotoFileIdAsync(itemId, photoFileId, session);
 
                 // Assert
                 Assert.NotNull(result);
                 Assert.Equal(itemId, result.Id);
                 Assert.Equal(photoFileId, result.PhotoFileId);
-                Assert.Null(result.PreviousPhotoFileId);
 
                 ItemDbModel? retrieved = await Repository.GetByIdAsync(itemId, session);
                 Assert.NotNull(retrieved);
@@ -45,43 +44,39 @@ namespace Ordning.Server.Tests.Repositories
         }
 
         [Fact]
-        public async Task SwapPhotoAsync_WhenItemHasPhoto_ReplacesItAndAnswersThePreviousPhoto()
+        public async Task SetPhotoFileIdAsync_WhenItemHasAPhoto_ReplacesIt()
         {
             await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 // Arrange
                 Guid itemId = await CreateItemAsync(session);
-                Guid firstPhotoFileId = Guid.NewGuid();
+                await Repository.SetPhotoFileIdAsync(itemId, Guid.NewGuid(), session);
                 Guid secondPhotoFileId = Guid.NewGuid();
-                await Repository.SwapPhotoAsync(itemId, firstPhotoFileId, session);
 
                 // Act
-                ItemPhotoSwapDbModel? result = await Repository.SwapPhotoAsync(itemId, secondPhotoFileId, session);
+                ItemDbModel? result = await Repository.SetPhotoFileIdAsync(itemId, secondPhotoFileId, session);
 
                 // Assert
                 Assert.NotNull(result);
                 Assert.Equal(secondPhotoFileId, result.PhotoFileId);
-                Assert.Equal(firstPhotoFileId, result.PreviousPhotoFileId);
             }
         }
 
         [Fact]
-        public async Task SwapPhotoAsync_WithNoPhoto_ClearsItAndAnswersThePreviousPhoto()
+        public async Task SetPhotoFileIdAsync_WithNoPhoto_ClearsIt()
         {
             await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 // Arrange
                 Guid itemId = await CreateItemAsync(session);
-                Guid photoFileId = Guid.NewGuid();
-                await Repository.SwapPhotoAsync(itemId, photoFileId, session);
+                await Repository.SetPhotoFileIdAsync(itemId, Guid.NewGuid(), session);
 
                 // Act
-                ItemPhotoSwapDbModel? result = await Repository.SwapPhotoAsync(itemId, null, session);
+                ItemDbModel? result = await Repository.SetPhotoFileIdAsync(itemId, null, session);
 
                 // Assert
                 Assert.NotNull(result);
                 Assert.Null(result.PhotoFileId);
-                Assert.Equal(photoFileId, result.PreviousPhotoFileId);
 
                 ItemDbModel? retrieved = await Repository.GetByIdAsync(itemId, session);
                 Assert.NotNull(retrieved);
@@ -90,75 +85,15 @@ namespace Ordning.Server.Tests.Repositories
         }
 
         [Fact]
-        public async Task SwapPhotoAsync_WhenItemDoesNotExist_ReturnsNull()
+        public async Task SetPhotoFileIdAsync_WhenItemDoesNotExist_ReturnsNull()
         {
             await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 // Act
-                ItemPhotoSwapDbModel? result = await Repository.SwapPhotoAsync(Guid.NewGuid(), Guid.NewGuid(), session);
+                ItemDbModel? result = await Repository.SetPhotoFileIdAsync(Guid.NewGuid(), Guid.NewGuid(), session);
 
                 // Assert
                 Assert.Null(result);
-            }
-        }
-
-        [Fact]
-        public async Task SwapPhotoAsync_WhenAnotherSwapHoldsTheItem_WaitsAndAnswersThePhotoThatSwapSet()
-        {
-            // Two transactions of their own, so the item must be committed for both to see it, and removed after.
-            Guid itemId = await CreateItemAsync(session: null);
-            try
-            {
-                Guid firstPhotoFileId = Guid.NewGuid();
-                Guid secondPhotoFileId = Guid.NewGuid();
-
-                await using IDbSession firstSession = await SessionFactory.CreateSessionWithTransactionAsync();
-                await using IDbSession secondSession = await SessionFactory.CreateSessionWithTransactionAsync();
-
-                ItemPhotoSwapDbModel? first = await Repository.SwapPhotoAsync(itemId, firstPhotoFileId, firstSession);
-                Task<ItemPhotoSwapDbModel?> second = Repository.SwapPhotoAsync(itemId, secondPhotoFileId, secondSession);
-
-                // Proves the two swaps overlap, which any update of the row makes the second wait for. What the row lock
-                // (FOR UPDATE) guards is the previous photo the second swap returns, asserted below.
-                await Task.Delay(TimeSpan.FromMilliseconds(500));
-                Assert.False(second.IsCompleted);
-
-                await firstSession.CommitAsync();
-                ItemPhotoSwapDbModel? secondResult = await second;
-                await secondSession.CommitAsync();
-
-                Assert.NotNull(first);
-                Assert.Null(first.PreviousPhotoFileId);
-                Assert.NotNull(secondResult);
-                Assert.Equal(firstPhotoFileId, secondResult.PreviousPhotoFileId);
-                Assert.Equal(secondPhotoFileId, secondResult.PhotoFileId);
-            }
-            finally
-            {
-                ItemDbModel? item = await Repository.DeleteAsync(itemId);
-                if (item != null)
-                {
-                    await LocationRepository.DeleteAsync(item.LocationId);
-                }
-            }
-        }
-
-        [Fact]
-        public async Task DeleteAsync_WhenItemHasPhoto_AnswersItsPhoto()
-        {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
-            {
-                // Arrange
-                Guid itemId = await CreateItemAsync(session);
-                Guid photoFileId = Guid.NewGuid();
-                await Repository.SwapPhotoAsync(itemId, photoFileId, session);
-
-                // Act
-                ItemDbModel? result = await Repository.DeleteAsync(itemId, session);
-
-                // Assert
-                Assert.NotNull(result);
-                Assert.Equal(photoFileId, result.PhotoFileId);
             }
         }
 
@@ -170,7 +105,7 @@ namespace Ordning.Server.Tests.Repositories
                 // Arrange
                 Guid itemId = await CreateItemAsync(session);
                 Guid photoFileId = Guid.NewGuid();
-                await Repository.SwapPhotoAsync(itemId, photoFileId, session);
+                await Repository.SetPhotoFileIdAsync(itemId, photoFileId, session);
 
                 // Act
                 ItemDbModel? result = await Repository.GetByIdAsync(itemId, session);
@@ -189,7 +124,7 @@ namespace Ordning.Server.Tests.Repositories
                 // Arrange
                 Guid itemId = await CreateItemAsync(session);
                 Guid photoFileId = Guid.NewGuid();
-                await Repository.SwapPhotoAsync(itemId, photoFileId, session);
+                await Repository.SetPhotoFileIdAsync(itemId, photoFileId, session);
 
                 // Act
                 IEnumerable<ItemDbModel> result = await Repository.GetAllAsync(session);
@@ -207,11 +142,11 @@ namespace Ordning.Server.Tests.Repositories
                 // Arrange
                 Guid itemId = await CreateItemAsync(session);
                 Guid photoFileId = Guid.NewGuid();
-                ItemPhotoSwapDbModel? swapped = await Repository.SwapPhotoAsync(itemId, photoFileId, session);
-                Assert.NotNull(swapped);
+                ItemDbModel? updated = await Repository.SetPhotoFileIdAsync(itemId, photoFileId, session);
+                Assert.NotNull(updated);
 
                 // Act
-                IEnumerable<ItemDbModel> result = await Repository.GetByLocationIdAsync(swapped.LocationId, session);
+                IEnumerable<ItemDbModel> result = await Repository.GetByLocationIdAsync(updated.LocationId, session);
 
                 // Assert
                 Assert.Equal(photoFileId, Assert.Single(result).PhotoFileId);
@@ -226,7 +161,7 @@ namespace Ordning.Server.Tests.Repositories
                 // Arrange
                 Guid itemId = await CreateItemAsync(session, "Photographed zebrastripe");
                 Guid photoFileId = Guid.NewGuid();
-                await Repository.SwapPhotoAsync(itemId, photoFileId, session);
+                await Repository.SetPhotoFileIdAsync(itemId, photoFileId, session);
 
                 // Act
                 (IEnumerable<ItemDbModel> result, int _) = await Repository.SearchAsync("zebrastripe", 0, 10, session);
@@ -244,7 +179,7 @@ namespace Ordning.Server.Tests.Repositories
                 // Arrange
                 Guid itemId = await CreateItemAsync(session);
                 Guid photoFileId = Guid.NewGuid();
-                await Repository.SwapPhotoAsync(itemId, photoFileId, session);
+                await Repository.SetPhotoFileIdAsync(itemId, photoFileId, session);
 
                 // Act
                 Guid? result = await Repository.GetPhotoFileIdAsync(itemId, session);
@@ -283,7 +218,49 @@ namespace Ordning.Server.Tests.Repositories
             }
         }
 
-        private async Task<Guid> CreateItemAsync(IDbSession? session, string name = "Item With Photo")
+        [Fact]
+        public async Task GetPhotoFileIdsAsync_WhenItemsHavePhotos_ReturnsEachOfThem()
+        {
+            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            {
+                // Arrange
+                Guid firstPhotoFileId = Guid.NewGuid();
+                Guid secondPhotoFileId = Guid.NewGuid();
+                await Repository.SetPhotoFileIdAsync(await CreateItemAsync(session), firstPhotoFileId, session);
+                await Repository.SetPhotoFileIdAsync(await CreateItemAsync(session), secondPhotoFileId, session);
+                await CreateItemAsync(session, "Item Without Photo");
+
+                // Act
+                IReadOnlySet<Guid> result = await Repository.GetPhotoFileIdsAsync(session);
+
+                // Assert
+                Assert.Contains(firstPhotoFileId, result);
+                Assert.Contains(secondPhotoFileId, result);
+            }
+        }
+
+        [Fact]
+        public async Task GetPhotoFileIdsAsync_WhenAPhotoWasReplaced_LeavesTheReplacedOneOut()
+        {
+            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            {
+                // Arrange
+                Guid itemId = await CreateItemAsync(session);
+                Guid replacedPhotoFileId = Guid.NewGuid();
+                Guid currentPhotoFileId = Guid.NewGuid();
+                await Repository.SetPhotoFileIdAsync(itemId, replacedPhotoFileId, session);
+                await Repository.SetPhotoFileIdAsync(itemId, currentPhotoFileId, session);
+
+                // Act
+                IReadOnlySet<Guid> result = await Repository.GetPhotoFileIdsAsync(session);
+
+                // Assert
+                Assert.DoesNotContain(replacedPhotoFileId, result);
+                Assert.Contains(currentPhotoFileId, result);
+            }
+        }
+
+        private async Task<Guid> CreateItemAsync(IDbSession session, string name = "Item With Photo")
         {
             string locationId = $"test-location-{Guid.NewGuid()}";
             await LocationRepository.CreateAsync(

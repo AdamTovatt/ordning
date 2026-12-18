@@ -187,22 +187,21 @@ namespace Ordning.Server.Items.Repositories
         /// </summary>
         /// <param name="id">The unique identifier of the item to delete.</param>
         /// <param name="session">Optional database session. If not provided, a new session will be created.</param>
-        /// <returns>The deleted item as it was, if it was found; otherwise, null.</returns>
-        public async Task<ItemDbModel?> DeleteAsync(Guid id, IDbSession? session = null)
+        /// <returns>True if the item was found and deleted; otherwise, false.</returns>
+        public async Task<bool> DeleteAsync(Guid id, IDbSession? session = null)
         {
             return await UseSessionAsync(async (dbSession) =>
             {
                 string query = $@"
                     DELETE FROM items
-                    WHERE id = @{nameof(id)}
-                    RETURNING {ItemColumns}";
+                    WHERE id = @{nameof(id)}";
 
-                ItemDbModel? result = await dbSession.Connection.QuerySingleOrDefaultAsync<ItemDbModel>(
+                int rowsAffected = await dbSession.Connection.ExecuteAsync(
                     query,
                     new { id },
                     transaction: dbSession.Transaction);
 
-                return result;
+                return rowsAffected > 0;
             }, session);
         }
 
@@ -231,15 +230,35 @@ namespace Ordning.Server.Items.Repositories
         }
 
         /// <summary>
-        /// Sets or clears an item's photo and returns the photo it had before, so the caller can delete that file.
-        /// The previous photo is read under a row lock (<c>FOR UPDATE</c>): when two calls run at once, the second waits for
-        /// the first and returns the photo the first one set, so every replaced photo is returned exactly once.
+        /// Gets the ByteShelf file ids of every item's photo.
+        /// </summary>
+        /// <param name="session">Optional database session. If not provided, a new session will be created.</param>
+        /// <returns>The file id of each item's photo, for the items that have one.</returns>
+        public async Task<IReadOnlySet<Guid>> GetPhotoFileIdsAsync(IDbSession? session = null)
+        {
+            return await UseSessionAsync<IReadOnlySet<Guid>>(async (dbSession) =>
+            {
+                string query = @"
+                    SELECT photo_file_id
+                    FROM items
+                    WHERE photo_file_id IS NOT NULL";
+
+                IEnumerable<Guid> result = await dbSession.Connection.QueryAsync<Guid>(
+                    query,
+                    transaction: dbSession.Transaction);
+
+                return result.ToHashSet();
+            }, session);
+        }
+
+        /// <summary>
+        /// Sets or clears an item's photo.
         /// </summary>
         /// <param name="id">The unique identifier of the item.</param>
         /// <param name="photoFileId">The ByteShelf file id of the item's new photo, or null to clear it.</param>
         /// <param name="session">Optional database session. If not provided, a new session will be created.</param>
-        /// <returns>The item as the swap left it, with the photo it named before, if it was found; otherwise, null.</returns>
-        public async Task<ItemPhotoSwapDbModel?> SwapPhotoAsync(Guid id, Guid? photoFileId, IDbSession? session = null)
+        /// <returns>The item as it now is, if it was found; otherwise, null.</returns>
+        public async Task<ItemDbModel?> SetPhotoFileIdAsync(Guid id, Guid? photoFileId, IDbSession? session = null)
         {
             return await UseSessionAsync(async (dbSession) =>
             {
@@ -247,17 +266,10 @@ namespace Ordning.Server.Items.Repositories
                     UPDATE items
                     SET photo_file_id = @{nameof(photoFileId)},
                         updated_at = NOW()
-                    FROM (
-                        SELECT id AS locked_id, photo_file_id AS previous_photo_file_id
-                        FROM items
-                        WHERE id = @{nameof(id)}
-                        FOR UPDATE
-                    ) AS previous
-                    WHERE items.id = previous.locked_id
-                    RETURNING {ItemColumns},
-                        previous.previous_photo_file_id AS PreviousPhotoFileId";
+                    WHERE id = @{nameof(id)}
+                    RETURNING {ItemColumns}";
 
-                ItemPhotoSwapDbModel? result = await dbSession.Connection.QuerySingleOrDefaultAsync<ItemPhotoSwapDbModel>(
+                ItemDbModel? result = await dbSession.Connection.QuerySingleOrDefaultAsync<ItemDbModel>(
                     query,
                     new { id, photoFileId },
                     transaction: dbSession.Transaction);
