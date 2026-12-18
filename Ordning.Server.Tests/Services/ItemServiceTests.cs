@@ -1,5 +1,4 @@
 using EasyReasy.Database;
-using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Ordning.Server.Items.Models;
 using Ordning.Server.Items.Photos;
@@ -26,8 +25,7 @@ namespace Ordning.Server.Tests.Services
                 MockItemRepository.Object,
                 MockLocationRepository.Object,
                 new Mock<IItemPhotoStore>(MockBehavior.Strict).Object,
-                new Mock<IPhotoUrlSigner>(MockBehavior.Strict).Object,
-                NullLogger<ItemService>.Instance);
+                new Mock<IPhotoUrlSigner>(MockBehavior.Strict).Object);
         }
 
         [Fact]
@@ -449,7 +447,7 @@ namespace Ordning.Server.Tests.Services
 
             MockItemRepository
                 .Setup(r => r.DeleteAsync(itemId, null))
-                .ReturnsAsync(new ItemDbModel { Id = itemId, Name = "Test Item", LocationId = "test-location" });
+                .ReturnsAsync(true);
 
             // Act
             bool result = await Service.DeleteItemAsync(itemId);
@@ -467,7 +465,7 @@ namespace Ordning.Server.Tests.Services
 
             MockItemRepository
                 .Setup(r => r.DeleteAsync(itemId, null))
-                .ReturnsAsync((ItemDbModel?)null);
+                .ReturnsAsync(false);
 
             // Act
             bool result = await Service.DeleteItemAsync(itemId);

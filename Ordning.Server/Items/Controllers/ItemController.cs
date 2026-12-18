@@ -206,6 +206,7 @@ namespace Ordning.Server.Items.Controllers
         [HttpGet(ItemRoutes.PhotoOfSize)]
         [AllowAnonymous]
         [EnableRateLimiting(RateLimitPolicies.Photos)]
+        [SkipGlobalRateLimit]
         // Left out of the API description, so the client's generated types offer no way to build a photo URL of its own.
         [ApiExplorerSettings(IgnoreApi = true)]
         public async Task<IActionResult> GetItemPhoto(

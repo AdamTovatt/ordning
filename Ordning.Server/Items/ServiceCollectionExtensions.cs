@@ -14,8 +14,9 @@ namespace Ordning.Server.Items
     {
         /// <summary>
         /// Registers the items domain: its repository, its service and its photos, which are stored on the shelf
-        /// <see cref="ByteShelf.ServiceCollectionExtensions.AddByteShelf"/> registers. <see cref="EnvironmentVariables.PhotoUrlSigningKey"/>
-        /// is read here, so a missing one stops the server at startup.
+        /// <see cref="ByteShelf.ServiceCollectionExtensions.AddByteShelf"/> registers, with the photo sweep and its
+        /// scheduler. <see cref="EnvironmentVariables.PhotoUrlSigningKey"/> is read here, so a missing one stops the server at
+        /// startup.
         /// </summary>
         /// <param name="services">The service collection to add the items domain to.</param>
         /// <returns>The service collection for chaining.</returns>
@@ -25,9 +26,11 @@ namespace Ordning.Server.Items
 
             services.TryAddSingleton(TimeProvider.System);
             services.AddSingleton<IPhotoUrlSigner>(provider => new PhotoUrlSigner(photoUrlSigningKey, provider.GetRequiredService<TimeProvider>()));
-            services.AddSingleton<IItemPhotoStore, ByteShelfItemPhotoStore>();
+            services.AddScoped<IItemPhotoStore, ByteShelfItemPhotoStore>();
             services.AddScoped<IItemRepository, ItemRepository>();
             services.AddScoped<IItemService, ItemService>();
+            services.AddScoped<IItemPhotoSweep, ItemPhotoSweep>();
+            services.AddHostedService<ItemPhotoSweepScheduler>();
             return services;
         }
     }

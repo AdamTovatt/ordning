@@ -71,7 +71,7 @@ Ordning.sln
 │   ├── Auth/                        # Roles (UserRole) and what a request's token says (user, roles, session)
 │   ├── ByteShelf/                   # The ByteShelf shelf: address, key, HTTP client, IShelfClient
 │   ├── CommandLine/                 # Arguments and the terminal, for the user commands
-│   ├── Database/                    # Migrator, DI config
+│   ├── Database/                    # Migrator, DI config, the database's own id
 │   ├── Hosting/                     # Web host settings, services and pipeline; APP_BASE_URL, trusted proxies
 │   ├── Items/                       # Items domain (photos in Items/Photos, see Photos.md)
 │   ├── Locations/                   # Locations domain
@@ -160,7 +160,7 @@ If any of these arise, **stop immediately** and ask for guidance before continui
 ## Code Style — TypeScript
 
 - Reusable, small, focused components
-- **Always use UI components from `components/ui/`** (`Button`, `Input`, `PasswordInput`, `Select`, `Textarea`, `Modal`, `ConfirmationModal`, `IconButton`) — never raw `<button>`, `<input>`, etc. If the needed component doesn't exist, stop and ask
+- **Always use UI components from `components/ui/`** (`Button`, `Input`, `PasswordInput`, `Select`, `Textarea`, `Modal`, `ConfirmationModal`, `IconButton`, `Photo`, `PhotoPicker`) — never raw `<button>`, `<input>`, `<img>`, etc. If the needed component doesn't exist, stop and ask
 - A titled card on a page is `components/Section`
 - **No hardcoded colors** — define once (CSS variables in `src/styles/`) and reference from there
 - **No duplicate styled elements** — extract to a reusable component

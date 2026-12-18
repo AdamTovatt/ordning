@@ -1,6 +1,7 @@
 using ByteShelfClient;
 using EasyReasy.EnvironmentVariables;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Ordning.Server.ByteShelf;
 using Ordning.Server.Database;
 using Ordning.Server.Items;
@@ -36,8 +37,10 @@ namespace Ordning.Server.Tests.Items
             // Assert
             Assert.IsType<ItemService>(scope.ServiceProvider.GetRequiredService<IItemService>());
             Assert.IsType<PhotoUrlSigner>(provider.GetRequiredService<IPhotoUrlSigner>());
-            Assert.IsType<ByteShelfItemPhotoStore>(provider.GetRequiredService<IItemPhotoStore>());
+            Assert.IsType<ByteShelfItemPhotoStore>(scope.ServiceProvider.GetRequiredService<IItemPhotoStore>());
             Assert.Equal(EnvironmentVariables.ByteShelfShelf.GetValue(), provider.GetRequiredService<IShelfClient>().Name);
+            Assert.IsType<ItemPhotoSweep>(scope.ServiceProvider.GetRequiredService<IItemPhotoSweep>());
+            Assert.Contains(provider.GetServices<IHostedService>(), service => service is ItemPhotoSweepScheduler);
         }
     }
 }

@@ -29,10 +29,10 @@ namespace Ordning.Server.Tests.RateLimiting
         }
 
         [Fact]
-        public void AttemptAcquire_UnderThePhotosPolicy_NeverRunsOut()
+        public void AttemptAcquire_ForAnEndpointMarkedToSkipIt_NeverRunsOut()
         {
             // Arrange
-            HttpContext photoRequest = RequestUnder(RateLimitPolicies.Photos, userName: null);
+            HttpContext photoRequest = RequestTo(skipsGlobalLimit: true, userName: null);
 
             // Act & Assert
             for (int request = 0; request < GlobalPermitLimit * 3; request++)
@@ -43,10 +43,10 @@ namespace Ordning.Server.Tests.RateLimiting
         }
 
         [Fact]
-        public void AttemptAcquire_UnderAnotherPolicy_RunsOutAtTheGlobalLimit()
+        public void AttemptAcquire_ForAnEndpointNotMarkedToSkipIt_RunsOutAtTheGlobalLimit()
         {
-            // Arrange
-            HttpContext request = RequestUnder(RateLimitPolicies.Lenient, userName: null);
+            // Arrange: under the photos policy too, so only the marker can be what spares a photo request.
+            HttpContext request = RequestTo(skipsGlobalLimit: false, userName: null);
 
             // Act
             AcquireAll(request, GlobalPermitLimit);
@@ -57,11 +57,11 @@ namespace Ordning.Server.Tests.RateLimiting
         }
 
         [Fact]
-        public void AttemptAcquire_WhenAUserIsNamedAsThePhotosPartition_StillRunsOutAtTheGlobalLimit()
+        public void AttemptAcquire_WhenAUserIsNamedAsTheSkippedPartition_StillRunsOutAtTheGlobalLimit()
         {
-            // Arrange: the user's name is the photos partition's key, so without the user: prefix the two would share it.
-            using RateLimitLease photoLease = GlobalLimiter.AttemptAcquire(RequestUnder(RateLimitPolicies.Photos, userName: null));
-            HttpContext request = RequestUnder(RateLimitPolicies.Lenient, userName: $"policy:{RateLimitPolicies.Photos}");
+            // Arrange: the user's name is the skipped partition's key, so without the user: prefix the two would share it.
+            using RateLimitLease skippedLease = GlobalLimiter.AttemptAcquire(RequestTo(skipsGlobalLimit: true, userName: null));
+            HttpContext request = RequestTo(skipsGlobalLimit: false, userName: SkipGlobalRateLimitAttribute.PartitionKey);
 
             // Act
             AcquireAll(request, GlobalPermitLimit);
@@ -80,10 +80,16 @@ namespace Ordning.Server.Tests.RateLimiting
             }
         }
 
-        private static HttpContext RequestUnder(string policyName, string? userName)
+        private static HttpContext RequestTo(bool skipsGlobalLimit, string? userName)
         {
+            List<object> metadata = new List<object> { new EnableRateLimitingAttribute(RateLimitPolicies.Photos) };
+            if (skipsGlobalLimit)
+            {
+                metadata.Add(new SkipGlobalRateLimitAttribute());
+            }
+
             DefaultHttpContext context = new DefaultHttpContext();
-            context.SetEndpoint(new Endpoint(_ => Task.CompletedTask, new EndpointMetadataCollection(new EnableRateLimitingAttribute(policyName)), policyName));
+            context.SetEndpoint(new Endpoint(_ => Task.CompletedTask, new EndpointMetadataCollection(metadata), "photo"));
             context.Connection.RemoteIpAddress = IPAddress.Parse("10.0.0.7");
             if (userName != null)
             {

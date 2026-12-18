@@ -5,6 +5,7 @@ import { apiClient, unwrapResponse } from '../services/apiClient';
 import type { components } from '../types/api';
 import { Input, Button } from '../components/ui';
 import { Header } from '../components/Header';
+import { ItemCard } from '../components/ItemCard';
 import toast from 'react-hot-toast';
 
 type Item = components['schemas']['Item'];
@@ -96,25 +97,7 @@ export function DashboardPage() {
         {searchResults.length > 0 && (
           <div className="space-y-2">
             {searchResults.map((item) => (
-              <div
-                key={item.id}
-                className="bg-[var(--elevation-level-2-dark)] border border-[var(--color-border)] rounded-md p-4 cursor-pointer hover:bg-[var(--elevation-level-3-dark)] transition-colors"
-                onClick={() => item.id && navigate(`/items/${item.id}`)}
-              >
-                <div className="flex items-center justify-between gap-4">
-                  <div className="text-[var(--color-fg)] font-medium">{item.name || 'Unnamed Item'}</div>
-                  {item.locationId && (
-                    <div className="text-[var(--color-fg)] opacity-50 text-sm shrink-0">
-                      {item.locationId}
-                    </div>
-                  )}
-                </div>
-                {item.description && (
-                  <div className="text-[var(--color-fg)] opacity-70 text-sm mt-1">
-                    {item.description}
-                  </div>
-                )}
-              </div>
+              <ItemCard key={item.id} item={item} placement="page" showLocation />
             ))}
           </div>
         )}

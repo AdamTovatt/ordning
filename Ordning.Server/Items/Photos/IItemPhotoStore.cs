@@ -1,8 +1,8 @@
 namespace Ordning.Server.Items.Photos
 {
     /// <summary>
-    /// Where items' photos are stored: each original as it was uploaded, filed under its item, with the store making the
-    /// smaller <see cref="PhotoSize"/>s available.
+    /// Where the items' photos are stored: each original as it was uploaded, apart from any other database's, with the store
+    /// making the smaller <see cref="PhotoSize"/>s available.
     /// </summary>
     public interface IItemPhotoStore
     {
@@ -19,6 +19,15 @@ namespace Ordning.Server.Items.Photos
         Task<Guid> StoreAsync(Guid itemId, Stream content, PhotoFormat format, CancellationToken cancellationToken);
 
         /// <summary>
+        /// Lists every photo file the store holds for this database's items, whether or not an item still has it. A file
+        /// stored for another database is never listed.
+        /// </summary>
+        /// <param name="cancellationToken">Cancels the listing.</param>
+        /// <returns>The photo files, in no particular order.</returns>
+        /// <exception cref="ByteShelf.ByteShelfUnavailableException">ByteShelf did not answer.</exception>
+        Task<IReadOnlyList<StoredPhotoFile>> ListAsync(CancellationToken cancellationToken);
+
+        /// <summary>
         /// Moves the photo <paramref name="fileId"/> to the shelf's trash. Does nothing when it is already gone.
         /// </summary>
         /// <param name="fileId">The photo's ByteShelf file id.</param>
@@ -31,10 +40,9 @@ namespace Ordning.Server.Items.Photos
         /// </summary>
         /// <param name="fileId">The photo's ByteShelf file id.</param>
         /// <param name="size">The size to open it in.</param>
-        /// <param name="cacheFor">How long a browser may cache it; passed on in the <see cref="PhotoReady"/>.</param>
         /// <param name="cancellationToken">Cancels the request.</param>
-        /// <returns><see cref="PhotoReady"/>, <see cref="PhotoNotReady"/> or <see cref="PhotoMissing"/>.</returns>
+        /// <returns><see cref="StoredPhoto"/>, <see cref="StoredPhotoNotReady"/> or <see cref="StoredPhotoMissing"/>.</returns>
         /// <exception cref="ByteShelf.ByteShelfUnavailableException">ByteShelf did not answer.</exception>
-        Task<PhotoReadResult> OpenAsync(Guid fileId, PhotoSize size, TimeSpan cacheFor, CancellationToken cancellationToken);
+        Task<StoredPhotoResult> OpenAsync(Guid fileId, PhotoSize size, CancellationToken cancellationToken);
     }
 }

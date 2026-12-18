@@ -1,46 +1,92 @@
 using ByteShelfClient;
 using ByteShelfCommon;
 using Ordning.Server.ByteShelf;
+using Ordning.Server.Database;
 
 namespace Ordning.Server.Items.Photos
 {
     /// <summary>
-    /// The items' photos on the server's ByteShelf shelf, through its client.
+    /// The items' photos on the server's ByteShelf shelf, through its client, each database's in a directory of its own.
     /// </summary>
     public sealed class ByteShelfItemPhotoStore : IItemPhotoStore
     {
         private readonly IShelfClient _shelf;
+        private readonly IDatabaseIdentityRepository _databaseIdentity;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="ByteShelfItemPhotoStore"/> class.
         /// </summary>
         /// <param name="shelf">The shelf the photos are kept on.</param>
-        public ByteShelfItemPhotoStore(IShelfClient shelf)
+        /// <param name="databaseIdentity">The id of the database whose items' photos these are, which names their directory.</param>
+        public ByteShelfItemPhotoStore(IShelfClient shelf, IDatabaseIdentityRepository databaseIdentity)
         {
             _shelf = shelf;
+            _databaseIdentity = databaseIdentity;
         }
 
         /// <summary>
-        /// Builds the shelf path a photo of an item is stored at: <c>/items/&lt;itemId&gt;/&lt;uploadId&gt;.&lt;ext&gt;</c>. The
-        /// only place that layout is defined.
+        /// Builds the shelf path a photo of an item is stored at:
+        /// <c>/&lt;databaseId&gt;/items/&lt;itemId&gt;.&lt;uploadId&gt;.&lt;ext&gt;</c>. With <see cref="DirectoryOf"/>, the only
+        /// place that layout is defined. No directory is made per item, since trashing a file leaves its directory behind.
         /// </summary>
+        /// <param name="databaseId">The id of the database the item is in.</param>
         /// <param name="itemId">The item's id.</param>
         /// <param name="uploadId">An id unique to the upload, so a new photo never overwrites the file of an earlier one.</param>
         /// <param name="format">The photo's format.</param>
         /// <returns>The path on the shelf.</returns>
-        public static string PathOf(Guid itemId, Guid uploadId, PhotoFormat format)
+        public static string PathOf(Guid databaseId, Guid itemId, Guid uploadId, PhotoFormat format)
         {
-            return $"/items/{itemId}/{uploadId}.{format.Extension}";
+            return $"{DirectoryOf(databaseId)}/{itemId}.{uploadId}.{format.Extension}";
+        }
+
+        /// <summary>
+        /// Builds the path of the directory a database's items' photos are stored in, which nothing else is stored in.
+        /// </summary>
+        /// <param name="databaseId">The database's id.</param>
+        /// <returns>The directory's path on the shelf.</returns>
+        private static string DirectoryOf(Guid databaseId)
+        {
+            return $"/{databaseId}/items";
         }
 
         /// <inheritdoc />
-        public Task<Guid> StoreAsync(Guid itemId, Stream content, PhotoFormat format, CancellationToken cancellationToken)
+        public async Task<Guid> StoreAsync(Guid itemId, Stream content, PhotoFormat format, CancellationToken cancellationToken)
         {
-            string path = PathOf(itemId, Guid.NewGuid(), format);
-            return CallAsync($"storing the photo {path}", async () =>
+            string path = PathOf(await _databaseIdentity.GetDatabaseIdAsync(), itemId, Guid.NewGuid(), format);
+            return await CallAsync($"storing the photo {path}", async () =>
             {
                 ShelfFile stored = await _shelf.UploadAsync(path, content, new UploadOptions { ContentType = format.ContentType }, cancellationToken);
                 return stored.Id;
+            }, cancellationToken);
+        }
+
+        /// <inheritdoc />
+        public async Task<IReadOnlyList<StoredPhotoFile>> ListAsync(CancellationToken cancellationToken)
+        {
+            string directory = DirectoryOf(await _databaseIdentity.GetDatabaseIdAsync());
+            return await CallAsync<IReadOnlyList<StoredPhotoFile>>($"listing the photo files under {directory}", async () =>
+            {
+                List<StoredPhotoFile> files = new List<StoredPhotoFile>();
+                string? cursor = null;
+                do
+                {
+                    DirectoryTree page;
+                    try
+                    {
+                        page = await _shelf.ListTreeAsync(new TreeQuery { Under = directory, Limit = TreeQuery.MaxLimit, After = cursor }, cancellationToken);
+                    }
+                    catch (ByteShelfException exception) when (exception.IsNotFound)
+                    {
+                        // No photo has been stored yet, so there is no directory for them.
+                        return files;
+                    }
+
+                    files.AddRange(page.Files.Select(file => new StoredPhotoFile { FileId = file.Id, StoredAt = file.CreatedAt }));
+                    cursor = page.NextCursor;
+                }
+                while (cursor != null);
+
+                return files;
             }, cancellationToken);
         }
 
@@ -61,7 +107,7 @@ namespace Ordning.Server.Items.Photos
         }
 
         /// <inheritdoc />
-        public Task<PhotoReadResult> OpenAsync(Guid fileId, PhotoSize size, TimeSpan cacheFor, CancellationToken cancellationToken)
+        public Task<StoredPhotoResult> OpenAsync(Guid fileId, PhotoSize size, CancellationToken cancellationToken)
         {
             DerivedKind kind = size switch
             {
@@ -70,21 +116,21 @@ namespace Ordning.Server.Items.Photos
                 _ => throw new ArgumentOutOfRangeException(nameof(size), size, "There is no such photo size."),
             };
 
-            return CallAsync<PhotoReadResult>($"opening the {PhotoSizes.NameOf(size)} of the photo file {fileId}", async () =>
+            return CallAsync<StoredPhotoResult>($"opening the {PhotoSizes.NameOf(size)} of the photo file {fileId}", async () =>
             {
                 try
                 {
                     DerivedFileContent derived = await _shelf.OpenDerivedAsync(fileId, kind, cancellationToken);
-                    return new PhotoReady(derived.ContentType, derived.Content, cacheFor);
+                    return new StoredPhoto(derived.ContentType, derived.Content);
                 }
                 catch (ByteShelfException exception) when (exception.IsNotReady)
                 {
-                    return new PhotoNotReady();
+                    return new StoredPhotoNotReady();
                 }
                 catch (ByteShelfException exception) when (exception.IsNotFound)
                 {
                     // The file is gone, or ByteShelf could not make this size from it.
-                    return new PhotoMissing();
+                    return new StoredPhotoMissing();
                 }
             }, cancellationToken);
         }

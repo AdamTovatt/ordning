@@ -21,6 +21,7 @@ namespace Ordning.Server.Database
 
             services.AddSingleton(dataSource);
             services.AddScoped<IDbSessionFactory, DbSessionFactory>();
+            services.AddScoped<IDatabaseIdentityRepository, DatabaseIdentityRepository>();
             return services;
         }
     }
