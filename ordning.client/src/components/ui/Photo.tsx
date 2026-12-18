@@ -23,7 +23,8 @@ type PhotoCheck =
   | { kind: 'unavailable' };
 
 /**
- * A photo from a URL, sized by className. Shows a placeholder until it loads, and a broken-photo mark if it never does.
+ * A photo from a URL, sized by className. Shows a placeholder until it loads, and a broken-photo mark, labelled as one,
+ * if it never does.
  */
 export function Photo(props: PhotoProps) {
   // Keyed by its URL, so a new photo starts over instead of carrying on with the previous one's attempts.
@@ -88,13 +89,14 @@ function PhotoFromSource({ src, alt, fit = 'cover', className = '' }: PhotoProps
   }, [state, waitMs]);
 
   const PlaceholderIcon = state === 'failed' ? IconPhotoOff : IconPhoto;
+  const placeholderLabel = state === 'failed' ? `${alt} (could not be loaded)` : alt;
 
   return (
     <div className={`relative overflow-hidden bg-[var(--elevation-level-3-dark)] ${className}`}>
       {state !== 'loaded' && (
         <div
           role="img"
-          aria-label={alt}
+          aria-label={placeholderLabel}
           className="absolute inset-0 flex items-center justify-center text-[var(--color-fg)] opacity-40"
         >
           <PlaceholderIcon className="w-1/3 h-1/3 max-w-[3rem] max-h-[3rem]" />

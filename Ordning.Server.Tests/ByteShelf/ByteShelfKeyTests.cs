@@ -26,7 +26,7 @@ namespace Ordning.Server.Tests.ByteShelf
         public void Parse_WhenNoKey_ThrowsNamingTheVariableNeverTheValue(string value)
         {
             // Act
-            FormatException exception = Assert.Throws<FormatException>(() => ByteShelfKey.Parse(value));
+            ArgumentException exception = Assert.Throws<ArgumentException>(() => ByteShelfKey.Parse(value));
 
             // Assert
             Assert.Contains("BYTESHELF_KEY", exception.Message);
@@ -42,7 +42,7 @@ namespace Ordning.Server.Tests.ByteShelf
         public void Parse_WhenEmptyOrOnlyThePrefix_ThrowsNamingTheVariable(string value)
         {
             // Act
-            FormatException exception = Assert.Throws<FormatException>(() => ByteShelfKey.Parse(value));
+            ArgumentException exception = Assert.Throws<ArgumentException>(() => ByteShelfKey.Parse(value));
 
             // Assert
             Assert.Contains("BYTESHELF_KEY", exception.Message);

@@ -1,6 +1,5 @@
 using EasyReasy.Database;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Time.Testing;
 using Moq;
 using Ordning.Server.ByteShelf;
 using Ordning.Server.Items.Photos;
@@ -21,7 +20,7 @@ namespace Ordning.Server.Tests.Photos
 
         public ItemPhotoSweepTests()
         {
-            Sweep = new ItemPhotoSweep(MockStore.Object, MockItemRepository.Object, new FakeTimeProvider(Now), NullLogger<ItemPhotoSweep>.Instance);
+            Sweep = new ItemPhotoSweep(MockStore.Object, MockItemRepository.Object, NullLogger<ItemPhotoSweep>.Instance);
         }
 
         [Fact]
@@ -34,7 +33,7 @@ namespace Ordning.Server.Tests.Photos
             TrashesFine(orphan);
 
             // Act
-            await Sweep.SweepAsync(CancellationToken.None);
+            await Sweep.SweepAsync(Now, CancellationToken.None);
 
             // Assert
             MockStore.Verify(s => s.DeleteAsync(orphan.FileId, It.IsAny<CancellationToken>()), Times.Once);
@@ -49,7 +48,7 @@ namespace Ordning.Server.Tests.Photos
             ItemsName(named.FileId);
 
             // Act
-            await Sweep.SweepAsync(CancellationToken.None);
+            await Sweep.SweepAsync(Now, CancellationToken.None);
 
             // Assert
             MockStore.Verify(s => s.DeleteAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -64,7 +63,7 @@ namespace Ordning.Server.Tests.Photos
             ItemsName();
 
             // Act
-            await Sweep.SweepAsync(CancellationToken.None);
+            await Sweep.SweepAsync(Now, CancellationToken.None);
 
             // Assert
             MockStore.Verify(s => s.DeleteAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -85,7 +84,7 @@ namespace Ordning.Server.Tests.Photos
                 .ReturnsAsync(new HashSet<Guid>());
 
             // Act
-            await Sweep.SweepAsync(CancellationToken.None);
+            await Sweep.SweepAsync(Now, CancellationToken.None);
 
             // Assert
             Assert.Equal(new[] { "list", "read rows" }, calls);
@@ -105,7 +104,7 @@ namespace Ordning.Server.Tests.Photos
             TrashesFine(other);
 
             // Act
-            await Sweep.SweepAsync(CancellationToken.None);
+            await Sweep.SweepAsync(Now, CancellationToken.None);
 
             // Assert
             MockStore.Verify(s => s.DeleteAsync(other.FileId, It.IsAny<CancellationToken>()), Times.Once);

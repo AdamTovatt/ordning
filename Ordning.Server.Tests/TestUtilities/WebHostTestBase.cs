@@ -54,6 +54,8 @@ namespace Ordning.Server.Tests.TestUtilities
                 JwtSecret = JwtSecret,
                 TrustedProxies = new[] { IPAddress.Loopback, FrontProxy },
                 AppBaseUrl = AppOrigin,
+                ByteShelf = TestPhotoSettings.ByteShelf,
+                PhotoUrlSigningKey = TestPhotoSettings.PhotoUrlSigningKey,
             });
 
             App = builder.Build();
