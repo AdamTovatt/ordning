@@ -1,6 +1,8 @@
 using EasyReasy.Auth;
 using EasyReasy.Database;
 using Moq;
+using Ordning.Server.Auth;
+using Ordning.Server.Users.Exceptions;
 using Ordning.Server.Users.Models;
 using Ordning.Server.Users.Repositories;
 using Ordning.Server.Users.Services;
@@ -8,758 +10,240 @@ using Ordning.Server.Users.Services;
 namespace Ordning.Server.Tests.Services
 {
     /// <summary>
-    /// Unit tests for UserService.
+    /// Unit tests for UserService. Its transactions and the admins' lock are tested against the database in
+    /// UserServiceIntegrationTests.
     /// </summary>
     public class UserServiceTests
     {
-        private Mock<IUserRepository> MockRepository { get; set; } = null!;
-        private IPasswordHasher PasswordHasher { get; set; } = null!;
-        private UserService Service { get; set; } = null!;
+        private const string CurrentPassword = "the current one";
+        private const string NewPassword = "the new password";
+
+        private static readonly IPasswordHasher Hasher = new SecurePasswordHasher();
+        private static readonly string CurrentHash = Hasher.HashPassword(CurrentPassword);
+
+        private Mock<IUserRepository> MockUsers { get; } = new Mock<IUserRepository>();
+        private Mock<IUserLoginRepository> MockLogins { get; } = new Mock<IUserLoginRepository>();
+        private Mock<IUserSessionStore> MockSessions { get; } = new Mock<IUserSessionStore>();
+
+        // The real hasher, watched, so a test can see what was checked against what.
+        private Mock<IPasswordHasher> SpyHasher { get; } = new Mock<IPasswordHasher>();
+        private DecoyPasswordHash Decoy { get; } = new DecoyPasswordHash(Hasher);
+        private UserService Service { get; }
+        private User Account { get; } = new User { Id = Guid.NewGuid(), Email = "ada@example.com", DisplayName = "Ada", Roles = new[] { UserRole.Admin } };
 
         public UserServiceTests()
         {
-            MockRepository = new Mock<IUserRepository>();
-            PasswordHasher = new SecurePasswordHasher();
-            Service = new UserService(MockRepository.Object, PasswordHasher);
+            SpyHasher.Setup(h => h.HashPassword(It.IsAny<string>())).Returns((string password) => Hasher.HashPassword(password));
+            SpyHasher.Setup(h => h.ValidatePassword(It.IsAny<string>(), It.IsAny<string>())).Returns((string password, string hash) => Hasher.ValidatePassword(password, hash));
+            MockUsers.Setup(r => r.CreateSessionWithTransactionAsync()).ReturnsAsync(new Mock<IDbSession>().Object);
+            Service = new UserService(MockUsers.Object, MockLogins.Object, MockSessions.Object, SpyHasher.Object, Decoy, TimeProvider.System);
         }
 
         [Fact]
-        public async Task ValidateCredentialsAsync_WhenValidCredentials_ReturnsUser()
+        public async Task ValidateCredentialsAsync_WhenThePasswordIsTheAccounts_ReturnsTheAccount()
         {
-            // Arrange
-            string email = "test@example.com";
-            string password = "TestPassword123!";
-            string passwordHash = PasswordHasher.HashPassword(password, email);
-            
-            UserDbModel userDbModel = new UserDbModel
-            {
-                Id = Guid.NewGuid(),
-                Username = "testuser",
-                Email = email,
-                PasswordHash = passwordHash,
-                RolesJson = "[]"
-            };
+            GivenLogin();
 
-            MockRepository
-                .Setup(r => r.GetByEmailAsync(email, null))
-                .ReturnsAsync(userDbModel);
+            User? result = await Service.ValidateCredentialsAsync(Account.Email, CurrentPassword);
 
-            // Act
-            User? result = await Service.ValidateCredentialsAsync(email, password);
-
-            // Assert
-            Assert.NotNull(result);
-            Assert.Equal(userDbModel.Id.ToString(), result.Id);
-            Assert.Equal(userDbModel.Username, result.Username);
-            Assert.Equal(userDbModel.Email, result.Email);
-            MockRepository.Verify(r => r.GetByEmailAsync(email, null), Times.Once);
+            Assert.Same(Account, result);
         }
 
         [Fact]
-        public async Task ValidateCredentialsAsync_WhenUserNotFound_ReturnsNull()
+        public async Task ValidateCredentialsAsync_WhenThePasswordIsWrong_ReturnsNull()
         {
-            // Arrange
-            string email = "nonexistent@example.com";
-            string password = "TestPassword123!";
+            GivenLogin();
 
-            MockRepository
-                .Setup(r => r.GetByEmailAsync(email, null))
-                .ReturnsAsync((UserDbModel?)null);
-
-            // Act
-            User? result = await Service.ValidateCredentialsAsync(email, password);
-
-            // Assert
-            Assert.Null(result);
-            MockRepository.Verify(r => r.GetByEmailAsync(email, null), Times.Once);
+            Assert.Null(await Service.ValidateCredentialsAsync(Account.Email, "not the password"));
         }
 
         [Fact]
-        public async Task ValidateCredentialsAsync_WhenInvalidPassword_ReturnsNull()
+        public async Task ValidateCredentialsAsync_WhenNoAccountHasTheEmail_ChecksTheDecoyHashAndReturnsNull()
         {
-            // Arrange
-            string email = "test@example.com";
-            string correctPassword = "CorrectPassword123!";
-            string wrongPassword = "WrongPassword123!";
-            string passwordHash = PasswordHasher.HashPassword(correctPassword, email);
-            
-            UserDbModel userDbModel = new UserDbModel
-            {
-                Id = Guid.NewGuid(),
-                Username = "testuser",
-                Email = email,
-                PasswordHash = passwordHash,
-                RolesJson = "[]"
-            };
+            Assert.Null(await Service.ValidateCredentialsAsync("nobody@example.com", CurrentPassword));
 
-            MockRepository
-                .Setup(r => r.GetByEmailAsync(email, null))
-                .ReturnsAsync(userDbModel);
-
-            // Act
-            User? result = await Service.ValidateCredentialsAsync(email, wrongPassword);
-
-            // Assert
-            Assert.Null(result);
-            MockRepository.Verify(r => r.GetByEmailAsync(email, null), Times.Once);
+            // The hasher's time, as for a real account, so the timing tells no one the email has none.
+            SpyHasher.Verify(h => h.ValidatePassword(CurrentPassword, Decoy.Value), Times.Once);
         }
 
         [Fact]
-        public async Task ValidateCredentialsAsync_WhenValidUsername_ReturnsUser()
+        public async Task ValidateCredentialsAsync_WhenLongerThanTheHasherTakes_ReturnsNullWithoutLookingItUp()
         {
-            // Arrange
-            string username = "testuser";
-            string email = "test@example.com";
-            string password = "TestPassword123!";
-            string passwordHash = PasswordHasher.HashPassword(password, email);
-            
-            UserDbModel userDbModel = new UserDbModel
-            {
-                Id = Guid.NewGuid(),
-                Username = username,
-                Email = email,
-                PasswordHash = passwordHash,
-                RolesJson = "[]"
-            };
-
-            MockRepository
-                .Setup(r => r.GetByEmailAsync(username, null))
-                .ReturnsAsync((UserDbModel?)null);
-            
-            MockRepository
-                .Setup(r => r.GetByUsernameAsync(username, null))
-                .ReturnsAsync(userDbModel);
-
-            // Act
-            User? result = await Service.ValidateCredentialsAsync(username, password);
-
-            // Assert
-            Assert.NotNull(result);
-            Assert.Equal(userDbModel.Id.ToString(), result.Id);
-            Assert.Equal(userDbModel.Username, result.Username);
-            Assert.Equal(userDbModel.Email, result.Email);
-            MockRepository.Verify(r => r.GetByEmailAsync(username, null), Times.Once);
-            MockRepository.Verify(r => r.GetByUsernameAsync(username, null), Times.Once);
+            Assert.Null(await Service.ValidateCredentialsAsync(Account.Email, new string('a', PasswordPolicy.MaximumBytes + 1)));
+            MockLogins.Verify(r => r.GetCredentialsByEmailAsync(It.IsAny<string>(), It.IsAny<IDbSession?>()), Times.Never);
         }
 
         [Fact]
-        public async Task ValidateCredentialsAsync_WhenUsernameNotFound_ReturnsNull()
+        public async Task CreateUserAsync_StoresTheEmailAndNameTrimmedWithTheirLogin()
         {
-            // Arrange
-            string username = "nonexistentuser";
-            string password = "TestPassword123!";
+            User created = new User { Id = Guid.NewGuid(), Email = "Ada@Example.com", DisplayName = "Ada", Roles = new[] { UserRole.Write } };
+            MockUsers
+                .Setup(r => r.CreateAsync("Ada@Example.com", "Ada", It.IsAny<IReadOnlyList<string>>(), It.IsAny<IDbSession?>()))
+                .ReturnsAsync(created);
 
-            MockRepository
-                .Setup(r => r.GetByEmailAsync(username, null))
-                .ReturnsAsync((UserDbModel?)null);
-            
-            MockRepository
-                .Setup(r => r.GetByUsernameAsync(username, null))
-                .ReturnsAsync((UserDbModel?)null);
+            User result = await Service.CreateUserAsync("  Ada@Example.com ", " Ada ", NewPassword, new[] { UserRole.Write });
 
-            // Act
-            User? result = await Service.ValidateCredentialsAsync(username, password);
+            Assert.Same(created, result);
+            MockUsers.Verify(r => r.CreateAsync("Ada@Example.com", "Ada", It.Is<IReadOnlyList<string>>(roles => roles.SequenceEqual(new[] { UserRole.Write })), It.IsNotNull<IDbSession>()), Times.Once);
+            MockLogins.Verify(r => r.CreateLoginAsync(
+                created.Id,
+                UserLoginRepository.LocalProvider,
+                "Ada@Example.com",
+                It.Is<string>(hash => Hasher.ValidatePassword(NewPassword, hash)),
+                It.IsNotNull<IDbSession>()), Times.Once);
+        }
 
-            // Assert
-            Assert.Null(result);
-            MockRepository.Verify(r => r.GetByEmailAsync(username, null), Times.Once);
-            MockRepository.Verify(r => r.GetByUsernameAsync(username, null), Times.Once);
+        public static TheoryData<string, string, string, string[]> RefusedAccounts => new TheoryData<string, string, string, string[]>
+        {
+            { "not an email", "Ada", NewPassword, Array.Empty<string>() },
+            { "ada@example.com", "   ", NewPassword, Array.Empty<string>() },
+            { "ada@example.com", "Ada", "short", Array.Empty<string>() },
+            { "ada@example.com", "Ada", NewPassword, new[] { "owner" } },
+        };
+
+        [Theory]
+        [MemberData(nameof(RefusedAccounts))]
+        public async Task CreateUserAsync_WhenAFieldIsRefused_ThrowsBeforeOpeningATransaction(string email, string displayName, string password, string[] roles)
+        {
+            await Assert.ThrowsAsync<ArgumentException>(() => Service.CreateUserAsync(email, displayName, password, roles));
+
+            MockUsers.Verify(r => r.CreateSessionWithTransactionAsync(), Times.Never);
+            SpyHasher.Verify(h => h.HashPassword(It.IsAny<string>()), Times.Never);
         }
 
         [Fact]
-        public async Task ValidateCredentialsAsync_WhenUsernameWithInvalidPassword_ReturnsNull()
+        public async Task UpdatePasswordAsync_WhenTheCurrentPasswordIsWrong_ChangesNothing()
         {
-            // Arrange
-            string username = "testuser";
-            string email = "test@example.com";
-            string correctPassword = "CorrectPassword123!";
-            string wrongPassword = "WrongPassword123!";
-            string passwordHash = PasswordHasher.HashPassword(correctPassword, email);
-            
-            UserDbModel userDbModel = new UserDbModel
-            {
-                Id = Guid.NewGuid(),
-                Username = username,
-                Email = email,
-                PasswordHash = passwordHash,
-                RolesJson = "[]"
-            };
+            GivenLogin();
 
-            MockRepository
-                .Setup(r => r.GetByEmailAsync(username, null))
-                .ReturnsAsync((UserDbModel?)null);
-            
-            MockRepository
-                .Setup(r => r.GetByUsernameAsync(username, null))
-                .ReturnsAsync(userDbModel);
+            await Assert.ThrowsAsync<WrongCurrentPasswordException>(
+                () => Service.UpdatePasswordAsync(Account.Id, "family-1", "not the password", NewPassword));
 
-            // Act
-            User? result = await Service.ValidateCredentialsAsync(username, wrongPassword);
-
-            // Assert
-            Assert.Null(result);
-            MockRepository.Verify(r => r.GetByEmailAsync(username, null), Times.Once);
-            MockRepository.Verify(r => r.GetByUsernameAsync(username, null), Times.Once);
+            MockLogins.Verify(r => r.UpdateCredentialAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IDbSession?>()), Times.Never);
+            MockSessions.Verify(s => s.InvalidateOtherFamiliesAsync(It.IsAny<string>(), It.IsAny<string?>()), Times.Never);
         }
 
         [Fact]
-        public async Task CreateUserAsync_WhenValidData_CreatesUserWithHashedPassword()
+        public async Task UpdatePasswordAsync_WhenTheLoginGoesAfterTheCheck_ThrowsAuthenticatedUserExceptionAndEndsNothing()
         {
-            // Arrange
-            string username = "testuser";
-            string email = "test@example.com";
-            string password = "TestPassword123!";
-            Guid userId = Guid.NewGuid();
-            
-            UserDbModel createdUserDbModel = new UserDbModel
-            {
-                Id = userId,
-                Username = username,
-                Email = email,
-                PasswordHash = "hashed_password",
-                RolesJson = "[]"
-            };
-
-            MockRepository
-                .Setup(r => r.CreateAsync(
-                    It.IsAny<string>(),
-                    It.IsAny<string>(),
-                    It.IsAny<string>(),
-                    It.IsAny<IEnumerable<string>?>(),
-                    It.IsAny<IDbSession?>()))
-                .ReturnsAsync(createdUserDbModel);
-
-            // Act
-            User result = await Service.CreateUserAsync(username, email, password);
-
-            // Assert
-            Assert.NotNull(result);
-            Assert.Equal(userId.ToString(), result.Id);
-            Assert.Equal(username, result.Username);
-            Assert.Equal(email, result.Email);
-            
-            MockRepository.Verify(
-                r => r.CreateAsync(
-                    username,
-                    email,
-                    It.Is<string>(hash => !string.IsNullOrEmpty(hash) && hash != password),
-                    null,
-                    null),
-                Times.Once);
-        }
-
-        [Fact]
-        public async Task CreateUserAsync_WhenValidDataWithRoles_CreatesUserWithRoles()
-        {
-            // Arrange
-            string username = "testuser";
-            string email = "test@example.com";
-            string password = "TestPassword123!";
-            IEnumerable<string> roles = new[] { "Admin", "User" };
-            Guid userId = Guid.NewGuid();
-            
-            UserDbModel createdUserDbModel = new UserDbModel
-            {
-                Id = userId,
-                Username = username,
-                Email = email,
-                PasswordHash = "hashed_password",
-                RolesJson = "[\"Admin\",\"User\"]"
-            };
-
-            MockRepository
-                .Setup(r => r.CreateAsync(
-                    It.IsAny<string>(),
-                    It.IsAny<string>(),
-                    It.IsAny<string>(),
-                    It.IsAny<IEnumerable<string>?>(),
-                    It.IsAny<IDbSession?>()))
-                .ReturnsAsync(createdUserDbModel);
-
-            // Act
-            User result = await Service.CreateUserAsync(username, email, password, roles);
-
-            // Assert
-            Assert.NotNull(result);
-            Assert.Equal(userId.ToString(), result.Id);
-            Assert.Equal(username, result.Username);
-            Assert.Equal(email, result.Email);
-            Assert.Equal(roles, result.Roles);
-            
-            MockRepository.Verify(
-                r => r.CreateAsync(
-                    username,
-                    email,
-                    It.IsAny<string>(),
-                    roles,
-                    null),
-                Times.Once);
-        }
-
-        [Fact]
-        public async Task GetUserByIdAsync_WhenUserExists_ReturnsUser()
-        {
-            // Arrange
-            Guid userId = Guid.NewGuid();
-            string userIdString = userId.ToString();
-            
-            UserDbModel userDbModel = new UserDbModel
-            {
-                Id = userId,
-                Username = "testuser",
-                Email = "test@example.com",
-                PasswordHash = "hashed_password",
-                RolesJson = "[\"Admin\"]"
-            };
-
-            MockRepository
-                .Setup(r => r.GetByIdAsync(userId, null))
-                .ReturnsAsync(userDbModel);
-
-            // Act
-            User? result = await Service.GetUserByIdAsync(userIdString);
-
-            // Assert
-            Assert.NotNull(result);
-            Assert.Equal(userIdString, result.Id);
-            Assert.Equal(userDbModel.Username, result.Username);
-            Assert.Equal(userDbModel.Email, result.Email);
-            Assert.Contains("Admin", result.Roles);
-            MockRepository.Verify(r => r.GetByIdAsync(userId, null), Times.Once);
-        }
-
-        [Fact]
-        public async Task GetUserByIdAsync_WhenUserDoesNotExist_ReturnsNull()
-        {
-            // Arrange
-            Guid userId = Guid.NewGuid();
-            string userIdString = userId.ToString();
-
-            MockRepository
-                .Setup(r => r.GetByIdAsync(userId, null))
-                .ReturnsAsync((UserDbModel?)null);
-
-            // Act
-            User? result = await Service.GetUserByIdAsync(userIdString);
-
-            // Assert
-            Assert.Null(result);
-            MockRepository.Verify(r => r.GetByIdAsync(userId, null), Times.Once);
-        }
-
-        [Fact]
-        public async Task GetUserByIdAsync_WhenInvalidGuid_ReturnsNull()
-        {
-            // Arrange
-            string invalidUserId = "not-a-valid-guid";
-
-            // Act
-            User? result = await Service.GetUserByIdAsync(invalidUserId);
-
-            // Assert
-            Assert.Null(result);
-            MockRepository.Verify(
-                r => r.GetByIdAsync(
-                    It.IsAny<Guid>(),
-                    It.IsAny<IDbSession?>()),
-                Times.Never);
-        }
-
-        [Fact]
-        public async Task UpdatePasswordAsync_WhenValidUserId_UpdatesPassword()
-        {
-            // Arrange
-            Guid userId = Guid.NewGuid();
-            string userIdString = userId.ToString();
-            string email = "test@example.com";
-            string newPassword = "NewPassword123!";
-            
-            UserDbModel userDbModel = new UserDbModel
-            {
-                Id = userId,
-                Username = "testuser",
-                Email = email,
-                PasswordHash = "old_hash",
-                RolesJson = "[]"
-            };
-
-            MockRepository
-                .Setup(r => r.GetByIdAsync(userId, null))
-                .ReturnsAsync(userDbModel);
-            
-            MockRepository
-                .Setup(r => r.UpdatePasswordAsync(
-                    It.IsAny<Guid>(),
-                    It.IsAny<string>(),
-                    It.IsAny<IDbSession?>()))
-                .ReturnsAsync(true);
-
-            // Act
-            bool result = await Service.UpdatePasswordAsync(userIdString, newPassword);
-
-            // Assert
-            Assert.True(result);
-            MockRepository.Verify(r => r.GetByIdAsync(userId, null), Times.Once);
-            MockRepository.Verify(
-                r => r.UpdatePasswordAsync(
-                    userId,
-                    It.Is<string>(hash => !string.IsNullOrEmpty(hash) && hash != newPassword),
-                    null),
-                Times.Once);
-        }
-
-        [Fact]
-        public async Task UpdatePasswordAsync_WhenInvalidUserId_ReturnsFalse()
-        {
-            // Arrange
-            string invalidUserId = "not-a-valid-guid";
-            string newPassword = "NewPassword123!";
-
-            // Act
-            bool result = await Service.UpdatePasswordAsync(invalidUserId, newPassword);
-
-            // Assert
-            Assert.False(result);
-            MockRepository.Verify(
-                r => r.GetByIdAsync(
-                    It.IsAny<Guid>(),
-                    It.IsAny<IDbSession?>()),
-                Times.Never);
-            MockRepository.Verify(
-                r => r.UpdatePasswordAsync(
-                    It.IsAny<Guid>(),
-                    It.IsAny<string>(),
-                    It.IsAny<IDbSession?>()),
-                Times.Never);
-        }
-
-        [Fact]
-        public async Task UpdatePasswordAsync_WhenUserDoesNotExist_ReturnsFalse()
-        {
-            // Arrange
-            Guid userId = Guid.NewGuid();
-            string userIdString = userId.ToString();
-            string newPassword = "NewPassword123!";
-
-            MockRepository
-                .Setup(r => r.GetByIdAsync(userId, null))
-                .ReturnsAsync((UserDbModel?)null);
-
-            // Act
-            bool result = await Service.UpdatePasswordAsync(userIdString, newPassword);
-
-            // Assert
-            Assert.False(result);
-            MockRepository.Verify(r => r.GetByIdAsync(userId, null), Times.Once);
-            MockRepository.Verify(
-                r => r.UpdatePasswordAsync(
-                    It.IsAny<Guid>(),
-                    It.IsAny<string>(),
-                    It.IsAny<IDbSession?>()),
-                Times.Never);
-        }
-
-        [Fact]
-        public async Task GetUserCountAsync_WhenCalled_ReturnsCountFromRepository()
-        {
-            // Arrange
-            int expectedCount = 5;
-            MockRepository
-                .Setup(r => r.GetCountAsync(null))
-                .ReturnsAsync(expectedCount);
-
-            // Act
-            int result = await Service.GetUserCountAsync();
-
-            // Assert
-            Assert.Equal(expectedCount, result);
-            MockRepository.Verify(r => r.GetCountAsync(null), Times.Once);
-        }
-
-        [Fact]
-        public async Task GetUserCountAsync_WhenNoUsers_ReturnsZero()
-        {
-            // Arrange
-            MockRepository
-                .Setup(r => r.GetCountAsync(null))
-                .ReturnsAsync(0);
-
-            // Act
-            int result = await Service.GetUserCountAsync();
-
-            // Assert
-            Assert.Equal(0, result);
-            MockRepository.Verify(r => r.GetCountAsync(null), Times.Once);
-        }
-
-        [Fact]
-        public async Task GetAllUsersAsync_WhenCalled_ReturnsAllUsers()
-        {
-            // Arrange
-            Guid userId1 = Guid.NewGuid();
-            Guid userId2 = Guid.NewGuid();
-            IEnumerable<UserDbModel> userDbModels = new[]
-            {
-                new UserDbModel
-                {
-                    Id = userId1,
-                    Username = "user1",
-                    Email = "user1@example.com",
-                    PasswordHash = string.Empty,
-                    RolesJson = "[]"
-                },
-                new UserDbModel
-                {
-                    Id = userId2,
-                    Username = "user2",
-                    Email = "user2@example.com",
-                    PasswordHash = string.Empty,
-                    RolesJson = "[\"write\"]"
-                }
-            };
-
-            MockRepository
-                .Setup(r => r.GetAllAsync(null))
-                .ReturnsAsync(userDbModels);
-
-            // Act
-            IEnumerable<User> result = await Service.GetAllUsersAsync();
-
-            // Assert
-            List<User> resultList = result.ToList();
-            Assert.Equal(2, resultList.Count);
-            Assert.Contains(resultList, u => u.Id == userId1.ToString() && u.Username == "user1");
-            Assert.Contains(resultList, u => u.Id == userId2.ToString() && u.Username == "user2");
-            MockRepository.Verify(r => r.GetAllAsync(null), Times.Once);
-        }
-
-        [Fact]
-        public async Task GetAllUsersAsync_WhenNoUsers_ReturnsEmptyCollection()
-        {
-            // Arrange
-            MockRepository
-                .Setup(r => r.GetAllAsync(null))
-                .ReturnsAsync(Array.Empty<UserDbModel>());
-
-            // Act
-            IEnumerable<User> result = await Service.GetAllUsersAsync();
-
-            // Assert
-            Assert.Empty(result);
-            MockRepository.Verify(r => r.GetAllAsync(null), Times.Once);
-        }
-
-        [Fact]
-        public async Task UpdateRolesAsync_WhenValidRoles_UpdatesRoles()
-        {
-            // Arrange
-            Guid userId = Guid.NewGuid();
-            string userIdString = userId.ToString();
-            IEnumerable<string> roles = new[] { "write", "admin" };
-
-            MockRepository
-                .Setup(r => r.UpdateRolesAsync(userId, roles, null))
-                .ReturnsAsync(true);
-
-            // Act
-            bool result = await Service.UpdateRolesAsync(userIdString, roles);
-
-            // Assert
-            Assert.True(result);
-            MockRepository.Verify(r => r.UpdateRolesAsync(userId, roles, null), Times.Once);
-        }
-
-        [Fact]
-        public async Task UpdateRolesAsync_WhenInvalidRole_ThrowsArgumentException()
-        {
-            // Arrange
-            Guid userId = Guid.NewGuid();
-            string userIdString = userId.ToString();
-            IEnumerable<string> roles = new[] { "write", "invalidrole" };
-
-            // Act & Assert
-            ArgumentException exception = await Assert.ThrowsAsync<ArgumentException>(
-                () => Service.UpdateRolesAsync(userIdString, roles));
-
-            Assert.Contains("Invalid role", exception.Message);
-            MockRepository.Verify(r => r.UpdateRolesAsync(It.IsAny<Guid>(), It.IsAny<IEnumerable<string>>(), It.IsAny<IDbSession?>()), Times.Never);
-        }
-
-        [Fact]
-        public async Task UpdateRolesAsync_WhenUserDoesNotExist_ReturnsFalse()
-        {
-            // Arrange
-            Guid userId = Guid.NewGuid();
-            string userIdString = userId.ToString();
-            IEnumerable<string> roles = new[] { "write" };
-
-            MockRepository
-                .Setup(r => r.UpdateRolesAsync(userId, roles, null))
+            GivenLogin();
+            MockLogins
+                .Setup(r => r.UpdateCredentialAsync(Account.Id, UserLoginRepository.LocalProvider, It.IsAny<string>(), null))
                 .ReturnsAsync(false);
 
-            // Act
-            bool result = await Service.UpdateRolesAsync(userIdString, roles);
+            await Assert.ThrowsAsync<AuthenticatedUserException>(() => Service.UpdatePasswordAsync(Account.Id, "family-1", CurrentPassword, NewPassword));
 
-            // Assert
-            Assert.False(result);
-            MockRepository.Verify(r => r.UpdateRolesAsync(userId, roles, null), Times.Once);
+            MockSessions.Verify(s => s.InvalidateOtherFamiliesAsync(It.IsAny<string>(), It.IsAny<string?>()), Times.Never);
         }
 
         [Fact]
-        public async Task UpdateRolesAsync_WhenInvalidUserId_ReturnsFalse()
+        public async Task UpdatePasswordAsync_WhenTheNewPasswordBreaksThePolicy_ChangesNothing()
         {
-            // Arrange
-            string invalidUserId = "not-a-valid-guid";
-            IEnumerable<string> roles = new[] { "write" };
+            GivenLogin();
 
-            // Act
-            bool result = await Service.UpdateRolesAsync(invalidUserId, roles);
+            await Assert.ThrowsAsync<ArgumentException>(() => Service.UpdatePasswordAsync(Account.Id, "family-1", CurrentPassword, "short"));
 
-            // Assert
-            Assert.False(result);
-            MockRepository.Verify(r => r.UpdateRolesAsync(It.IsAny<Guid>(), It.IsAny<IEnumerable<string>>(), It.IsAny<IDbSession?>()), Times.Never);
+            MockLogins.Verify(r => r.UpdateCredentialAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IDbSession?>()), Times.Never);
         }
 
         [Fact]
-        public async Task AddRoleAsync_WhenValidRole_AddsRole()
+        public async Task UpdatePasswordAsync_StoresTheNewHashAndEndsEveryOtherSession()
         {
-            // Arrange
-            Guid userId = Guid.NewGuid();
-            string userIdString = userId.ToString();
-            string role = "write";
-
-            MockRepository
-                .Setup(r => r.AddRoleAsync(userId, role, null))
+            GivenLogin();
+            string? storedHash = null;
+            MockLogins
+                .Setup(r => r.UpdateCredentialAsync(Account.Id, UserLoginRepository.LocalProvider, It.IsAny<string>(), null))
+                .Callback((Guid _, string _, string hash, IDbSession? _) => storedHash = hash)
                 .ReturnsAsync(true);
 
-            // Act
-            bool result = await Service.AddRoleAsync(userIdString, role);
+            await Service.UpdatePasswordAsync(Account.Id, "family-1", CurrentPassword, NewPassword);
 
-            // Assert
+            Assert.NotNull(storedHash);
+            Assert.True(Hasher.ValidatePassword(NewPassword, storedHash));
+            MockSessions.Verify(s => s.InvalidateOtherFamiliesAsync(Account.Id.ToString(), "family-1"), Times.Once);
+        }
+
+        [Fact]
+        public async Task CheckCurrentPasswordAsync_WhenTheAccountIsGone_ThrowsAuthenticatedUserException()
+        {
+            await Assert.ThrowsAsync<AuthenticatedUserException>(() => Service.CheckCurrentPasswordAsync(Guid.NewGuid(), CurrentPassword));
+        }
+
+        [Fact]
+        public async Task ResetPasswordAsync_WhenTheAccountHasNoPasswordLogin_ReturnsFalseAndEndsNothing()
+        {
+            bool result = await Service.ResetPasswordAsync(Account.Id, NewPassword);
+
+            Assert.False(result);
+            MockUsers.Verify(r => r.EndSessionsAsync(It.IsAny<Guid>(), It.IsAny<DateTimeOffset>(), It.IsAny<IDbSession?>()), Times.Never);
+            MockSessions.Verify(s => s.InvalidateOtherFamiliesAsync(It.IsAny<string>(), It.IsAny<string?>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task SetRolesAsync_WhenItTakesAdminFromTheLastAdmin_ThrowsAndWritesNothing()
+        {
+            GivenAccount(adminIds: new[] { Account.Id });
+
+            await Assert.ThrowsAsync<LastAdminException>(() => Service.SetRolesAsync(Account.Id, new[] { UserRole.Write }));
+
+            MockUsers.Verify(r => r.UpdateRolesAsync(It.IsAny<Guid>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<IDbSession?>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task SetRolesAsync_WhenAnotherAdminRemains_TakesAdmin()
+        {
+            GivenAccount(adminIds: new[] { Account.Id, Guid.NewGuid() });
+            MockUsers.Setup(r => r.UpdateRolesAsync(Account.Id, It.IsAny<IReadOnlyList<string>>(), It.IsAny<IDbSession?>())).ReturnsAsync(true);
+
+            bool result = await Service.SetRolesAsync(Account.Id, new[] { UserRole.Write });
+
             Assert.True(result);
-            MockRepository.Verify(r => r.AddRoleAsync(userId, role, null), Times.Once);
+            MockUsers.Verify(r => r.UpdateRolesAsync(Account.Id, It.Is<IReadOnlyList<string>>(roles => roles.SequenceEqual(new[] { UserRole.Write })), It.IsAny<IDbSession?>()), Times.Once);
         }
 
         [Fact]
-        public async Task AddRoleAsync_WhenInvalidRole_ThrowsArgumentException()
+        public async Task SetRolesAsync_WhenTheLastAdminKeepsAdmin_SetsTheRoles()
         {
-            // Arrange
-            Guid userId = Guid.NewGuid();
-            string userIdString = userId.ToString();
-            string role = "invalidrole";
+            GivenAccount(adminIds: new[] { Account.Id });
+            MockUsers.Setup(r => r.UpdateRolesAsync(Account.Id, It.IsAny<IReadOnlyList<string>>(), It.IsAny<IDbSession?>())).ReturnsAsync(true);
 
-            // Act & Assert
-            ArgumentException exception = await Assert.ThrowsAsync<ArgumentException>(
-                () => Service.AddRoleAsync(userIdString, role));
+            bool result = await Service.SetRolesAsync(Account.Id, new[] { UserRole.Write, UserRole.Admin });
 
-            Assert.Contains("Invalid role", exception.Message);
-            MockRepository.Verify(r => r.AddRoleAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<IDbSession?>()), Times.Never);
-        }
-
-        [Fact]
-        public async Task AddRoleAsync_WhenUserDoesNotExist_ReturnsFalse()
-        {
-            // Arrange
-            Guid userId = Guid.NewGuid();
-            string userIdString = userId.ToString();
-            string role = "write";
-
-            MockRepository
-                .Setup(r => r.AddRoleAsync(userId, role, null))
-                .ReturnsAsync(false);
-
-            // Act
-            bool result = await Service.AddRoleAsync(userIdString, role);
-
-            // Assert
-            Assert.False(result);
-            MockRepository.Verify(r => r.AddRoleAsync(userId, role, null), Times.Once);
-        }
-
-        [Fact]
-        public async Task AddRoleAsync_WhenInvalidUserId_ReturnsFalse()
-        {
-            // Arrange
-            string invalidUserId = "not-a-valid-guid";
-            string role = "write";
-
-            // Act
-            bool result = await Service.AddRoleAsync(invalidUserId, role);
-
-            // Assert
-            Assert.False(result);
-            MockRepository.Verify(r => r.AddRoleAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<IDbSession?>()), Times.Never);
-        }
-
-        [Fact]
-        public async Task AddRoleAsync_WhenEmptyRole_ThrowsArgumentException()
-        {
-            // Arrange
-            Guid userId = Guid.NewGuid();
-            string userIdString = userId.ToString();
-            string role = string.Empty;
-
-            // Act & Assert
-            ArgumentException exception = await Assert.ThrowsAsync<ArgumentException>(
-                () => Service.AddRoleAsync(userIdString, role));
-
-            Assert.Contains("cannot be null or empty", exception.Message);
-            MockRepository.Verify(r => r.AddRoleAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<IDbSession?>()), Times.Never);
-        }
-
-        [Fact]
-        public async Task RemoveRoleAsync_WhenValidRole_RemovesRole()
-        {
-            // Arrange
-            Guid userId = Guid.NewGuid();
-            string userIdString = userId.ToString();
-            string role = "write";
-
-            MockRepository
-                .Setup(r => r.RemoveRoleAsync(userId, role, null))
-                .ReturnsAsync(true);
-
-            // Act
-            bool result = await Service.RemoveRoleAsync(userIdString, role);
-
-            // Assert
             Assert.True(result);
-            MockRepository.Verify(r => r.RemoveRoleAsync(userId, role, null), Times.Once);
+            MockUsers.Verify(r => r.UpdateRolesAsync(Account.Id, It.Is<IReadOnlyList<string>>(roles => roles.SequenceEqual(new[] { UserRole.Admin, UserRole.Write })), It.IsAny<IDbSession?>()), Times.Once);
         }
 
         [Fact]
-        public async Task RemoveRoleAsync_WhenUserDoesNotExist_ReturnsFalse()
+        public async Task SetRolesAsync_WhenTheAccountDoesNotExist_ReturnsFalseAndWritesNothing()
         {
-            // Arrange
-            Guid userId = Guid.NewGuid();
-            string userIdString = userId.ToString();
-            string role = "write";
+            MockUsers.Setup(r => r.LockAdminIdsAsync(It.IsAny<IDbSession>())).ReturnsAsync(Array.Empty<Guid>());
 
-            MockRepository
-                .Setup(r => r.RemoveRoleAsync(userId, role, null))
-                .ReturnsAsync(false);
+            bool result = await Service.SetRolesAsync(Guid.NewGuid(), new[] { UserRole.Write });
 
-            // Act
-            bool result = await Service.RemoveRoleAsync(userIdString, role);
-
-            // Assert
             Assert.False(result);
-            MockRepository.Verify(r => r.RemoveRoleAsync(userId, role, null), Times.Once);
+            MockUsers.Verify(r => r.UpdateRolesAsync(It.IsAny<Guid>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<IDbSession?>()), Times.Never);
         }
 
         [Fact]
-        public async Task RemoveRoleAsync_WhenInvalidUserId_ReturnsFalse()
+        public async Task SetRolesAsync_WhenARoleIsUnknown_ThrowsBeforeTouchingTheDatabase()
         {
-            // Arrange
-            string invalidUserId = "not-a-valid-guid";
-            string role = "write";
+            await Assert.ThrowsAsync<ArgumentException>(() => Service.SetRolesAsync(Account.Id, new[] { "owner" }));
 
-            // Act
-            bool result = await Service.RemoveRoleAsync(invalidUserId, role);
+            MockUsers.Verify(r => r.CreateSessionWithTransactionAsync(), Times.Never);
+        }
 
-            // Assert
-            Assert.False(result);
-            MockRepository.Verify(r => r.RemoveRoleAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<IDbSession?>()), Times.Never);
+        private void GivenLogin()
+        {
+            MockUsers.Setup(r => r.GetByIdAsync(Account.Id, It.IsAny<IDbSession?>())).ReturnsAsync(Account);
+            MockLogins
+                .Setup(r => r.GetCredentialsByEmailAsync(Account.Email, It.IsAny<IDbSession?>()))
+                .ReturnsAsync(new UserCredentials { User = Account, PasswordHash = CurrentHash });
+        }
+
+        private void GivenAccount(IReadOnlyList<Guid> adminIds)
+        {
+            MockUsers.Setup(r => r.LockAdminIdsAsync(It.IsAny<IDbSession>())).ReturnsAsync(adminIds);
+            MockUsers.Setup(r => r.GetByIdAsync(Account.Id, It.IsAny<IDbSession?>())).ReturnsAsync(Account);
         }
     }
 }

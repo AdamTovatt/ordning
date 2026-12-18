@@ -11,7 +11,8 @@
         "ASPNETCORE_ENVIRONMENT": "Development",
         "ASPNETCORE_HOSTINGSTARTUPASSEMBLIES": "Microsoft.AspNetCore.SpaProxy",
         "JWT_SECRET": "ordning-jwt-secret-key-minimum-32-chars-long-for-security",
-        "DATABASE_CONNECTION_STRING": "Host=localhost;Port=5432;Database=ordning_dev;Username=ordning_user;Password=ordning_password"
+        "DATABASE_CONNECTION_STRING": "Host=localhost;Port=5432;Database=ordning_dev;Username=ordning_user;Password=ordning_password",
+        "TRUSTED_PROXY_ADDRESSES": "127.0.0.1"
       }
     }
   }

@@ -1,16 +1,17 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { IconArrowLeft, IconX, IconPlus } from '@tabler/icons-react';
-import { apiClient, unwrapResponse } from '../services/apiClient';
+import { ApiError, apiClient, messageOf, unwrapNoContentResponse, unwrapResponse } from '../services/apiClient';
 import type { components } from '../types/api';
-import { Button } from '../components/ui';
+import { Button, IconButton } from '../components/ui';
 import { Header } from '../components/Header';
 import { IdTag } from '../components/IdTag';
 import toast from 'react-hot-toast';
 
 type User = components['schemas']['User'];
-type AddRoleRequest = components['schemas']['AddRoleRequest'];
+type UpdateRolesRequest = components['schemas']['UpdateRolesRequest'];
 
+// The server's UserRole names (Ordning.Server/Auth/UserRole.cs).
 const AVAILABLE_ROLES = ['admin', 'write'] as const;
 
 export function UserDetailPage() {
@@ -31,113 +32,32 @@ export function UserDetailPage() {
 
     setIsLoading(true);
     try {
-      // Get all users and find the one with matching ID
-      const allUsers = await unwrapResponse<User[]>(apiClient.GET('/api/User'));
-      const foundUser = allUsers.find((u) => u.id === id);
-      
-      if (!foundUser) {
-        toast.error('User not found');
-        navigate('/account');
-        return;
-      }
-
-      setUser(foundUser);
+      setUser(await unwrapResponse<User>(apiClient.GET('/api/User/{id}', { params: { path: { id } } })));
     } catch (error) {
       console.error('Failed to fetch user:', error);
-      toast.error('Failed to load user');
+      toast.error(error instanceof ApiError && error.status === 404 ? 'User not found' : 'Failed to load user');
       navigate('/account');
     } finally {
       setIsLoading(false);
     }
   };
 
-  const handleAddRole = async (role: string) => {
-    if (!id || !user) return;
+  /** Sends the user's whole role set; the server refuses to take admin from the last admin. */
+  const saveRoles = async (roles: string[], success: string) => {
+    if (!id) return;
 
     setIsUpdating(true);
     try {
-      const request: AddRoleRequest = {
-        role: role,
-      };
-
-      const response = await apiClient.POST('/api/User/{id}/roles', {
-        params: {
-          path: {
-            id: id,
-          },
-        },
+      const request: UpdateRolesRequest = { roles };
+      await unwrapNoContentResponse(apiClient.PUT('/api/User/{id}/roles', {
+        params: { path: { id } },
         body: request,
-      });
-
-      const responseData = response as { error?: unknown; response: Response };
-      
-      if (responseData.error) {
-        const errorMessage = typeof responseData.error === 'string' 
-          ? responseData.error 
-          : (responseData.error as { message?: string; detail?: string; title?: string })?.message 
-            || (responseData.error as { message?: string; detail?: string; title?: string })?.detail 
-            || (responseData.error as { message?: string; detail?: string; title?: string })?.title 
-            || 'Failed to add role';
-        throw new Error(errorMessage);
-      }
-
-      if (responseData.response.status === 204 || responseData.response.ok) {
-        toast.success(`Role "${role}" added successfully`);
-        await fetchUser();
-      } else {
-        throw new Error('Failed to add role');
-      }
+      }));
+      toast.success(success);
+      await fetchUser();
     } catch (error) {
-      console.error('Failed to add role:', error);
-      if (error instanceof Error) {
-        toast.error(error.message || 'Failed to add role');
-      } else {
-        toast.error('Failed to add role');
-      }
-    } finally {
-      setIsUpdating(false);
-    }
-  };
-
-  const handleRemoveRole = async (role: string) => {
-    if (!id || !user) return;
-
-    setIsUpdating(true);
-    try {
-      const response = await apiClient.DELETE('/api/User/{id}/roles/{role}', {
-        params: {
-          path: {
-            id: id,
-            role: role,
-          },
-        },
-      });
-
-      const responseData = response as { error?: unknown; response: Response };
-      
-      if (responseData.error) {
-        const errorMessage = typeof responseData.error === 'string' 
-          ? responseData.error 
-          : (responseData.error as { message?: string; detail?: string; title?: string })?.message 
-            || (responseData.error as { message?: string; detail?: string; title?: string })?.detail 
-            || (responseData.error as { message?: string; detail?: string; title?: string })?.title 
-            || 'Failed to remove role';
-        throw new Error(errorMessage);
-      }
-
-      if (responseData.response.status === 204 || responseData.response.ok) {
-        toast.success(`Role "${role}" removed successfully`);
-        await fetchUser();
-      } else {
-        throw new Error('Failed to remove role');
-      }
-    } catch (error) {
-      console.error('Failed to remove role:', error);
-      if (error instanceof Error) {
-        toast.error(error.message || 'Failed to remove role');
-      } else {
-        toast.error('Failed to remove role');
-      }
+      console.error('Failed to update roles:', error);
+      toast.error(messageOf(error, 'Failed to update roles'));
     } finally {
       setIsUpdating(false);
     }
@@ -193,7 +113,7 @@ export function UserDetailPage() {
           </div>
 
           <h1 className="text-2xl font-semibold text-[var(--color-fg)] mb-2">
-            {user.username || 'Unnamed User'}
+            {user.displayName || 'Unnamed User'}
           </h1>
 
           {user.email && (
@@ -219,13 +139,13 @@ export function UserDetailPage() {
                       </div>
                     </div>
                   )}
-                  {user.username && (
+                  {user.displayName && (
                     <div>
                       <div className="text-sm font-medium text-[var(--color-fg)] opacity-70 mb-1">
-                        Username
+                        Display Name
                       </div>
                       <div className="text-[var(--color-fg)]">
-                        {user.username}
+                        {user.displayName}
                       </div>
                     </div>
                   )}
@@ -254,20 +174,21 @@ export function UserDetailPage() {
                   </div>
                 ) : (
                   <div className="flex flex-wrap gap-2 mb-3">
-                    {currentRoles.map((role, index) => (
+                    {currentRoles.map((role) => (
                       <div
-                        key={index}
-                        className="px-3 py-1.5 bg-[var(--elevation-level-3-dark)] border border-[var(--color-border)] rounded flex items-center gap-2"
+                        key={role}
+                        className="pl-3 pr-1 py-1 bg-[var(--elevation-level-3-dark)] border border-[var(--color-border)] rounded flex items-center gap-1"
                       >
                         <span className="text-sm text-[var(--color-fg)]">{role}</span>
-                        <button
+                        <IconButton
                           type="button"
-                          onClick={() => handleRemoveRole(role)}
+                          size="sm"
+                          onClick={() => saveRoles(currentRoles.filter((held) => held !== role), `Role "${role}" removed successfully`)}
                           disabled={isUpdating}
-                          className="text-[var(--color-fg)] opacity-60 hover:opacity-100 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
+                          aria-label={`Remove the role ${role}`}
                         >
                           <IconX size={16} />
-                        </button>
+                        </IconButton>
                       </div>
                     ))}
                   </div>
@@ -285,7 +206,7 @@ export function UserDetailPage() {
                           type="button"
                           variant="outlinePrimary"
                           size="sm"
-                          onClick={() => handleAddRole(role)}
+                          onClick={() => saveRoles([...currentRoles, role], `Role "${role}" added successfully`)}
                           disabled={isUpdating}
                           icon={<IconPlus size={16} />}
                         >

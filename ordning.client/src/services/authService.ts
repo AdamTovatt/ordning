@@ -1,65 +1,26 @@
-import { apiClient, ApiError } from './apiClient';
-import type { components } from '../types/api';
+import { apiClient, unwrapResponse } from './apiClient';
+import { clearSession, getRefreshToken, LOGIN_PATH, LOGOUT_PATH, saveSession } from './session';
 
-type LoginAuthRequest = components['schemas']['LoginAuthRequest'];
-type AuthResponse = {
-  token: string;
-  expiresAt: string;
-};
+/** Signs in with the account's email and password; refused, it throws the server's answer as an `ApiError`. */
+export async function signIn(email: string, password: string): Promise<void> {
+  // The library's login request field is named `username`; the credential it carries is the email.
+  saveSession(await unwrapResponse(apiClient.POST(LOGIN_PATH, { body: { username: email, password } })));
+}
 
-const TOKEN_STORAGE_KEY = 'auth_token';
-const EXPIRES_AT_STORAGE_KEY = 'auth_expires_at';
+/**
+ * Signs this browser out, and tells the server, which stops honouring its refresh token, so a copy left
+ * anywhere is of no use. The browser is signed out whether or not the server could be reached.
+ */
+export async function signOut(): Promise<void> {
+  const refreshToken = getRefreshToken();
+  clearSession();
+  if (refreshToken === null) {
+    return;
+  }
 
-export async function login(username: string, password: string): Promise<AuthResponse> {
   try {
-    const loginData: LoginAuthRequest = { username, password };
-    const { data, error, response } = await apiClient.POST('/api/auth/login', {
-      body: loginData,
-    });
-
-    if (error || !data) {
-      if (response.status === 401) {
-        throw new Error('Invalid username or password');
-      }
-      throw new Error('Login failed');
-    }
-
-    // The API returns token and expiresAt, but we need to parse it from the response
-    // Since Swagger doesn't show the response body type, we'll cast it
-    return data as unknown as AuthResponse;
-  } catch (error) {
-    if (error instanceof ApiError && error.status === 401) {
-      throw new Error('Invalid username or password');
-    }
-    throw new Error(error instanceof Error ? error.message : 'Login failed');
+    await apiClient.POST(LOGOUT_PATH, { body: { refreshToken } });
+  } catch {
+    // Signed out here already; the refresh token runs out on its own.
   }
-}
-
-export function saveToken(token: string, expiresAt: string): void {
-  localStorage.setItem(TOKEN_STORAGE_KEY, token);
-  localStorage.setItem(EXPIRES_AT_STORAGE_KEY, expiresAt);
-}
-
-export function getToken(): string | null {
-  return localStorage.getItem(TOKEN_STORAGE_KEY);
-}
-
-export function getExpiresAt(): string | null {
-  return localStorage.getItem(EXPIRES_AT_STORAGE_KEY);
-}
-
-export function clearToken(): void {
-  localStorage.removeItem(TOKEN_STORAGE_KEY);
-  localStorage.removeItem(EXPIRES_AT_STORAGE_KEY);
-}
-
-export function isTokenExpired(): boolean {
-  const expiresAt = getExpiresAt();
-  if (!expiresAt) {
-    return true;
-  }
-
-  const expirationDate = new Date(expiresAt);
-  const now = new Date();
-  return now >= expirationDate;
 }

@@ -2,14 +2,18 @@ using System.Data.Common;
 using System.Text.Json;
 using Dapper;
 using EasyReasy.Database;
+using Ordning.Server.Auth;
+using Ordning.Server.Users.Models;
 
 namespace Ordning.Server.Users.Repositories
 {
     /// <summary>
-    /// Repository implementation for user data access operations.
+    /// PostgreSQL implementation of <see cref="IUserRepository"/> for the <c>user_account</c> table.
     /// </summary>
     public class UserRepository : RepositoryBase, IUserRepository
     {
+        private static readonly string SelectColumns = UserDbModel.ColumnsOf("user_account");
+
         /// <summary>
         /// Initializes a new instance of the <see cref="UserRepository"/> class.
         /// </summary>
@@ -20,197 +24,135 @@ namespace Ordning.Server.Users.Repositories
         {
         }
 
-        /// <summary>
-        /// Gets a user by unique identifier.
-        /// </summary>
-        /// <param name="id">The unique identifier of the user.</param>
-        /// <param name="session">Optional database session. If not provided, a new session will be created.</param>
-        /// <returns>The user database model if found; otherwise, null.</returns>
-        public async Task<UserDbModel?> GetByIdAsync(Guid id, IDbSession? session = null)
+        /// <inheritdoc />
+        public async Task<User?> GetByIdAsync(Guid id, IDbSession? session = null)
         {
             return await UseSessionAsync(async (dbSession) =>
             {
                 string query = $@"
-                    SELECT 
-                        id,
-                        username,
-                        email,
-                        password_hash AS PasswordHash,
-                        roles::text AS RolesJson
-                    FROM auth_user
+                    SELECT {SelectColumns}
+                    FROM user_account
                     WHERE id = @{nameof(id)}";
 
-                UserDbModel? result = await dbSession.Connection.QuerySingleOrDefaultAsync<UserDbModel>(
+                UserDbModel? row = await dbSession.Connection.QuerySingleOrDefaultAsync<UserDbModel>(
                     query,
                     new { id },
                     transaction: dbSession.Transaction);
 
-                return result;
+                return row?.ToUser();
             }, session);
         }
 
-        /// <summary>
-        /// Gets a user by email address (case-insensitive).
-        /// </summary>
-        /// <param name="email">The email address to search for.</param>
-        /// <param name="session">Optional database session. If not provided, a new session will be created.</param>
-        /// <returns>The user database model if found; otherwise, null.</returns>
-        public async Task<UserDbModel?> GetByEmailAsync(string email, IDbSession? session = null)
+        /// <inheritdoc />
+        public async Task<User?> GetByEmailAsync(string email, IDbSession? session = null)
         {
             return await UseSessionAsync(async (dbSession) =>
             {
                 string query = $@"
-                    SELECT 
-                        id,
-                        username,
-                        email,
-                        password_hash AS PasswordHash,
-                        roles::text AS RolesJson
-                    FROM auth_user
+                    SELECT {SelectColumns}
+                    FROM user_account
                     WHERE LOWER(email) = LOWER(@{nameof(email)})";
 
-                UserDbModel? result = await dbSession.Connection.QuerySingleOrDefaultAsync<UserDbModel>(
+                UserDbModel? row = await dbSession.Connection.QuerySingleOrDefaultAsync<UserDbModel>(
                     query,
                     new { email },
                     transaction: dbSession.Transaction);
 
-                return result;
+                return row?.ToUser();
             }, session);
         }
 
-        /// <summary>
-        /// Gets a user by username (case-insensitive).
-        /// </summary>
-        /// <param name="username">The username to search for.</param>
-        /// <param name="session">Optional database session. If not provided, a new session will be created.</param>
-        /// <returns>The user database model if found; otherwise, null.</returns>
-        public async Task<UserDbModel?> GetByUsernameAsync(string username, IDbSession? session = null)
+        /// <inheritdoc />
+        public async Task<IReadOnlyList<User>> GetAllAsync(IDbSession? session = null)
         {
             return await UseSessionAsync(async (dbSession) =>
             {
                 string query = $@"
-                    SELECT 
-                        id,
-                        username,
-                        email,
-                        password_hash AS PasswordHash,
-                        roles::text AS RolesJson
-                    FROM auth_user
-                    WHERE LOWER(username) = LOWER(@{nameof(username)})";
+                    SELECT {SelectColumns}
+                    FROM user_account
+                    ORDER BY display_name, email";
 
-                UserDbModel? result = await dbSession.Connection.QuerySingleOrDefaultAsync<UserDbModel>(
+                IEnumerable<UserDbModel> rows = await dbSession.Connection.QueryAsync<UserDbModel>(
                     query,
-                    new { username },
                     transaction: dbSession.Transaction);
 
-                return result;
+                return (IReadOnlyList<User>)rows.Select(row => row.ToUser()).ToList();
             }, session);
         }
 
-        /// <summary>
-        /// Creates a new user in the database.
-        /// </summary>
-        /// <param name="username">The username for the user.</param>
-        /// <param name="email">The email address for the user.</param>
-        /// <param name="passwordHash">The hashed password for the user.</param>
-        /// <param name="roles">The collection of roles for the user. Defaults to an empty collection.</param>
-        /// <param name="session">Optional database session. If not provided, a new session will be created.</param>
-        /// <returns>The created user database model.</returns>
-        public async Task<UserDbModel> CreateAsync(string username, string email, string passwordHash, IEnumerable<string>? roles = null, IDbSession? session = null)
+        /// <inheritdoc />
+        public async Task<int> GetCountAsync(IDbSession? session = null)
         {
             return await UseSessionAsync(async (dbSession) =>
             {
-                string rolesJson = JsonSerializer.Serialize(roles ?? Array.Empty<string>());
+                string query = "SELECT COUNT(*)::int FROM user_account";
+
+                return await dbSession.Connection.QuerySingleAsync<int>(
+                    query,
+                    transaction: dbSession.Transaction);
+            }, session);
+        }
+
+        /// <inheritdoc />
+        public async Task<User> CreateAsync(string email, string displayName, IReadOnlyList<string> roles, IDbSession? session = null)
+        {
+            return await UseSessionAsync(async (dbSession) =>
+            {
+                string rolesJson = JsonSerializer.Serialize(roles);
 
                 string query = $@"
-                    INSERT INTO auth_user (username, email, password_hash, roles)
-                    VALUES (@{nameof(username)}, @{nameof(email)}, @{nameof(passwordHash)}, @rolesJson::jsonb)
-                    RETURNING 
-                        id,
-                        username,
-                        email,
-                        password_hash AS PasswordHash,
-                        roles::text AS RolesJson";
+                    INSERT INTO user_account (email, display_name, roles)
+                    VALUES (@{nameof(email)}, @{nameof(displayName)}, @{nameof(rolesJson)}::jsonb)
+                    RETURNING {SelectColumns}";
 
-                UserDbModel result = await dbSession.Connection.QuerySingleAsync<UserDbModel>(
+                UserDbModel row = await dbSession.Connection.QuerySingleAsync<UserDbModel>(
                     query,
-                    new { username, email, passwordHash, rolesJson },
+                    new { email, displayName, rolesJson },
                     transaction: dbSession.Transaction);
 
-                return result;
+                return row.ToUser();
             }, session);
         }
 
-        /// <summary>
-        /// Updates the password hash for a user.
-        /// </summary>
-        /// <param name="userId">The unique identifier of the user.</param>
-        /// <param name="passwordHash">The new hashed password.</param>
-        /// <param name="session">Optional database session. If not provided, a new session will be created.</param>
-        /// <returns>True if the user was found and updated; otherwise, false.</returns>
-        public async Task<bool> UpdatePasswordAsync(Guid userId, string passwordHash, IDbSession? session = null)
+        /// <inheritdoc />
+        public async Task<IReadOnlyList<Guid>> LockAdminIdsAsync(IDbSession session)
         {
+            if (session.Transaction == null)
+            {
+                throw new InvalidOperationException("Locking the admins needs a session with a transaction, which holds the locks.");
+            }
+
             return await UseSessionAsync(async (dbSession) =>
             {
+                string adminJson = JsonSerializer.Serialize(new[] { UserRole.Admin });
+
+                // FOR UPDATE: a second transaction waits here until this one ends, then reads each row it waited
+                // for as committed, so an account demoted meanwhile is no longer counted.
                 string query = $@"
-                    UPDATE auth_user
-                    SET password_hash = @{nameof(passwordHash)},
-                        updated_at = NOW()
-                    WHERE id = @{nameof(userId)}";
+                    SELECT id
+                    FROM user_account
+                    WHERE roles @> @{nameof(adminJson)}::jsonb
+                    FOR UPDATE";
 
-                int rowsAffected = await dbSession.Connection.ExecuteAsync(
+                IEnumerable<Guid> ids = await dbSession.Connection.QueryAsync<Guid>(
                     query,
-                    new { userId, passwordHash },
+                    new { adminJson },
                     transaction: dbSession.Transaction);
 
-                return rowsAffected > 0;
+                return (IReadOnlyList<Guid>)ids.ToList();
             }, session);
         }
 
-        /// <summary>
-        /// Gets all users in the database.
-        /// </summary>
-        /// <param name="session">Optional database session. If not provided, a new session will be created.</param>
-        /// <returns>A collection of all user database models. Password hashes are excluded for security.</returns>
-        public async Task<IEnumerable<UserDbModel>> GetAllAsync(IDbSession? session = null)
+        /// <inheritdoc />
+        public async Task<bool> UpdateRolesAsync(Guid userId, IReadOnlyList<string> roles, IDbSession? session = null)
         {
             return await UseSessionAsync(async (dbSession) =>
             {
-                string query = @"
-                    SELECT 
-                        id,
-                        username,
-                        email,
-                        '' AS PasswordHash,
-                        roles::text AS RolesJson
-                    FROM auth_user
-                    ORDER BY username";
-
-                IEnumerable<UserDbModel> result = await dbSession.Connection.QueryAsync<UserDbModel>(
-                    query,
-                    transaction: dbSession.Transaction);
-
-                return result;
-            }, session);
-        }
-
-        /// <summary>
-        /// Updates all roles for a user, replacing the existing roles.
-        /// </summary>
-        /// <param name="userId">The unique identifier of the user.</param>
-        /// <param name="roles">The collection of roles to set for the user.</param>
-        /// <param name="session">Optional database session. If not provided, a new session will be created.</param>
-        /// <returns>True if the user was found and roles were updated; otherwise, false.</returns>
-        public async Task<bool> UpdateRolesAsync(Guid userId, IEnumerable<string> roles, IDbSession? session = null)
-        {
-            return await UseSessionAsync(async (dbSession) =>
-            {
-                string rolesJson = JsonSerializer.Serialize(roles ?? Array.Empty<string>());
+                string rolesJson = JsonSerializer.Serialize(roles);
 
                 string query = $@"
-                    UPDATE auth_user
-                    SET roles = @rolesJson::jsonb,
-                        updated_at = NOW()
+                    UPDATE user_account
+                    SET roles = @{nameof(rolesJson)}::jsonb
                     WHERE id = @{nameof(userId)}";
 
                 int rowsAffected = await dbSession.Connection.ExecuteAsync(
@@ -222,99 +164,46 @@ namespace Ordning.Server.Users.Repositories
             }, session);
         }
 
-        /// <summary>
-        /// Adds a role to a user if it doesn't already exist.
-        /// </summary>
-        /// <param name="userId">The unique identifier of the user.</param>
-        /// <param name="role">The role to add.</param>
-        /// <param name="session">Optional database session. If not provided, a new session will be created.</param>
-        /// <returns>True if the user was found and role was added (or already existed); otherwise, false.</returns>
-        public async Task<bool> AddRoleAsync(Guid userId, string role, IDbSession? session = null)
+        /// <inheritdoc />
+        public async Task<bool> EndSessionsAsync(Guid userId, DateTimeOffset endedAt, IDbSession? session = null)
         {
             return await UseSessionAsync(async (dbSession) =>
             {
-                string roleJson = JsonSerializer.Serialize(new[] { role });
+                // Npgsql writes only UTC to a timestamptz.
+                DateTime endedAtUtc = endedAt.UtcDateTime;
 
-                string checkQuery = $@"
-                    SELECT roles::text AS RolesJson
-                    FROM auth_user
-                    WHERE id = @{nameof(userId)}";
-
-                string? existingRolesJson = await dbSession.Connection.QuerySingleOrDefaultAsync<string>(
-                    checkQuery,
-                    new { userId },
-                    transaction: dbSession.Transaction);
-
-                if (existingRolesJson == null)
-                {
-                    return false;
-                }
-
-                bool roleExists = existingRolesJson.Contains($"\"{role}\"", StringComparison.Ordinal);
-                if (roleExists)
-                {
-                    return true;
-                }
-
-                string updateQuery = $@"
-                    UPDATE auth_user
-                    SET roles = roles || @roleJson::jsonb,
-                        updated_at = NOW()
+                string query = $@"
+                    UPDATE user_account
+                    SET sessions_ended_at = @{nameof(endedAtUtc)}
                     WHERE id = @{nameof(userId)}";
 
                 int rowsAffected = await dbSession.Connection.ExecuteAsync(
-                    updateQuery,
-                    new { userId, roleJson },
+                    query,
+                    new { userId, endedAtUtc },
                     transaction: dbSession.Transaction);
 
                 return rowsAffected > 0;
             }, session);
         }
 
-        /// <summary>
-        /// Removes a role from a user.
-        /// </summary>
-        /// <param name="userId">The unique identifier of the user.</param>
-        /// <param name="role">The role to remove.</param>
-        /// <param name="session">Optional database session. If not provided, a new session will be created.</param>
-        /// <returns>True if the user was found and role was removed (or didn't exist); otherwise, false.</returns>
-        public async Task<bool> RemoveRoleAsync(Guid userId, string role, IDbSession? session = null)
+        /// <inheritdoc />
+        public async Task<UserSessionState?> GetSessionStateAsync(Guid userId, IDbSession? session = null)
         {
             return await UseSessionAsync(async (dbSession) =>
             {
                 string query = $@"
-                    UPDATE auth_user
-                    SET roles = roles - @{nameof(role)},
-                        updated_at = NOW()
+                    SELECT
+                        roles::text AS {nameof(UserSessionStateDbModel.RolesJson)},
+                        sessions_ended_at AS {nameof(UserSessionStateDbModel.SessionsEndedAt)}
+                    FROM user_account
                     WHERE id = @{nameof(userId)}";
 
-                int rowsAffected = await dbSession.Connection.ExecuteAsync(
+                UserSessionStateDbModel? row = await dbSession.Connection.QuerySingleOrDefaultAsync<UserSessionStateDbModel>(
                     query,
-                    new { userId, role },
+                    new { userId },
                     transaction: dbSession.Transaction);
 
-                return rowsAffected > 0;
-            }, session);
-        }
-
-        /// <summary>
-        /// Gets the total count of users in the database.
-        /// </summary>
-        /// <param name="session">Optional database session. If not provided, a new session will be created.</param>
-        /// <returns>The total count of users.</returns>
-        public async Task<int> GetCountAsync(IDbSession? session = null)
-        {
-            return await UseSessionAsync(async (dbSession) =>
-            {
-                string query = @"
-                    SELECT COUNT(*)
-                    FROM auth_user";
-
-                int count = await dbSession.Connection.QuerySingleAsync<int>(
-                    query,
-                    transaction: dbSession.Transaction);
-
-                return count;
+                return row?.ToState();
             }, session);
         }
     }

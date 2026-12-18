@@ -1,5 +1,8 @@
+using EasyReasy.Auth;
 using Microsoft.AspNetCore.Http;
+using Ordning.Server.Auth;
 using Ordning.Server.Database;
+using Ordning.Server.Users.Exceptions;
 using System.Net;
 using System.Text.Json;
 
@@ -52,6 +55,37 @@ namespace Ordning.Server.Middleware
 
             switch (exception)
             {
+                case AuthenticatedUserException authEx:
+                    // The session's account is gone: no credential guess, so EasyReasy.Auth's sign-in delay
+                    // neither counts it nor clears its count, and the bearer challenge tells the browser its
+                    // session is over, as a refused token's 401 does.
+                    context.RefuseAuthenticatedCaller();
+                    context.Response.Headers.WWWAuthenticate = "Bearer error=\"invalid_token\"";
+                    statusCode = HttpStatusCode.Unauthorized;
+                    message = authEx.Message;
+                    _logger.LogInformation("Signed-in user refused: {Message}", authEx.Message);
+                    break;
+
+                case WrongCurrentPasswordException wrongPasswordEx:
+                    // A plain 401, which the sign-in delay counts as a guess; no challenge, so the browser keeps
+                    // its session.
+                    statusCode = HttpStatusCode.Unauthorized;
+                    message = wrongPasswordEx.Message;
+                    _logger.LogInformation("Change refused: {Message}", wrongPasswordEx.Message);
+                    break;
+
+                case DuplicateEmailException duplicateEx:
+                    statusCode = HttpStatusCode.Conflict;
+                    message = duplicateEx.Message;
+                    _logger.LogWarning("Account not created: {Message}", duplicateEx.Message);
+                    break;
+
+                case LastAdminException lastAdminEx:
+                    statusCode = HttpStatusCode.Conflict;
+                    message = lastAdminEx.Message;
+                    _logger.LogWarning("Roles not changed: {Message}", lastAdminEx.Message);
+                    break;
+
                 case DatabaseConstraintViolationException dbEx:
                     statusCode = HttpStatusCode.BadRequest;
                     message = dbEx.Message;

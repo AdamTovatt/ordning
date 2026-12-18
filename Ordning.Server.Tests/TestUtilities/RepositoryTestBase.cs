@@ -30,7 +30,7 @@ namespace Ordning.Server.Tests.TestUtilities
         /// <summary>
         /// Cleanup after tests complete.
         /// </summary>
-        public Task DisposeAsync()
+        public virtual Task DisposeAsync()
         {
             return Task.CompletedTask;
         }

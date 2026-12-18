@@ -1,6 +1,5 @@
 using System.Data.Common;
 using EasyReasy.Database;
-using EasyReasy.EnvironmentVariables;
 
 namespace Ordning.Server.Database
 {
@@ -13,15 +12,16 @@ namespace Ordning.Server.Database
         /// Adds database services to the service collection.
         /// </summary>
         /// <param name="services">The service collection to add services to.</param>
-        public static void AddDatabaseServices(IServiceCollection services)
+        /// <param name="connectionString">The PostgreSQL connection string the services connect with.</param>
+        /// <returns>The service collection for chaining.</returns>
+        public static IServiceCollection AddDatabaseServices(this IServiceCollection services, string connectionString)
         {
-            string connectionString = EnvironmentVariables.DatabaseConnectionString.GetValue();
-            
             IDataSourceFactory dataSourceFactory = new NpgsqlDataSourceFactory();
             DbDataSource dataSource = dataSourceFactory.CreateDataSource(connectionString);
-            
+
             services.AddSingleton(dataSource);
             services.AddScoped<IDbSessionFactory, DbSessionFactory>();
+            return services;
         }
     }
 }

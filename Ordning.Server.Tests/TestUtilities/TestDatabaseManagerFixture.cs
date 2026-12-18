@@ -35,19 +35,15 @@ namespace Ordning.Server.Tests.TestUtilities
             {
                 string exampleContent = EnvironmentVariableHelper.GetExampleContent(
                     "DATABASE_CONNECTION_STRING",
-                    "Host=localhost;Port=5432;Database=ordning_test;Username=postgres;Password=postgres",
-                    "JWT_SECRET",
-                    "some-jwt-secret-key-minimum-32-chars-long-for-security-could-be-anything-really");
+                    "Host=localhost;Port=5432;Database=ordning_test;Username=postgres;Password=postgres");
 
                 File.WriteAllText(environmentVariablesFilePath, exampleContent);
             }
 
             EnvironmentVariableHelper.LoadVariablesFromFile(environmentVariablesFilePath);
 
-            // Validate environment variables
-            EnvironmentVariableHelper.ValidateVariableNamesIn(typeof(EnvironmentVariables));
-
-            // Get connection string
+            // The connection string is the one variable the tests read; a test that starts the web host gives it
+            // the rest itself (WebHostTestBase). GetValue throws naming the variable when it is missing.
             string connectionString = EnvironmentVariables.DatabaseConnectionString.GetValue();
 
             // Create data source factory
@@ -65,7 +61,7 @@ namespace Ordning.Server.Tests.TestUtilities
             // Run migrations using the migrator from the main project
             ILoggerFactory loggerFactory = LoggerFactory.Create(config => config.AddConsole().SetMinimumLevel(LogLevel.Information));
             ILogger logger = loggerFactory.CreateLogger(typeof(TestDatabaseManagerFixture));
-            DatabaseMigrator.RunMigrations(logger);
+            DatabaseMigrator.RunMigrations(connectionString, logger);
 
             return testDatabaseManager;
         }
