@@ -1,8 +1,8 @@
 using EasyReasy.Auth;
 using Microsoft.AspNetCore.HttpOverrides;
+using Ordning.Server.ByteShelf;
 using Ordning.Server.Database;
-using Ordning.Server.Items.Repositories;
-using Ordning.Server.Items.Services;
+using Ordning.Server.Items;
 using Ordning.Server.Locations.Repositories;
 using Ordning.Server.Locations.Services;
 using Ordning.Server.Middleware;
@@ -33,6 +33,8 @@ namespace Ordning.Server.Hosting
             {
                 options.MapWebAuthnTypes();
                 options.SchemaFilter<UserRoleSchemaFilter>();
+                // A property of another schema's type is wrapped in allOf, so its nullable survives into the generated client types.
+                options.UseAllOfToExtendReferenceSchemas();
             });
 
             services.Configure<ForwardedHeadersOptions>(options => TrustedProxies.Configure(options, settings.TrustedProxies));
@@ -41,8 +43,8 @@ namespace Ordning.Server.Hosting
             services.AddUserServices(settings.JwtSecret, settings.AppBaseUrl);
             services.AddScoped<ILocationRepository, LocationRepository>();
             services.AddScoped<ILocationService, LocationService>();
-            services.AddScoped<IItemRepository, ItemRepository>();
-            services.AddScoped<IItemService, ItemService>();
+            services.AddByteShelf();
+            services.AddItemServices();
 
             services.AddRateLimiting();
             return services;

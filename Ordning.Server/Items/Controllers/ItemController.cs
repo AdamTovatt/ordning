@@ -1,9 +1,12 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Ordning.Server.Auth;
 using Ordning.Server.Items.Models;
+using Ordning.Server.Items.Photos;
 using Ordning.Server.Items.Services;
+using Ordning.Server.Middleware;
 using Ordning.Server.RateLimiting;
 
 namespace Ordning.Server.Items.Controllers
@@ -12,7 +15,7 @@ namespace Ordning.Server.Items.Controllers
     /// Controller for managing items.
     /// </summary>
     [ApiController]
-    [Route("api/[controller]")]
+    [Route(ItemRoutes.Controller)]
     [EnableRateLimiting(RateLimitPolicies.Lenient)]
     public class ItemController : ControllerBase
     {
@@ -138,6 +141,117 @@ namespace Ordning.Server.Items.Controllers
             }
 
             return NoContent();
+        }
+
+        /// <summary>
+        /// Sets an item's photo, in place of any it has: a JPEG, PNG, WebP or HEIC/HEIF image.
+        /// </summary>
+        /// <param name="id">The unique identifier of the item.</param>
+        /// <param name="photo">The photo.</param>
+        /// <param name="cancellationToken">Fires when the caller goes away.</param>
+        /// <returns>The item with its new photo.</returns>
+        [HttpPut(ItemRoutes.Photo)]
+        [EnableRateLimiting(RateLimitPolicies.Strict)]
+        [Authorize(Roles = UserRole.WriteOrAdmin)]
+        [Consumes("multipart/form-data")]
+        [RefuseTooLargeForm]
+        [ProducesResponseType(typeof(Item), 200)]
+        [ProducesResponseType(400)]
+        [ProducesResponseType(404)]
+        [ProducesResponseType(413)]
+        [ProducesResponseType(502)]
+        public async Task<ActionResult<Item>> SetItemPhoto(Guid id, IFormFile photo, CancellationToken cancellationToken)
+        {
+            await using Stream content = photo.OpenReadStream();
+            Item? item = await _itemService.SetPhotoAsync(id, content, cancellationToken);
+            if (item == null)
+            {
+                return NotFound($"Item with ID '{id}' not found.");
+            }
+
+            return Ok(item);
+        }
+
+        /// <summary>
+        /// Removes an item's photo.
+        /// </summary>
+        /// <param name="id">The unique identifier of the item.</param>
+        /// <returns>The item without a photo.</returns>
+        [HttpDelete(ItemRoutes.Photo)]
+        [Authorize(Roles = UserRole.WriteOrAdmin)]
+        [ProducesResponseType(typeof(Item), 200)]
+        [ProducesResponseType(404)]
+        public async Task<ActionResult<Item>> RemoveItemPhoto(Guid id)
+        {
+            Item? item = await _itemService.RemovePhotoAsync(id);
+            if (item == null)
+            {
+                return NotFound($"Item with ID '{id}' not found.");
+            }
+
+            return Ok(item);
+        }
+
+        /// <summary>
+        /// Serves an item's photo in one size, through a URL from the item's <c>photo</c>. It needs no JWT, since a browser's
+        /// <c>img</c> sends none; the URL's signature authorizes the request instead.
+        /// </summary>
+        /// <param name="id">The unique identifier of the item.</param>
+        /// <param name="size">The size, <c>thumbnail</c> or <c>preview</c>.</param>
+        /// <param name="file">The ByteShelf file id the URL was issued for.</param>
+        /// <param name="expires">When the URL expires, in seconds since the Unix epoch.</param>
+        /// <param name="signature">The URL's signature.</param>
+        /// <param name="cancellationToken">Fires when the caller goes away.</param>
+        /// <returns>The photo; 503 with Retry-After while ByteShelf is still making it.</returns>
+        [HttpGet(ItemRoutes.PhotoOfSize)]
+        [AllowAnonymous]
+        [EnableRateLimiting(RateLimitPolicies.Photos)]
+        // Left out of the API description, so the client's generated types offer no way to build a photo URL of its own.
+        [ApiExplorerSettings(IgnoreApi = true)]
+        public async Task<IActionResult> GetItemPhoto(
+            Guid id,
+            string size,
+            [FromQuery(Name = ItemRoutes.PhotoFileQuery)] Guid file,
+            [FromQuery(Name = ItemRoutes.PhotoExpiresQuery)] long expires,
+            [FromQuery(Name = ItemRoutes.PhotoSignatureQuery)] string signature,
+            CancellationToken cancellationToken)
+        {
+            if (PhotoSizes.Parse(size) is not PhotoSize photoSize)
+            {
+                return NotFound();
+            }
+
+            SignedPhotoLink link = new SignedPhotoLink
+            {
+                ItemId = id,
+                Size = photoSize,
+                FileId = file,
+                Expires = expires,
+                Signature = signature,
+            };
+
+            PhotoReadResult result = await _itemService.OpenPhotoAsync(link, cancellationToken);
+            switch (result)
+            {
+                case PhotoReady ready:
+                    // The URL names the file, so it changes when the photo does: what it served never goes stale.
+                    Response.Headers.CacheControl = $"private, max-age={(long)ready.CacheFor.TotalSeconds}, immutable";
+                    return File(ready.Content, ready.ContentType);
+
+                case PhotoNotReady:
+                    Response.Headers.RetryAfter = ((long)PhotoNotReady.RetryAfter.TotalSeconds).ToString(CultureInfo.InvariantCulture);
+                    Response.Headers.CacheControl = "no-store";
+                    return StatusCode(StatusCodes.Status503ServiceUnavailable);
+
+                case PhotoMissing:
+                    return NotFound();
+
+                case PhotoLinkRefused:
+                    return StatusCode(StatusCodes.Status403Forbidden);
+
+                default:
+                    throw new InvalidOperationException($"Unexpected photo read result: {result.GetType().Name}.");
+            }
         }
 
         /// <summary>

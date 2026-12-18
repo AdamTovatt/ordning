@@ -15,6 +15,18 @@ namespace Ordning.Server.Tests.TestUtilities
             async () => await InitializeAsync());
 
         /// <summary>
+        /// The variables the server requires that no test uses for real, with values that pass validation. The tests never
+        /// reach ByteShelf.
+        /// </summary>
+        private static readonly IReadOnlyDictionary<string, string> PlaceholderVariables = new Dictionary<string, string>
+        {
+            ["BYTESHELF_URL"] = "https://byteshelf.example/",
+            ["BYTESHELF_SHELF"] = "ordning-test",
+            ["BYTESHELF_KEY"] = "bsk_tests-never-reach-byteshelf",
+            ["PHOTO_URL_SIGNING_KEY"] = "some-photo-url-signing-key-minimum-32-chars-long",
+        };
+
+        /// <summary>
         /// Gets the test database manager instance for use in repository tests.
         /// This should be accessed after async initialization is complete.
         /// </summary>
@@ -41,6 +53,15 @@ namespace Ordning.Server.Tests.TestUtilities
             }
 
             EnvironmentVariableHelper.LoadVariablesFromFile(environmentVariablesFilePath);
+
+            // The registrations of the shelf and the items read these when the web host starts.
+            foreach (KeyValuePair<string, string> variable in PlaceholderVariables)
+            {
+                if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable(variable.Key)))
+                {
+                    Environment.SetEnvironmentVariable(variable.Key, variable.Value);
+                }
+            }
 
             // The connection string is the one variable the tests read; a test that starts the web host gives it
             // the rest itself (WebHostTestBase). GetValue throws naming the variable when it is missing.

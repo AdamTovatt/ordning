@@ -14,6 +14,19 @@ namespace Ordning.Server.Items.Repositories
     public class ItemRepository : RepositoryBase, IItemRepository
     {
         /// <summary>
+        /// The columns every query answers an <see cref="ItemDbModel"/> with, named as its properties.
+        /// </summary>
+        private const string ItemColumns = @"
+                        id,
+                        name,
+                        description,
+                        location_id AS LocationId,
+                        properties::text AS PropertiesJson,
+                        photo_file_id AS PhotoFileId,
+                        created_at AS CreatedAt,
+                        updated_at AS UpdatedAt";
+
+        /// <summary>
         /// Initializes a new instance of the <see cref="ItemRepository"/> class.
         /// </summary>
         /// <param name="dataSource">The database data source.</param>
@@ -34,14 +47,7 @@ namespace Ordning.Server.Items.Repositories
             return await UseSessionAsync(async (dbSession) =>
             {
                 string query = $@"
-                    SELECT 
-                        id,
-                        name,
-                        description,
-                        location_id AS LocationId,
-                        properties::text AS PropertiesJson,
-                        created_at AS CreatedAt,
-                        updated_at AS UpdatedAt
+                    SELECT {ItemColumns}
                     FROM items
                     WHERE id = @{nameof(id)}";
 
@@ -63,15 +69,8 @@ namespace Ordning.Server.Items.Repositories
         {
             return await UseSessionAsync(async (dbSession) =>
             {
-                string query = @"
-                    SELECT 
-                        id,
-                        name,
-                        description,
-                        location_id AS LocationId,
-                        properties::text AS PropertiesJson,
-                        created_at AS CreatedAt,
-                        updated_at AS UpdatedAt
+                string query = $@"
+                    SELECT {ItemColumns}
                     FROM items
                     ORDER BY name";
 
@@ -94,14 +93,7 @@ namespace Ordning.Server.Items.Repositories
             return await UseSessionAsync(async (dbSession) =>
             {
                 string query = $@"
-                    SELECT 
-                        id,
-                        name,
-                        description,
-                        location_id AS LocationId,
-                        properties::text AS PropertiesJson,
-                        created_at AS CreatedAt,
-                        updated_at AS UpdatedAt
+                    SELECT {ItemColumns}
                     FROM items
                     WHERE location_id = @{nameof(locationId)}
                     ORDER BY name";
@@ -136,14 +128,7 @@ namespace Ordning.Server.Items.Repositories
                     string query = $@"
                         INSERT INTO items (id, name, description, location_id, properties)
                         VALUES (@{nameof(id)}, @{nameof(name)}, @{nameof(description)}, @{nameof(locationId)}, @propertiesJson::jsonb)
-                        RETURNING 
-                            id,
-                            name,
-                            description,
-                            location_id AS LocationId,
-                            properties::text AS PropertiesJson,
-                            created_at AS CreatedAt,
-                            updated_at AS UpdatedAt";
+                        RETURNING {ItemColumns}";
 
                     ItemDbModel result = await dbSession.Connection.QuerySingleAsync<ItemDbModel>(
                         query,
@@ -202,21 +187,82 @@ namespace Ordning.Server.Items.Repositories
         /// </summary>
         /// <param name="id">The unique identifier of the item to delete.</param>
         /// <param name="session">Optional database session. If not provided, a new session will be created.</param>
-        /// <returns>True if the item was found and deleted; otherwise, false.</returns>
-        public async Task<bool> DeleteAsync(Guid id, IDbSession? session = null)
+        /// <returns>The deleted item as it was, if it was found; otherwise, null.</returns>
+        public async Task<ItemDbModel?> DeleteAsync(Guid id, IDbSession? session = null)
         {
             return await UseSessionAsync(async (dbSession) =>
             {
                 string query = $@"
                     DELETE FROM items
-                    WHERE id = @{nameof(id)}";
+                    WHERE id = @{nameof(id)}
+                    RETURNING {ItemColumns}";
 
-                int rowsAffected = await dbSession.Connection.ExecuteAsync(
+                ItemDbModel? result = await dbSession.Connection.QuerySingleOrDefaultAsync<ItemDbModel>(
                     query,
                     new { id },
                     transaction: dbSession.Transaction);
 
-                return rowsAffected > 0;
+                return result;
+            }, session);
+        }
+
+        /// <summary>
+        /// Gets the ByteShelf file id of an item's photo.
+        /// </summary>
+        /// <param name="id">The unique identifier of the item.</param>
+        /// <param name="session">Optional database session. If not provided, a new session will be created.</param>
+        /// <returns>The file id of the item's photo; null when the item has no photo or does not exist.</returns>
+        public async Task<Guid?> GetPhotoFileIdAsync(Guid id, IDbSession? session = null)
+        {
+            return await UseSessionAsync(async (dbSession) =>
+            {
+                string query = $@"
+                    SELECT photo_file_id
+                    FROM items
+                    WHERE id = @{nameof(id)}";
+
+                Guid? result = await dbSession.Connection.QuerySingleOrDefaultAsync<Guid?>(
+                    query,
+                    new { id },
+                    transaction: dbSession.Transaction);
+
+                return result;
+            }, session);
+        }
+
+        /// <summary>
+        /// Sets or clears an item's photo and returns the photo it had before, so the caller can delete that file.
+        /// The previous photo is read under a row lock (<c>FOR UPDATE</c>): when two calls run at once, the second waits for
+        /// the first and returns the photo the first one set, so every replaced photo is returned exactly once.
+        /// </summary>
+        /// <param name="id">The unique identifier of the item.</param>
+        /// <param name="photoFileId">The ByteShelf file id of the item's new photo, or null to clear it.</param>
+        /// <param name="session">Optional database session. If not provided, a new session will be created.</param>
+        /// <returns>The item as the swap left it, with the photo it named before, if it was found; otherwise, null.</returns>
+        public async Task<ItemPhotoSwapDbModel?> SwapPhotoAsync(Guid id, Guid? photoFileId, IDbSession? session = null)
+        {
+            return await UseSessionAsync(async (dbSession) =>
+            {
+                string query = $@"
+                    UPDATE items
+                    SET photo_file_id = @{nameof(photoFileId)},
+                        updated_at = NOW()
+                    FROM (
+                        SELECT id AS locked_id, photo_file_id AS previous_photo_file_id
+                        FROM items
+                        WHERE id = @{nameof(id)}
+                        FOR UPDATE
+                    ) AS previous
+                    WHERE items.id = previous.locked_id
+                    RETURNING {ItemColumns},
+                        previous.previous_photo_file_id AS PreviousPhotoFileId";
+
+                ItemPhotoSwapDbModel? result = await dbSession.Connection.QuerySingleOrDefaultAsync<ItemPhotoSwapDbModel>(
+                    query,
+                    new { id, photoFileId },
+                    transaction: dbSession.Transaction);
+
+                return result;
             }, session);
         }
 
@@ -316,22 +362,16 @@ namespace Ordning.Server.Items.Repositories
                 }
 
                 // Build the search query with relevance ranking
-                string searchQuery = @"
-                    SELECT 
-                        id,
-                        name,
-                        description,
-                        location_id AS LocationId,
-                        properties::text AS PropertiesJson,
-                        created_at AS CreatedAt,
-                        updated_at AS UpdatedAt
+                string searchQuery = $@"
+                    SELECT {ItemColumns}
                     FROM (
-                        SELECT 
+                        SELECT
                             id,
                             name,
                             description,
                             location_id,
                             properties,
+                            photo_file_id,
                             created_at,
                             updated_at,
                             (

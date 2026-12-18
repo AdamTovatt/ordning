@@ -31,6 +31,11 @@ namespace Ordning.Server.Items.Models
         public IReadOnlyDictionary<string, string> Properties { get; }
 
         /// <summary>
+        /// Gets the URLs of the item's photo, or null when it has none.
+        /// </summary>
+        public ItemPhoto? Photo { get; }
+
+        /// <summary>
         /// Gets the UTC timestamp when the item was created.
         /// </summary>
         public DateTimeOffset CreatedAt { get; }
@@ -45,18 +50,20 @@ namespace Ordning.Server.Items.Models
         /// </summary>
         /// <param name="id">The unique identifier for the item.</param>
         /// <param name="name">The name of the item.</param>
-        /// <param name="description">The description of the item. Defaults to null.</param>
+        /// <param name="description">The description of the item, or null when it has none.</param>
         /// <param name="locationId">The location identifier where the item is stored.</param>
-        /// <param name="properties">The optional properties of the item as key/value pairs. Defaults to empty dictionary.</param>
+        /// <param name="properties">The properties of the item as key/value pairs; empty when it has none.</param>
+        /// <param name="photo">The URLs of the item's photo, or null when it has none.</param>
         /// <param name="createdAt">The UTC timestamp when the item was created.</param>
         /// <param name="updatedAt">The UTC timestamp when the item was last updated.</param>
-        public Item(Guid id, string name, string? description, string locationId, IReadOnlyDictionary<string, string>? properties = null, DateTimeOffset createdAt = default, DateTimeOffset updatedAt = default)
+        public Item(Guid id, string name, string? description, string locationId, IReadOnlyDictionary<string, string> properties, ItemPhoto? photo, DateTimeOffset createdAt, DateTimeOffset updatedAt)
         {
             Id = id;
             Name = name;
             Description = description;
             LocationId = locationId;
-            Properties = properties ?? new Dictionary<string, string>();
+            Properties = properties;
+            Photo = photo;
             CreatedAt = createdAt;
             UpdatedAt = updatedAt;
         }

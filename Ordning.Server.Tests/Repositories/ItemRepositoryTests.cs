@@ -565,10 +565,12 @@ namespace Ordning.Server.Tests.Repositories
                     session: session);
 
                 // Act
-                bool result = await Repository.DeleteAsync(itemId, session);
+                ItemDbModel? result = await Repository.DeleteAsync(itemId, session);
 
                 // Assert
-                Assert.True(result);
+                Assert.NotNull(result);
+                Assert.Equal(itemId, result.Id);
+                Assert.Equal(name, result.Name);
 
                 // Verify item was deleted
                 ItemDbModel? retrieved = await Repository.GetByIdAsync(itemId, session);
@@ -577,7 +579,7 @@ namespace Ordning.Server.Tests.Repositories
         }
 
         [Fact]
-        public async Task DeleteAsync_WhenItemDoesNotExist_ReturnsFalse()
+        public async Task DeleteAsync_WhenItemDoesNotExist_ReturnsNull()
         {
             // Arrange
             await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
@@ -585,10 +587,10 @@ namespace Ordning.Server.Tests.Repositories
                 Guid nonExistentId = Guid.NewGuid();
 
                 // Act
-                bool result = await Repository.DeleteAsync(nonExistentId, session);
+                ItemDbModel? result = await Repository.DeleteAsync(nonExistentId, session);
 
                 // Assert
-                Assert.False(result);
+                Assert.Null(result);
             }
         }
 
@@ -941,7 +943,7 @@ namespace Ordning.Server.Tests.Repositories
                 Assert.NotEmpty(result.PropertiesJson);
                 
                 // Verify properties can be deserialized
-                Item domainItem = result.ToDomainItem();
+                Item domainItem = result.ToDomainItem(photo: null);
                 Assert.Equal(2, domainItem.Properties.Count);
                 Assert.Equal("value1", domainItem.Properties["key1"]);
                 Assert.Equal("value2", domainItem.Properties["key2"]);

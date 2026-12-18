@@ -15,6 +15,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="ByteShelfClient" Version="6.0.0" />
     <PackageReference Include="Dapper" Version="2.1.66" />
     <PackageReference Include="dbup-core" Version="6.0.15" />
     <PackageReference Include="dbup-postgresql" Version="6.1.5" />
