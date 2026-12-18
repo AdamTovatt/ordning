@@ -157,7 +157,7 @@ Cut a release by creating and pushing a tag starting with `v` (e.g. `v1.0.0`) â€
 git tag v1.0.0
 git push origin v1.0.0
 ```
-Deployment on the target host is handled by updaemon (config in `updaemon.json`).
+Deployment is handled by updaemon on the host: it polls this repo's GitHub releases, installs each new one into a versioned directory and restarts the `ordning` systemd service. `Ordning.Server/updaemon.json` ships inside the release zip and only tells updaemon which executable to start; the host, its updaemon config and the service's environment live on the server, documented in `~/ServerSetup.md` on the dev machine.
 
 ## MCP Tools
 
