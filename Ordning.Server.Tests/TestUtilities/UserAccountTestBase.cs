@@ -39,9 +39,7 @@ namespace Ordning.Server.Tests.TestUtilities
         /// <returns>The account created.</returns>
         protected async Task<User> CreateAccountAsync(string email, string displayName, IReadOnlyList<string> roles, IDbSession? session = null)
         {
-            User? created = await AccountRepository.CreateAsync(email, displayName, roles, session);
-            Assert.NotNull(created);
-            return created;
+            return await AccountRepository.CreateAsync(email, displayName, roles, session);
         }
 
         /// <summary>

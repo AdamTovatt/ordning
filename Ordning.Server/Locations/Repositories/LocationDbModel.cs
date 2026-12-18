@@ -43,13 +43,15 @@ namespace Ordning.Server.Locations.Repositories
         /// <returns>A Location domain model.</returns>
         public Location ToDomainLocation()
         {
-            return new Location(
-                id: Id,
-                name: Name,
-                description: Description,
-                parentLocationId: ParentLocationId,
-                createdAt: CreatedAt,
-                updatedAt: UpdatedAt);
+            return new Location
+            {
+                Id = Id,
+                Name = Name,
+                Description = Description,
+                ParentLocationId = ParentLocationId,
+                CreatedAt = CreatedAt,
+                UpdatedAt = UpdatedAt,
+            };
         }
     }
 }

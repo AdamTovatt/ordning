@@ -7,8 +7,7 @@ put-backs and moves. Locations, the places items live in, are their own domain (
 
 An item has a name, an optional description, optional properties (string keys and values), at most one
 photo ([Photos.md](Photos/Photos.md)) and the id of its **usual location**. Items go only in a location
-with no child locations. The location's id never
-changes, and a location with items in it cannot be deleted.
+with no child locations. The location's id never changes, and a location with items in it cannot be deleted.
 
 `ItemRepository` reads every item through one column list, which takes in the item's take-out state, so
 every read (an item, a list, search, an insert's `RETURNING`) answers the same shape.
@@ -31,8 +30,9 @@ clock. A check per kind pins which columns are set.
   deletes an event. Deleting an item deletes its history with it, the one exception.
 - **State comes from the history.** An item is out while its latest `taken_out` or `put_back` is a
   `taken_out`, and its current note is the newest `taken_out` or `note` since. No state is copied onto
-  `items`. The rules that derive from the history live in the views `item_take_out` and
-  `item_history_summary`, which the item reads go through; `ItemRepository` never reads the table itself.
+  `items`. The rules that derive from the history live in views, which the item reads go through:
+  `item_take_out` (the take-out state), `item_last_seq` (what a write appends after) and `item_history_notes`
+  (what search matches). `ItemRepository` never reads the table itself.
 - **A taken-out item keeps its location.** It stays listed there, and moving it changes its usual location
   while it stays out. Putting it back always means back to its usual location.
 - **Moved locations are not linked.** A location's id can be used again once its location is deleted, so a
@@ -41,12 +41,14 @@ clock. A check per kind pins which columns are set.
 
 ## Writes
 
-`ItemService` runs each write command in one transaction of its own, except setting a photo, which
-stores the photo on ByteShelf first ([Photos.md](Photos/Photos.md#writing)). A write to an item's history reads
-the item, its take-out state and its last `seq` in one statement (`ItemRepository.GetForWriteAsync`), then
+`ItemService` runs each write command in one transaction of its own, except setting a photo, which stores
+the photo on ByteShelf first ([Photos.md](Photos/Photos.md#writing)). A write to an item's history reads the
+item, its take-out state and its last `seq` in one statement (`ItemRepository.GetForWriteAsync`), then
 appends at the next `seq`. When two writes race, the second hits the unique index on `(item_id, seq)` and
-is refused as a conflict (409), so a history never holds two take-outs in a row. A move reads its items in
-id order, so two moves of the same items wait on each other instead of deadlocking.
+is refused as a conflict (409), so a history never holds two take-outs in a row. The read takes no lock, so
+the item can also be deleted before the append; the event's foreign key to the item then refuses it, as the
+same conflict. A move reads its items in id order, so two moves of the same items wait on each other
+instead of deadlocking.
 
 Notes follow `ItemNote`: trimmed, and no longer than its `MaxLength`, the width of `item_event.note`. A
 take-out's note may be left out; a new note's may not.
@@ -68,8 +70,23 @@ take-out's note may be left out; a new note's may not.
 | `POST /api/Item/{id}/notes` | write, admin | Gives a taken-out item a new `note`; answers the item. 400 for a missing or blank note, 409 when it is not out. |
 | `POST /api/Item/{id}/put-back` | write, admin | Puts a taken-out item back; answers the item. 409 when it is not out. |
 
-The writes to a history also answer 404 for no such item, 409 when another write to the item got there
-first, and 400 for a note longer than `ItemNote` allows.
+The writes to a history also answer 404 for an item that does not exist when the write reads it, 409 when
+another write to the item got there first (deleting it included, between the read and the append), and 400
+for a note longer than `ItemNote` allows.
 
-What the services refuse they refuse with the refusals in `Items/Exceptions`, each a `RefusalException`
-(`Refusals/`) whose `Kind` sets the status (`ExceptionHandlingMiddleware`).
+What is refused is refused with the refusals in `Items/Exceptions`, each a `RefusalException`
+(`Refusals/`) whose `Kind` sets the status (`ExceptionHandlingMiddleware`). The services throw them, except
+the lost race, which the database catches (the unique index on `(item_id, seq)`, or the foreign key to the
+item): `ItemEventRepository`'s appends throw that one.
+
+## The client
+
+- **The item's page** (`pages/ItemDetailPage`) shows a taken-out item's banner (`components/TakenOutBanner`:
+  since when, the current note, New note and Put back) and its history (`components/ItemHistorySection`).
+  Taking an item out (`components/TakeOutItemModal`) asks why, and asks once more before taking it out
+  without a note. Every write to a history answers the item; the page puts the answer in place of its item,
+  and the history reads itself again whenever it is given the item anew. A write refused because the item
+  changed or is gone (409, 404) has the page read the item again instead (`isOutdatedRefusal`), since
+  sending it again would be refused again.
+- **Lists** show an item through `components/ItemListEntry`, with its photo's thumbnail (`components/ItemThumbnail`)
+  and `components/TakenOutBadge` while it is out.

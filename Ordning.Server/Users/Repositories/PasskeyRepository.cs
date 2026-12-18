@@ -2,6 +2,7 @@ using System.Data.Common;
 using Dapper;
 using EasyReasy.Database;
 using Npgsql;
+using Ordning.Server.Users.Exceptions;
 using Ordning.Server.Users.Models;
 
 namespace Ordning.Server.Users.Repositories
@@ -74,7 +75,7 @@ namespace Ordning.Server.Users.Repositories
         }
 
         /// <inheritdoc />
-        public async Task<bool> InsertAsync(StoredPasskey passkey, IDbSession? session = null)
+        public async Task InsertAsync(StoredPasskey passkey, IDbSession? session = null)
         {
             // The column is signed; every uint fits.
             long signCount = passkey.SignCount;
@@ -83,7 +84,7 @@ namespace Ordning.Server.Users.Repositories
 
             try
             {
-                return await UseSessionAsync(async (dbSession) =>
+                await UseSessionAsync(async (dbSession) =>
                 {
                     string query = $@"
                         INSERT INTO passkey (id, user_id, credential_id, public_key, sign_count, transports, name, created_at)
@@ -101,13 +102,11 @@ namespace Ordning.Server.Users.Repositories
                         query,
                         new { passkey.Id, passkey.UserId, passkey.CredentialId, passkey.PublicKey, signCount, transports, passkey.Name, createdAt },
                         transaction: dbSession.Transaction);
-
-                    return true;
                 }, session);
             }
             catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.UniqueViolation && exception.ConstraintName == CredentialIdIndex)
             {
-                return false;
+                throw new DuplicatePasskeyException();
             }
         }
 

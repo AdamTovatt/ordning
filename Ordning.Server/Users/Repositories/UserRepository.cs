@@ -4,6 +4,7 @@ using Dapper;
 using EasyReasy.Database;
 using Npgsql;
 using Ordning.Server.Auth;
+using Ordning.Server.Users.Exceptions;
 using Ordning.Server.Users.Models;
 
 namespace Ordning.Server.Users.Repositories
@@ -97,7 +98,7 @@ namespace Ordning.Server.Users.Repositories
         }
 
         /// <inheritdoc />
-        public async Task<User?> CreateAsync(string email, string displayName, IReadOnlyList<string> roles, IDbSession? session = null)
+        public async Task<User> CreateAsync(string email, string displayName, IReadOnlyList<string> roles, IDbSession? session = null)
         {
             try
             {
@@ -120,7 +121,7 @@ namespace Ordning.Server.Users.Repositories
             }
             catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.UniqueViolation && exception.ConstraintName == EmailIndex)
             {
-                return null;
+                throw new DuplicateEmailException(email);
             }
         }
 

@@ -223,10 +223,7 @@ namespace Ordning.Server.Items.Services
                         fromLocations[item.LocationId] = from;
                     }
 
-                    if (!await _itemEventRepository.AppendMovedAsync(item.Id, item.NextSeq, from, to, actor, session))
-                    {
-                        throw new ItemChangedConcurrentlyException();
-                    }
+                    await _itemEventRepository.AppendMovedAsync(item.Id, item.NextSeq, from, to, actor, session);
                 }
 
                 if (moving.Count > 0)
@@ -251,7 +248,7 @@ namespace Ordning.Server.Items.Services
                     throw new ItemAlreadyTakenOutException();
                 }
 
-                return await _itemEventRepository.AppendTakenOutAsync(id, item.NextSeq, checkedNote, actor, session);
+                await _itemEventRepository.AppendTakenOutAsync(id, item.NextSeq, checkedNote, actor, session);
             });
         }
 
@@ -267,7 +264,7 @@ namespace Ordning.Server.Items.Services
                     throw new ItemNotTakenOutException();
                 }
 
-                return await _itemEventRepository.AppendNoteAsync(id, item.NextSeq, checkedNote, actor, session);
+                await _itemEventRepository.AppendNoteAsync(id, item.NextSeq, checkedNote, actor, session);
             });
         }
 
@@ -281,7 +278,7 @@ namespace Ordning.Server.Items.Services
                     throw new ItemNotTakenOutException();
                 }
 
-                return await _itemEventRepository.AppendPutBackAsync(id, item.NextSeq, actor, session);
+                await _itemEventRepository.AppendPutBackAsync(id, item.NextSeq, actor, session);
             });
         }
 
@@ -339,19 +336,16 @@ namespace Ordning.Server.Items.Services
         /// </summary>
         /// <param name="id">The item's id.</param>
         /// <param name="actorId">The account of who does it.</param>
-        /// <param name="append">Refuses what the item's state does not allow, or appends; false when another write got there first.</param>
+        /// <param name="append">Refuses what the item's state does not allow, or appends.</param>
         /// <returns>The item, with its new take-out state.</returns>
-        private async Task<Item> AppendToHistoryAsync(Guid id, Guid actorId, Func<ItemForWriteDbModel, User, IDbSession, Task<bool>> append)
+        private async Task<Item> AppendToHistoryAsync(Guid id, Guid actorId, Func<ItemForWriteDbModel, User, IDbSession, Task> append)
         {
             await using (IDbSession session = await _sessionFactory.CreateSessionWithTransactionAsync())
             {
                 User actor = await GetActorAsync(actorId, session);
                 ItemForWriteDbModel item = (await RequireForWriteAsync(new[] { id }, session))[0];
 
-                if (!await append(item, actor, session))
-                {
-                    throw new ItemChangedConcurrentlyException();
-                }
+                await append(item, actor, session);
 
                 // The event's foreign key holds the item's row until the commit, so it is still there to read.
                 ItemDbModel updated = await _itemRepository.GetByIdAsync(id, session) ?? throw new ItemNotFoundException(id);

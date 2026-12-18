@@ -1,5 +1,6 @@
 import { IconAlertTriangle } from '@tabler/icons-react';
 import { Modal } from './Modal';
+import { ModalActions } from './ModalActions';
 import { Button } from './Button';
 
 export interface ConfirmationModalProps {
@@ -49,7 +50,7 @@ export function ConfirmationModal({
             <p className="text-[var(--color-fg)]">{message}</p>
           </div>
         </div>
-        <div className="flex gap-3 justify-end pt-2">
+        <ModalActions>
           <Button
             type="button"
             variant="secondary"
@@ -67,7 +68,7 @@ export function ConfirmationModal({
           >
             {confirmText}
           </Button>
-        </div>
+        </ModalActions>
       </div>
     </Modal>
   );

@@ -114,8 +114,8 @@ export function AddLocationPage() {
     setIsLoading(true);
     try {
       const requestData: CreateLocationRequest = {
-        id: formData.id?.trim() || null,
-        name: formData.name?.trim() || null,
+        id: formData.id?.trim(),
+        name: formData.name?.trim(),
         description: formData.description?.trim() || null,
         parentLocationId: formData.parentLocationId?.trim() || null,
       };

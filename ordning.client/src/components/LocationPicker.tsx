@@ -137,13 +137,11 @@ export function LocationPicker({ selectedLocationId, onSelectLocation, allowNone
 
   const findLocationInTree = (nodes: LocationTreeNode[], id: string): Location | null => {
     for (const node of nodes) {
-      if (node.location?.id === id) {
+      if (node.location.id === id) {
         return node.location;
       }
-      if (node.children) {
-        const found = findLocationInTree(node.children, id);
-        if (found) return found;
-      }
+      const found = findLocationInTree(node.children, id);
+      if (found) return found;
     }
     return null;
   };
@@ -152,9 +150,7 @@ export function LocationPicker({ selectedLocationId, onSelectLocation, allowNone
     setSelectedLocation(location);
     onSelectLocation(location);
     // Store last selected location in localStorage
-    if (location?.id) {
-      localStorage.setItem('lastSelectedLocationId', location.id);
-    }
+    localStorage.setItem('lastSelectedLocationId', location.id);
     setIsOpen(false);
   };
 
@@ -166,7 +162,7 @@ export function LocationPicker({ selectedLocationId, onSelectLocation, allowNone
 
   const getDisplayText = (): string => {
     if (selectedLocation) {
-      return selectedLocation.name || selectedLocation.id || 'Selected Location';
+      return selectedLocation.name;
     }
     return 'Select location...';
   };
@@ -225,19 +221,17 @@ export function LocationPicker({ selectedLocationId, onSelectLocation, allowNone
                     <div
                       key={location.id}
                       className="bg-[var(--elevation-level-2-dark)] border border-[var(--color-border)] rounded-md p-4 cursor-pointer transition-colors hover:bg-[var(--elevation-level-3-dark)]"
-                      onClick={() => location.id && handleSelectLocation(location)}
+                      onClick={() => handleSelectLocation(location)}
                     >
-                      <div className="text-[var(--color-fg)] font-medium">{location.name || 'Unnamed Location'}</div>
+                      <div className="text-[var(--color-fg)] font-medium">{location.name}</div>
                       {location.description && (
                         <div className="text-[var(--color-fg)] opacity-70 text-sm mt-1">
                           {location.description}
                         </div>
                       )}
-                      {location.id && (
-                        <div className="text-[var(--color-fg)] opacity-50 text-xs mt-2">
-                          ID: {location.id}
-                        </div>
-                      )}
+                      <div className="text-[var(--color-fg)] opacity-50 text-xs mt-2">
+                        ID: {location.id}
+                      </div>
                     </div>
                   ))}
                 </div>

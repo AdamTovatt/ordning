@@ -111,11 +111,7 @@ namespace Ordning.Server.Users.Services
                 CreatedAt = _timeProvider.GetUtcNow(),
             };
 
-            if (!await _passkeys.InsertAsync(passkey))
-            {
-                throw new DuplicatePasskeyException();
-            }
-
+            await _passkeys.InsertAsync(passkey);
             return passkey.ToPasskey();
         }
 

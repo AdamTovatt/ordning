@@ -1,6 +1,7 @@
 using EasyReasy.Database;
 using Ordning.Server.Auth;
 using Ordning.Server.Tests.TestUtilities;
+using Ordning.Server.Users.Exceptions;
 using Ordning.Server.Users.Models;
 using Ordning.Server.Users.Repositories;
 
@@ -25,9 +26,8 @@ namespace Ordning.Server.Tests.Repositories
         {
             await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
-                User? created = await Repository.CreateAsync("ada@example.com", "Ada", new[] { UserRole.Admin, UserRole.Write }, session);
+                User created = await Repository.CreateAsync("ada@example.com", "Ada", new[] { UserRole.Admin, UserRole.Write }, session);
 
-                Assert.NotNull(created);
                 User? result = await Repository.GetByIdAsync(created.Id, session);
 
                 Assert.NotNull(result);
@@ -60,15 +60,13 @@ namespace Ordning.Server.Tests.Repositories
         }
 
         [Fact]
-        public async Task CreateAsync_WhenEmailIsTakenInAnotherCase_ReturnsNull()
+        public async Task CreateAsync_WhenEmailIsTakenInAnotherCase_ThrowsDuplicateEmail()
         {
             await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 await CreateAccountAsync("ada@example.com", "Ada", Array.Empty<string>(), session);
 
-                User? second = await Repository.CreateAsync("ADA@example.com", "Another Ada", Array.Empty<string>(), session);
-
-                Assert.Null(second);
+                await Assert.ThrowsAsync<DuplicateEmailException>(() => Repository.CreateAsync("ADA@example.com", "Another Ada", Array.Empty<string>(), session));
             }
         }
 

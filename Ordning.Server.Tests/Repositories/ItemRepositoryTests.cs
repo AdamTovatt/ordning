@@ -1789,16 +1789,16 @@ namespace Ordning.Server.Tests.Repositories
                 string[] parts = entry.Split(':', 2);
                 string? note = parts.Length > 1 && parts[1].Length > 0 ? parts[1] : null;
                 ItemEventLocation here = new ItemEventLocation { Id = "here", Name = "Here" };
-                bool appended = parts[0] switch
+                Task append = parts[0] switch
                 {
-                    ItemEventKindNames.TakenOut => await Rows.Events.AppendTakenOutAsync(itemId, seq, note, actor, session),
-                    ItemEventKindNames.Note => await Rows.Events.AppendNoteAsync(itemId, seq, note ?? throw new ArgumentException($"A note entry without a note: '{entry}'.", nameof(history)), actor, session),
-                    ItemEventKindNames.PutBack => await Rows.Events.AppendPutBackAsync(itemId, seq, actor, session),
-                    ItemEventKindNames.Moved => await Rows.Events.AppendMovedAsync(itemId, seq, here, here, actor, session),
+                    ItemEventKindNames.TakenOut => Rows.Events.AppendTakenOutAsync(itemId, seq, note, actor, session),
+                    ItemEventKindNames.Note => Rows.Events.AppendNoteAsync(itemId, seq, note ?? throw new ArgumentException($"A note entry without a note: '{entry}'.", nameof(history)), actor, session),
+                    ItemEventKindNames.PutBack => Rows.Events.AppendPutBackAsync(itemId, seq, actor, session),
+                    ItemEventKindNames.Moved => Rows.Events.AppendMovedAsync(itemId, seq, here, here, actor, session),
                     _ => throw new ArgumentException($"Unknown kind in '{entry}'.", nameof(history)),
                 };
 
-                Assert.True(appended);
+                await append;
             }
         }
 

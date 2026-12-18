@@ -92,9 +92,9 @@ export function AddItemPage() {
       })();
 
       const requestData: CreateItemRequest = {
-        name: formData.name?.trim() || null,
+        name: formData.name?.trim(),
         description: formData.description?.trim() || null,
-        locationId: formData.locationId?.trim() || null,
+        locationId: formData.locationId?.trim(),
         properties: propertiesObj,
       };
 
@@ -104,7 +104,7 @@ export function AddItemPage() {
 
       const createdItem = await unwrapResponse<Item>(responsePromise);
 
-      if (photo && createdItem.id) {
+      if (photo) {
         try {
           await setItemPhoto(createdItem.id, photo);
         } catch (error) {
@@ -156,7 +156,7 @@ export function AddItemPage() {
               <LocationPicker
                 selectedLocationId={formData.locationId}
                 onSelectLocation={(location) => {
-                  setFormData({ ...formData, locationId: location?.id || null });
+                  setFormData({ ...formData, locationId: location?.id || '' });
                   if (location?.id) {
                     setErrors((prev) => ({ ...prev, locationId: undefined }));
                   }

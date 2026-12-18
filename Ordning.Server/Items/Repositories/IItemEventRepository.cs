@@ -10,9 +10,10 @@ namespace Ordning.Server.Items.Repositories
     /// </summary>
     /// <remarks>
     /// Each append takes the seq to append at, the item's <see cref="ItemForWriteDbModel.NextSeq"/> as
-    /// <see cref="IItemRepository.GetForWriteAsync"/> read it, and answers false, appending nothing, when another
-    /// write got there first: it appended at that seq, or deleted the item. PostgreSQL then ends the session's
-    /// transaction, which can only be rolled back.
+    /// <see cref="IItemRepository.GetForWriteAsync"/> read it, and throws
+    /// <see cref="Exceptions.ItemChangedConcurrentlyException"/>, appending nothing, when another write got there
+    /// first: it appended at that seq, or deleted the item. PostgreSQL has then ended the session's transaction,
+    /// which can only be rolled back, so the refusal is thrown here rather than left for the caller to decide on.
     /// </remarks>
     public interface IItemEventRepository : IRepository
     {
@@ -32,8 +33,8 @@ namespace Ordning.Server.Items.Repositories
         /// <param name="note">Why it is taken out, checked already; null for no note.</param>
         /// <param name="actor">Who takes it out.</param>
         /// <param name="session">The write's session, with its transaction.</param>
-        /// <returns>True when appended; false when another write got there first.</returns>
-        Task<bool> AppendTakenOutAsync(Guid itemId, int seq, string? note, User actor, IDbSession session);
+        /// <exception cref="Exceptions.ItemChangedConcurrentlyException">Another write got there first.</exception>
+        Task AppendTakenOutAsync(Guid itemId, int seq, string? note, User actor, IDbSession session);
 
         /// <summary>
         /// Appends a new note for a taken-out item.
@@ -43,8 +44,8 @@ namespace Ordning.Server.Items.Repositories
         /// <param name="note">The note, checked already.</param>
         /// <param name="actor">Who gives it.</param>
         /// <param name="session">The write's session, with its transaction.</param>
-        /// <returns>True when appended; false when another write got there first.</returns>
-        Task<bool> AppendNoteAsync(Guid itemId, int seq, string note, User actor, IDbSession session);
+        /// <exception cref="Exceptions.ItemChangedConcurrentlyException">Another write got there first.</exception>
+        Task AppendNoteAsync(Guid itemId, int seq, string note, User actor, IDbSession session);
 
         /// <summary>
         /// Appends a put-back.
@@ -53,8 +54,8 @@ namespace Ordning.Server.Items.Repositories
         /// <param name="seq">The event's place in the item's history.</param>
         /// <param name="actor">Who puts it back.</param>
         /// <param name="session">The write's session, with its transaction.</param>
-        /// <returns>True when appended; false when another write got there first.</returns>
-        Task<bool> AppendPutBackAsync(Guid itemId, int seq, User actor, IDbSession session);
+        /// <exception cref="Exceptions.ItemChangedConcurrentlyException">Another write got there first.</exception>
+        Task AppendPutBackAsync(Guid itemId, int seq, User actor, IDbSession session);
 
         /// <summary>
         /// Appends a move, with both locations as they are named now.
@@ -65,7 +66,7 @@ namespace Ordning.Server.Items.Repositories
         /// <param name="to">The location the item is moved to.</param>
         /// <param name="actor">Who moves it.</param>
         /// <param name="session">The write's session, with its transaction.</param>
-        /// <returns>True when appended; false when another write got there first.</returns>
-        Task<bool> AppendMovedAsync(Guid itemId, int seq, ItemEventLocation from, ItemEventLocation to, User actor, IDbSession session);
+        /// <exception cref="Exceptions.ItemChangedConcurrentlyException">Another write got there first.</exception>
+        Task AppendMovedAsync(Guid itemId, int seq, ItemEventLocation from, ItemEventLocation to, User actor, IDbSession session);
     }
 }
