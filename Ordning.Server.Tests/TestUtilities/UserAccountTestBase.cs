@@ -11,8 +11,8 @@ namespace Ordning.Server.Tests.TestUtilities
 {
     /// <summary>
     /// Base class for tests that write accounts or refresh tokens, which belong in
-    /// <see cref="UserAccountsCollection"/>. Each test starts and ends with no accounts and no refresh tokens
-    /// committed, so a count of admins or of a subject's sessions is the test's own.
+    /// <see cref="UserAccountsCollection"/>. Each test starts and ends with no accounts, no refresh tokens and no
+    /// item history committed, so a count of admins or of a subject's sessions is the test's own.
     /// </summary>
     public abstract class UserAccountTestBase : RepositoryTestBase
     {
@@ -126,8 +126,10 @@ namespace Ordning.Server.Tests.TestUtilities
         {
             await using (IDbSession session = await SessionFactory.CreateSessionAsync())
             {
-                // Logins and passkeys go with their accounts (ON DELETE CASCADE).
-                await session.Connection.ExecuteAsync("DELETE FROM refresh_token; DELETE FROM user_account;");
+                // Logins and passkeys go with their accounts (ON DELETE CASCADE). Item history holds its accounts
+                // (ON DELETE RESTRICT), so any a test left committed, such as one killed before its own cleanup, goes
+                // first; the tests outside this collection commit none.
+                await session.Connection.ExecuteAsync("DELETE FROM item_event; DELETE FROM refresh_token; DELETE FROM user_account;");
             }
         }
     }

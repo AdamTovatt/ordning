@@ -57,12 +57,7 @@ namespace Ordning.Server.Items.Controllers
         [ProducesResponseType(404)]
         public async Task<ActionResult<Item>> GetItemById(Guid id)
         {
-            Item? item = await _itemService.GetItemByIdAsync(id);
-            if (item == null)
-            {
-                return NotFound($"Item with ID '{id}' not found.");
-            }
-
+            Item item = await _itemService.GetItemByIdAsync(id);
             return Ok(item);
         }
 
@@ -134,12 +129,7 @@ namespace Ordning.Server.Items.Controllers
         [ProducesResponseType(404)]
         public async Task<IActionResult> DeleteItem(Guid id)
         {
-            bool deleted = await _itemService.DeleteItemAsync(id);
-            if (!deleted)
-            {
-                return NotFound($"Item with ID '{id}' not found.");
-            }
-
+            await _itemService.DeleteItemAsync(id);
             return NoContent();
         }
 
@@ -163,12 +153,7 @@ namespace Ordning.Server.Items.Controllers
         public async Task<ActionResult<Item>> SetItemPhoto(Guid id, IFormFile photo, CancellationToken cancellationToken)
         {
             await using Stream content = photo.OpenReadStream();
-            Item? item = await _itemService.SetPhotoAsync(id, content, cancellationToken);
-            if (item == null)
-            {
-                return NotFound($"Item with ID '{id}' not found.");
-            }
-
+            Item item = await _itemService.SetPhotoAsync(id, content, cancellationToken);
             return Ok(item);
         }
 
@@ -183,12 +168,7 @@ namespace Ordning.Server.Items.Controllers
         [ProducesResponseType(404)]
         public async Task<ActionResult<Item>> RemoveItemPhoto(Guid id)
         {
-            Item? item = await _itemService.RemovePhotoAsync(id);
-            if (item == null)
-            {
-                return NotFound($"Item with ID '{id}' not found.");
-            }
-
+            Item item = await _itemService.RemovePhotoAsync(id);
             return Ok(item);
         }
 
@@ -264,20 +244,90 @@ namespace Ordning.Server.Items.Controllers
         [Authorize(Roles = UserRole.WriteOrAdmin)]
         [ProducesResponseType(typeof(int), 200)]
         [ProducesResponseType(400)]
+        [ProducesResponseType(404)]
+        [ProducesResponseType(409)]
         public async Task<ActionResult<int>> MoveItems([FromBody] MoveItemsRequest request)
         {
             int movedCount = await _itemService.MoveItemsAsync(
                 itemIds: request.ItemIds,
-                newLocationId: request.NewLocationId);
+                newLocationId: request.NewLocationId,
+                actorId: HttpContext.GetUserGuid());
 
             return Ok(movedCount);
+        }
+
+        /// <summary>
+        /// Takes an item out of its usual location, to somewhere outside Ordning. It keeps its location.
+        /// </summary>
+        /// <param name="id">The unique identifier of the item.</param>
+        /// <param name="request">Why it is taken out, if said; the body may be left out.</param>
+        /// <returns>The item, now out; 409 when it is out already.</returns>
+        [HttpPost("{id}/take-out")]
+        [Authorize(Roles = UserRole.WriteOrAdmin)]
+        [ProducesResponseType(typeof(Item), 200)]
+        [ProducesResponseType(400)]
+        [ProducesResponseType(404)]
+        [ProducesResponseType(409)]
+        public async Task<ActionResult<Item>> TakeOutItem(Guid id, [FromBody] TakeOutItemRequest? request)
+        {
+            Item item = await _itemService.TakeOutItemAsync(id, request?.Note, HttpContext.GetUserGuid());
+            return Ok(item);
+        }
+
+        /// <summary>
+        /// Gives a taken-out item a new note, which becomes its current one.
+        /// </summary>
+        /// <param name="id">The unique identifier of the item.</param>
+        /// <param name="request">The note.</param>
+        /// <returns>The item, with its new note; 409 when it is not out.</returns>
+        [HttpPost("{id}/notes")]
+        [Authorize(Roles = UserRole.WriteOrAdmin)]
+        [ProducesResponseType(typeof(Item), 200)]
+        [ProducesResponseType(400)]
+        [ProducesResponseType(404)]
+        [ProducesResponseType(409)]
+        public async Task<ActionResult<Item>> AddItemNote(Guid id, [FromBody] AddItemNoteRequest request)
+        {
+            Item item = await _itemService.AddNoteAsync(id, request.Note, HttpContext.GetUserGuid());
+            return Ok(item);
+        }
+
+        /// <summary>
+        /// Puts a taken-out item back in its usual location.
+        /// </summary>
+        /// <param name="id">The unique identifier of the item.</param>
+        /// <returns>The item, now back; 409 when it is not out.</returns>
+        [HttpPost("{id}/put-back")]
+        [Authorize(Roles = UserRole.WriteOrAdmin)]
+        [ProducesResponseType(typeof(Item), 200)]
+        [ProducesResponseType(404)]
+        [ProducesResponseType(409)]
+        public async Task<ActionResult<Item>> PutBackItem(Guid id)
+        {
+            Item item = await _itemService.PutBackItemAsync(id, HttpContext.GetUserGuid());
+            return Ok(item);
+        }
+
+        /// <summary>
+        /// Gets an item's history: every take-out, note, put-back and move, newest first.
+        /// </summary>
+        /// <param name="id">The unique identifier of the item.</param>
+        /// <returns>The item's events.</returns>
+        [HttpGet("{id}/history")]
+        [Authorize]
+        [ProducesResponseType(typeof(IReadOnlyList<ItemEvent>), 200)]
+        [ProducesResponseType(404)]
+        public async Task<ActionResult<IReadOnlyList<ItemEvent>>> GetItemHistory(Guid id)
+        {
+            IReadOnlyList<ItemEvent> history = await _itemService.GetItemHistoryAsync(id);
+            return Ok(history);
         }
 
         /// <summary>
         /// Searches items using full-text search with relevance ranking.
         /// If the search query is empty or whitespace, returns all items.
         /// </summary>
-        /// <param name="q">The search term to match against item names, descriptions, and properties.</param>
+        /// <param name="q">The search term to match against item names, descriptions, properties and the notes in their histories.</param>
         /// <param name="offset">The number of results to skip for pagination. Defaults to 0.</param>
         /// <param name="limit">The maximum number of results to return. Defaults to 20, maximum 100.</param>
         /// <returns>Search results with pagination metadata.</returns>
@@ -287,25 +337,18 @@ namespace Ordning.Server.Items.Controllers
         [ProducesResponseType(400)]
         public async Task<ActionResult<SearchResponse<Item>>> SearchItems([FromQuery] string? q = null, [FromQuery] int offset = 0, [FromQuery] int limit = 20)
         {
-            try
-            {
-                (IEnumerable<Item> results, int totalCount) = await _itemService.SearchItemsAsync(q ?? string.Empty, offset, limit);
+            (IEnumerable<Item> results, int totalCount) = await _itemService.SearchItemsAsync(q ?? string.Empty, offset, limit);
 
-                SearchResponse<Item> response = new SearchResponse<Item>
-                {
-                    Results = results,
-                    TotalCount = totalCount,
-                    Offset = offset,
-                    Limit = limit,
-                    HasMore = offset + limit < totalCount
-                };
-
-                return Ok(response);
-            }
-            catch (ArgumentException ex)
+            SearchResponse<Item> response = new SearchResponse<Item>
             {
-                return BadRequest(ex.Message);
-            }
+                Results = results,
+                TotalCount = totalCount,
+                Offset = offset,
+                Limit = limit,
+                HasMore = offset + limit < totalCount
+            };
+
+            return Ok(response);
         }
     }
 }

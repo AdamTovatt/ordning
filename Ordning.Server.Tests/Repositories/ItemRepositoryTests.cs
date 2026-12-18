@@ -1,10 +1,12 @@
 using System.Text.Json;
+using Dapper;
 using EasyReasy.Database;
 using Ordning.Server.Database;
 using Ordning.Server.Items.Models;
 using Ordning.Server.Items.Repositories;
 using Ordning.Server.Locations.Repositories;
 using Ordning.Server.Tests.TestUtilities;
+using Ordning.Server.Users.Models;
 
 namespace Ordning.Server.Tests.Repositories
 {
@@ -15,12 +17,14 @@ namespace Ordning.Server.Tests.Repositories
     {
         private ItemRepository Repository { get; set; } = null!;
         private LocationRepository LocationRepository { get; set; } = null!;
+        private ItemHistoryRows Rows { get; set; } = null!;
 
         public override async Task InitializeAsync()
         {
             await base.InitializeAsync();
             Repository = new ItemRepository(TestDatabaseManager.DataSource, SessionFactory);
             LocationRepository = new LocationRepository(TestDatabaseManager.DataSource, SessionFactory);
+            Rows = new ItemHistoryRows(TestDatabaseManager.DataSource, SessionFactory);
         }
 
         [Fact]
@@ -1565,5 +1569,239 @@ namespace Ordning.Server.Tests.Repositories
                 Assert.Contains(resultsList, i => i.Id == itemId1);
             }
         }
+
+        [Fact]
+        public async Task GetByIdAsync_WhenTheItemHasNoHistory_HasNoTakeOut()
+        {
+            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            {
+                ItemDbModel created = await Rows.ItemAsync(await Rows.LocationAsync("Shelf", session), "Hammer", session);
+
+                ItemDbModel? result = await Repository.GetByIdAsync(created.Id, session);
+
+                Assert.Null(created.TakenOutAt);
+                Assert.Null(result?.TakenOutAt);
+                Assert.Null(result?.ToDomainItem(photo: null).TakeOut);
+            }
+        }
+
+        // The take-out rule (item_take_out): out when the latest taken_out or put_back event is taken_out; the
+        // current note is the newest taken_out or note event since then. Events written in one transaction share
+        // occurred_at, so only seq can order them.
+        public static TheoryData<string[], bool, string?> TakeOutHistories { get; } = new TheoryData<string[], bool, string?>
+        {
+            { new[] { "taken_out:Lent to Bea" }, true, "Lent to Bea" },
+            { new[] { "taken_out:" }, true, null },
+            { new[] { "taken_out:Lent to Bea", "note:Bea has it" }, true, "Bea has it" },
+            { new[] { "taken_out:Lent to Bea", "note:Bea has it", "note:Back Friday" }, true, "Back Friday" },
+            { new[] { "taken_out:Lent to Bea", "note:Bea has it", "put_back" }, false, null },
+            { new[] { "taken_out:first time", "put_back", "taken_out:" }, true, null },
+            { new[] { "taken_out:first time", "note:still out", "put_back", "taken_out:second time" }, true, "second time" },
+            { new[] { "taken_out:Lent to Bea", "moved" }, true, "Lent to Bea" },
+            { new[] { "moved" }, false, null },
+        };
+
+        [Theory]
+        [MemberData(nameof(TakeOutHistories))]
+        public async Task GetByIdAsync_WhenTheItemHasAHistory_ReadsItsTakeOutStateFromIt(string[] history, bool isOut, string? note)
+        {
+            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            {
+                ItemDbModel item = await Rows.ItemAsync(await Rows.LocationAsync("Shelf", session), "Hammer", session);
+                await AppendAsync(item.Id, history, session);
+
+                ItemDbModel? result = await Repository.GetByIdAsync(item.Id, session);
+
+                Assert.NotNull(result);
+                Assert.Equal(isOut, result.TakenOutAt != null);
+                Assert.Equal(note, result.TakeOutNote);
+            }
+        }
+
+        [Fact]
+        public async Task GetByIdAsync_WhenOut_TakenOutAtIsWhenTheLatestTakeOutHappened()
+        {
+            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            {
+                ItemDbModel item = await Rows.ItemAsync(await Rows.LocationAsync("Shelf", session), "Hammer", session);
+                await AppendAsync(item.Id, new[] { "taken_out:", "put_back", "taken_out:" }, session);
+                await session.Connection.ExecuteAsync(
+                    "UPDATE item_event SET occurred_at = @At WHERE item_id = @Id AND seq = 3",
+                    new { At = new DateTimeOffset(2026, 12, 18, 12, 0, 0, TimeSpan.Zero), item.Id },
+                    transaction: session.Transaction);
+
+                ItemDbModel? result = await Repository.GetByIdAsync(item.Id, session);
+
+                Assert.Equal(new DateTimeOffset(2026, 12, 18, 12, 0, 0, TimeSpan.Zero), result?.TakenOutAt);
+            }
+        }
+
+        [Fact]
+        public async Task GetAllAsync_WhenAnItemIsOut_CarriesItsTakeOutState()
+        {
+            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            {
+                TakenOutItem takenOut = await TakenOutItemAsync(session);
+
+                AssertCarriesTheTakeOut(takenOut, (await Repository.GetAllAsync(session)).Single(row => row.Id == takenOut.Id));
+            }
+        }
+
+        [Fact]
+        public async Task GetByLocationIdAsync_WhenAnItemIsOut_CarriesItsTakeOutState()
+        {
+            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            {
+                TakenOutItem takenOut = await TakenOutItemAsync(session);
+
+                AssertCarriesTheTakeOut(takenOut, Assert.Single(await Repository.GetByLocationIdAsync(takenOut.LocationId, session)));
+            }
+        }
+
+        [Fact]
+        public async Task SearchAsync_WhenAnItemIsOut_CarriesItsTakeOutState()
+        {
+            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            {
+                TakenOutItem takenOut = await TakenOutItemAsync(session);
+
+                AssertCarriesTheTakeOut(takenOut, Assert.Single((await Repository.SearchAsync(takenOut.NameWord, 0, 20, session)).Results));
+            }
+        }
+
+        [Fact]
+        public async Task GetForWriteAsync_WhenAnItemIsOut_CarriesItsTakeOutState()
+        {
+            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            {
+                TakenOutItem takenOut = await TakenOutItemAsync(session);
+
+                AssertCarriesTheTakeOut(takenOut, Assert.Single(await Repository.GetForWriteAsync(new[] { takenOut.Id }, session)));
+            }
+        }
+
+        [Fact]
+        public async Task GetForWriteAsync_WhenAskedInAnyOrder_AnswersTheItemsById()
+        {
+            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            {
+                string shelf = await Rows.LocationAsync("Shelf", session);
+                Guid[] ids = new Guid[5];
+                for (int index = 0; index < ids.Length; index++)
+                {
+                    ids[index] = (await Rows.ItemAsync(shelf, $"Item {index}", session)).Id;
+                }
+
+                IReadOnlyList<ItemForWriteDbModel> result = await Repository.GetForWriteAsync(ids.Reverse(), session);
+
+                Assert.Equal(ids.OrderBy(id => id), result.Select(row => row.Id));
+            }
+        }
+
+        [Fact]
+        public async Task GetForWriteAsync_WhenOneItemHasHistoryAndOneIsMissing_AnswersEachLastSeqAndLeavesTheMissingOneOut()
+        {
+            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            {
+                string shelf = await Rows.LocationAsync("Shelf", session);
+                ItemDbModel hammer = await Rows.ItemAsync(shelf, "Hammer", session);
+                ItemDbModel drill = await Rows.ItemAsync(shelf, "Drill", session);
+                await AppendAsync(hammer.Id, new[] { "taken_out:", "note:a", "put_back" }, session);
+
+                IReadOnlyList<ItemForWriteDbModel> result = await Repository.GetForWriteAsync(new[] { hammer.Id, drill.Id, Guid.NewGuid() }, session);
+
+                Assert.Equal(2, result.Count);
+                Assert.Equal(3, result.Single(row => row.Id == hammer.Id).LastSeq);
+                Assert.Equal(0, result.Single(row => row.Id == drill.Id).LastSeq);
+            }
+        }
+
+        [Fact]
+        public async Task SearchAsync_WhenTheTermIsInAReplacedOrTheCurrentNote_FindsTheItem()
+        {
+            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            {
+                string oldWord = UniqueWord();
+                string currentWord = UniqueWord();
+                ItemDbModel item = await Rows.ItemAsync(await Rows.LocationAsync("Shelf", session), "Hammer", session);
+                await AppendAsync(item.Id, new[] { $"taken_out:Lent to {oldWord}", $"note:Now with {currentWord}" }, session);
+
+                (IEnumerable<ItemDbModel> oldResults, int oldCount) = await Repository.SearchAsync(oldWord, 0, 20, session);
+                (IEnumerable<ItemDbModel> currentResults, int currentCount) = await Repository.SearchAsync(currentWord, 0, 20, session);
+
+                Assert.Equal(item.Id, Assert.Single(oldResults).Id);
+                Assert.Equal(1, oldCount);
+                Assert.Equal(item.Id, Assert.Single(currentResults).Id);
+                Assert.Equal(1, currentCount);
+            }
+        }
+
+        [Fact]
+        public async Task SearchAsync_WhenOneItemsNameAndAnothersNoteMatch_RanksTheNameMatchFirst()
+        {
+            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            {
+                string word = UniqueWord();
+                string shelf = await Rows.LocationAsync("Shelf", session);
+                ItemDbModel noted = await Rows.ItemAsync(shelf, "Aardvark", session);
+                ItemDbModel named = await Rows.ItemAsync(shelf, $"Zebra {word}", session);
+                await AppendAsync(noted.Id, new[] { $"taken_out:about {word}" }, session);
+
+                List<ItemDbModel> results = (await Repository.SearchAsync(word, 0, 20, session)).Results.ToList();
+
+                Assert.Equal(new[] { named.Id, noted.Id }, results.Select(row => row.Id));
+            }
+        }
+
+        // An item, out with a note, named with a word only it holds.
+        private async Task<TakenOutItem> TakenOutItemAsync(IDbSession session)
+        {
+            string word = UniqueWord();
+            string shelf = await Rows.LocationAsync("Shelf", session);
+            ItemDbModel item = await Rows.ItemAsync(shelf, $"Hammer {word}", session);
+            await AppendAsync(item.Id, new[] { "taken_out:Lent to Bea" }, session);
+            return new TakenOutItem(item.Id, shelf, word);
+        }
+
+        private static void AssertCarriesTheTakeOut(TakenOutItem takenOut, ItemDbModel row)
+        {
+            Assert.Equal(takenOut.Id, row.Id);
+            Assert.NotNull(row.TakenOutAt);
+            Assert.Equal("Lent to Bea", row.TakeOutNote);
+            Assert.Equal(takenOut.LocationId, row.LocationId);
+        }
+
+        // A word no other test's rows hold, so a search over the whole table finds only this test's.
+        private static string UniqueWord()
+        {
+            return "w" + Guid.NewGuid().ToString("N").Substring(0, 12);
+        }
+
+        // Appends "kind:note" entries (a note after the colon; none when empty) to an item with no history yet,
+        // as one account; a "moved" entry names the same made-up location on both sides.
+        private async Task AppendAsync(Guid itemId, string[] history, IDbSession session)
+        {
+            User actor = await Rows.ActorAsync("Ada", session);
+            int seq = 0;
+            foreach (string entry in history)
+            {
+                seq++;
+                string[] parts = entry.Split(':', 2);
+                string? note = parts.Length > 1 && parts[1].Length > 0 ? parts[1] : null;
+                ItemEventLocation here = new ItemEventLocation { Id = "here", Name = "Here" };
+                bool appended = parts[0] switch
+                {
+                    ItemEventKindNames.TakenOut => await Rows.Events.AppendTakenOutAsync(itemId, seq, note, actor, session),
+                    ItemEventKindNames.Note => await Rows.Events.AppendNoteAsync(itemId, seq, note ?? throw new ArgumentException($"A note entry without a note: '{entry}'.", nameof(history)), actor, session),
+                    ItemEventKindNames.PutBack => await Rows.Events.AppendPutBackAsync(itemId, seq, actor, session),
+                    ItemEventKindNames.Moved => await Rows.Events.AppendMovedAsync(itemId, seq, here, here, actor, session),
+                    _ => throw new ArgumentException($"Unknown kind in '{entry}'.", nameof(history)),
+                };
+
+                Assert.True(appended);
+            }
+        }
+
+        private sealed record TakenOutItem(Guid Id, string LocationId, string NameWord);
     }
 }

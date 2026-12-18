@@ -24,5 +24,27 @@ namespace Ordning.Server.Tests.OpenApi
             Assert.Equal(UserRoleSchemaFilter.SchemaId, document.Components.Schemas["User"].Properties["roles"].Items.Reference.Id);
             Assert.Equal(UserRoleSchemaFilter.SchemaId, document.Components.Schemas["UpdateRolesRequest"].Properties["roles"].Items.Reference.Id);
         }
+
+        [Theory]
+        [InlineData("Item", "takeOut", "ItemTakeOut")]
+        [InlineData("ItemEvent", "move", "ItemEventMove")]
+        public void GetSwagger_MarksAPropertyOfAClassTypeThatMayBeNullAsNullable(string schema, string property, string referenced)
+        {
+            OpenApiDocument document = App.Services.GetRequiredService<ISwaggerProvider>().GetSwagger("v1");
+
+            // The client's generated type is then "T | null", and its pages handle the null.
+            OpenApiSchema value = document.Components.Schemas[schema].Properties[property];
+            Assert.True(value.Nullable);
+            Assert.Equal(referenced, Assert.Single(value.AllOf).Reference.Id);
+            Assert.Contains(property, document.Components.Schemas[schema].Required);
+        }
+
+        [Fact]
+        public void GetSwagger_NamesTheKindsOfItemEventsAsTheDatabaseDoes()
+        {
+            OpenApiDocument document = App.Services.GetRequiredService<ISwaggerProvider>().GetSwagger("v1");
+
+            Assert.Equal(new[] { "taken_out", "note", "put_back", "moved" }, document.Components.Schemas["ItemEventKind"].Enum.Select(value => ((OpenApiString)value).Value));
+        }
     }
 }
