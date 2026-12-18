@@ -4,8 +4,11 @@ import { IconArrowLeft, IconX, IconPlus } from '@tabler/icons-react';
 import { ApiError, apiClient, messageOf, unwrapNoContentResponse, unwrapResponse } from '../services/apiClient';
 import { userRoleValues, type components } from '../types/api';
 import { Button, IconButton } from '../components/ui';
+import { Field } from '../components/Field';
 import { Header } from '../components/Header';
-import { IdTag } from '../components/IdTag';
+import { RoleTag } from '../components/RoleTag';
+import { Section } from '../components/Section';
+import { UserInfo } from '../components/UserInfo';
 import toast from 'react-hot-toast';
 
 type User = components['schemas']['User'];
@@ -111,73 +114,28 @@ export function UserDetailPage() {
           </div>
 
           <h1 className="text-2xl font-semibold text-[var(--color-fg)] mb-2">
-            {user.displayName || 'Unnamed User'}
+            {user.displayName}
           </h1>
 
-          {user.email && (
-            <p className="text-[var(--color-fg)] opacity-70 mb-6">
-              {user.email}
-            </p>
-          )}
+          <p className="text-[var(--color-fg)] opacity-70 mb-6">
+            {user.email}
+          </p>
 
           <div className="space-y-6">
-            <div>
-              <div className="text-sm font-medium text-[var(--color-fg)] opacity-70 mb-2">
-                User Information
-              </div>
-              <div className="bg-[var(--elevation-level-2-dark)] border border-[var(--color-border)] rounded-md p-4">
-                <div className="space-y-2">
-                  {user.id && (
-                    <div>
-                      <div className="text-sm font-medium text-[var(--color-fg)] opacity-70 mb-1">
-                        User ID
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <IdTag id={user.id} />
-                      </div>
-                    </div>
-                  )}
-                  {user.displayName && (
-                    <div>
-                      <div className="text-sm font-medium text-[var(--color-fg)] opacity-70 mb-1">
-                        Display Name
-                      </div>
-                      <div className="text-[var(--color-fg)]">
-                        {user.displayName}
-                      </div>
-                    </div>
-                  )}
-                  {user.email && (
-                    <div>
-                      <div className="text-sm font-medium text-[var(--color-fg)] opacity-70 mb-1">
-                        Email
-                      </div>
-                      <div className="text-[var(--color-fg)]">
-                        {user.email}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
+            <UserInfo user={user} />
 
-            <div>
-              <div className="text-sm font-medium text-[var(--color-fg)] opacity-70 mb-2">
-                Roles
-              </div>
-              <div className="bg-[var(--elevation-level-2-dark)] border border-[var(--color-border)] rounded-md p-4">
-                {currentRoles.length === 0 ? (
-                  <div className="text-[var(--color-fg)] opacity-60 text-sm mb-3">
-                    No roles assigned
-                  </div>
-                ) : (
-                  <div className="flex flex-wrap gap-2 mb-3">
-                    {currentRoles.map((role) => (
-                      <div
-                        key={role}
-                        className="pl-3 pr-1 py-1 bg-[var(--elevation-level-3-dark)] border border-[var(--color-border)] rounded flex items-center gap-1"
-                      >
-                        <span className="text-sm text-[var(--color-fg)]">{role}</span>
+            <Section title="Roles">
+              {currentRoles.length === 0 ? (
+                <div className="text-[var(--color-fg)] opacity-60 text-sm mb-3">
+                  No roles assigned
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-2 mb-3">
+                  {currentRoles.map((role) => (
+                    <RoleTag
+                      key={role}
+                      role={role}
+                      action={
                         <IconButton
                           type="button"
                           size="sm"
@@ -187,35 +145,32 @@ export function UserDetailPage() {
                         >
                           <IconX size={16} />
                         </IconButton>
-                      </div>
+                      }
+                    />
+                  ))}
+                </div>
+              )}
+
+              {availableRolesToAdd.length > 0 && (
+                <Field label="Add Role">
+                  <div className="flex flex-wrap gap-2">
+                    {availableRolesToAdd.map((role) => (
+                      <Button
+                        key={role}
+                        type="button"
+                        variant="outlinePrimary"
+                        size="sm"
+                        onClick={() => saveRoles([...currentRoles, role], `Role "${role}" added successfully`)}
+                        disabled={isUpdating}
+                        icon={<IconPlus size={16} />}
+                      >
+                        {role}
+                      </Button>
                     ))}
                   </div>
-                )}
-
-                {availableRolesToAdd.length > 0 && (
-                  <div>
-                    <div className="text-sm font-medium text-[var(--color-fg)] opacity-70 mb-2">
-                      Add Role
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      {availableRolesToAdd.map((role) => (
-                        <Button
-                          key={role}
-                          type="button"
-                          variant="outlinePrimary"
-                          size="sm"
-                          onClick={() => saveRoles([...currentRoles, role], `Role "${role}" added successfully`)}
-                          disabled={isUpdating}
-                          icon={<IconPlus size={16} />}
-                        >
-                          {role}
-                        </Button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
+                </Field>
+              )}
+            </Section>
           </div>
         </div>
       </div>

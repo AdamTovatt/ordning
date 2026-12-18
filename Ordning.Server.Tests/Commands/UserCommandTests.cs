@@ -73,6 +73,9 @@ namespace Ordning.Server.Tests.Commands
                 Password,
                 It.Is<IReadOnlyList<string>>(roles => roles.SequenceEqual(new[] { UserRole.Admin, UserRole.Write }))), Times.Once);
             Assert.Contains("Created ada@example.com (Ada) with the roles admin, write.", console.Output);
+            // Both typings kept off the screen, where anyone looking on could read them.
+            Assert.Equal(2, console.HiddenQuestions);
+            Assert.Equal(0, console.ShownQuestions);
         }
 
         [Fact]
@@ -98,7 +101,8 @@ namespace Ordning.Server.Tests.Commands
             int status = await Command(console).RunAsync(new CreateUserArguments("ada@example.com", "Ada", string.Empty));
 
             Assert.Equal(UserCommand.Done, status);
-            Assert.Equal(1, console.Questions);
+            Assert.Equal(1, console.HiddenQuestions);
+            Assert.Equal(0, console.ShownQuestions);
         }
 
         [Fact]
@@ -196,16 +200,19 @@ namespace Ordning.Server.Tests.Commands
             int status = await Command(console).RunAsync(new ResetPasswordArguments("ada@example.com"));
 
             Assert.Equal(UserCommand.Done, status);
-            Assert.Equal(2, console.Questions);
+            Assert.Equal(2, console.HiddenQuestions);
+            Assert.Equal(0, console.ShownQuestions);
             MockPasskeys.Verify(p => p.RemoveAllAsync(account.Id), Times.Never);
         }
 
         [Fact]
-        public async Task ResetPassword_WhenTheAccountHasPasskeys_ListsThemAndRemovesThemOnYes()
+        public async Task ResetPassword_WhenTheAccountHasPasskeys_ListsThemAndRemovesThemOnYes_AfterThePasswordIsSet()
         {
             User account = GivenResettable();
             GivenPasskeys(account.Id);
-            MockPasskeys.Setup(p => p.RemoveAllAsync(account.Id)).ReturnsAsync(1);
+            List<string> writes = new List<string>();
+            MockUsers.Setup(u => u.ResetPasswordAsync(account.Id, Password)).Callback(() => writes.Add("password")).Returns(Task.CompletedTask);
+            MockPasskeys.Setup(p => p.RemoveAllAsync(account.Id)).Callback(() => writes.Add("passkeys")).ReturnsAsync(1);
             ScriptedConsole console = new ScriptedConsole(Password, Password, " Yes ");
 
             int status = await Command(console).RunAsync(new ResetPasswordArguments("ada@example.com"));
@@ -213,8 +220,11 @@ namespace Ordning.Server.Tests.Commands
             Assert.Equal(UserCommand.Done, status);
             // GivenPasskeys' last use is 19:05 at +01:00 on purpose: the listing shows every time in UTC.
             Assert.Contains("  Laptop: added 2026-12-01 09:30 UTC, last used 2026-12-17 18:05 UTC", console.Errors);
-            MockPasskeys.Verify(p => p.RemoveAllAsync(account.Id), Times.Once);
+            // The password first: a reset the service refuses then leaves the passkeys as they were.
+            Assert.Equal(new[] { "password", "passkeys" }, writes);
             Assert.Contains("Removed 1 passkey of ada@example.com.", console.Output);
+            Assert.Equal(2, console.HiddenQuestions);
+            Assert.Equal(1, console.ShownQuestions);
         }
 
         [Theory]
@@ -230,7 +240,8 @@ namespace Ordning.Server.Tests.Commands
             int status = await Command(console).RunAsync(new ResetPasswordArguments("ada@example.com"));
 
             Assert.Equal(UserCommand.Done, status);
-            Assert.Equal(3, console.Questions);
+            Assert.Equal(2, console.HiddenQuestions);
+            Assert.Equal(1, console.ShownQuestions);
             MockUsers.Verify(u => u.ResetPasswordAsync(account.Id, Password), Times.Once);
             MockPasskeys.Verify(p => p.RemoveAllAsync(It.IsAny<Guid>()), Times.Never);
         }
@@ -263,20 +274,6 @@ namespace Ordning.Server.Tests.Commands
 
             Assert.Equal(UserCommand.Refused, status);
             MockPasskeys.Verify(p => p.RemoveAllAsync(It.IsAny<Guid>()), Times.Never);
-        }
-
-        [Fact]
-        public async Task ResetPassword_SetsThePasswordThroughTheService()
-        {
-            User account = Account(new[] { UserRole.Write });
-            ScriptedConsole console = new ScriptedConsole(Password, Password);
-            MockUsers.Setup(u => u.GetUserByEmailAsync("ada@example.com")).ReturnsAsync(account);
-            MockUsers.Setup(u => u.ResetPasswordAsync(account.Id, Password)).Returns(Task.CompletedTask);
-
-            int status = await Command(console).RunAsync(new ResetPasswordArguments("ada@example.com"));
-
-            Assert.Equal(UserCommand.Done, status);
-            MockUsers.Verify(u => u.ResetPasswordAsync(account.Id, Password), Times.Once);
         }
 
         [Fact]
@@ -346,6 +343,18 @@ namespace Ordning.Server.Tests.Commands
 
             Assert.Equal(UserCommand.Refused, status);
             Assert.Contains("This is the only admin; make someone else an admin first. Nothing changed.", console.Errors);
+        }
+
+        [Fact]
+        public async Task SetRoles_WhenNoAccountHasTheEmail_IsRefused()
+        {
+            ScriptedConsole console = new ScriptedConsole();
+
+            int status = await Command(console).RunAsync(new SetRolesArguments("ada@example.com", "write"));
+
+            Assert.Equal(UserCommand.Refused, status);
+            MockUsers.Verify(u => u.SetRolesAsync(It.IsAny<Guid>(), It.IsAny<IEnumerable<string>>()), Times.Never);
+            Assert.Contains("No account has the email ada@example.com. Nothing changed.", console.Errors);
         }
 
         [Fact]

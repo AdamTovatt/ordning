@@ -1,5 +1,5 @@
 import { useSyncExternalStore, type ReactNode } from 'react';
-import { signIn, signOut } from '../services/authService';
+import { signOut } from '../services/authService';
 import { hasSession, subscribeToSession } from '../services/session';
 import { AuthContext } from './authContextValue';
 
@@ -15,7 +15,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const isAuthenticated = useSyncExternalStore(subscribeToSession, hasSession);
 
   return (
-    <AuthContext.Provider value={{ isAuthenticated, signIn, signOut: signOutInBackground }}>
+    <AuthContext.Provider value={{ isAuthenticated, signOut: signOutInBackground }}>
       {children}
     </AuthContext.Provider>
   );

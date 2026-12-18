@@ -9,10 +9,11 @@ namespace Ordning.Server.Users.Services
     /// The one rule for whether a session still stands, run on every request with an access token
     /// (<see cref="CurrentUserTokenValidation"/>) and on every refresh (<see cref="UserSessionRefreshResolver"/>),
     /// so both refuse the same sessions. A session stands while its account exists, its refresh-token family has
-    /// not been invalidated, and the passkey it was started with, if any, is still the account's. Invalidating
-    /// the family is the one way a session is ended: a sign-out ends the caller's, a password change every other
-    /// one of the account's, and a reset all of them, each at its next request. A standing session gets the roles
-    /// the account holds now, so a role change takes effect at the next request too.
+    /// not been invalidated, and the passkey it was started with, if any, is still the account's. A sign-out, a
+    /// password change and a reset end sessions by invalidating their families: the caller's, every other one of
+    /// the account's, and all of them. Removing a passkey ends the sessions it started without touching a family.
+    /// Each ends at its next request. A standing session gets the roles the account holds now, so a role change
+    /// takes effect at the next request too.
     /// </summary>
     public sealed class UserSessionCheck
     {
@@ -69,7 +70,7 @@ namespace Ordning.Server.Users.Services
                 return null;
             }
 
-            SessionCredential credential = UserSessions.CredentialOf(claims);
+            SessionCredential credential = SessionPasskeyClaim.Of(claims);
             if (credential.Kind == SessionCredentialKind.Unreadable)
             {
                 return null;

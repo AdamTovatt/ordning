@@ -54,6 +54,22 @@ namespace Ordning.Server.Tests.Endpoints
         }
 
         [Fact]
+        public async Task GetAllUsers_WhenAdminIsTakenMidSession_IsForbiddenOnTheNextRequest_AndIsAdminSaysSo()
+        {
+            // The token was issued with admin; the request must go by the roles the account holds now.
+            User ada = await CreateAccountAsync("ada@example.com", new[] { UserRole.Admin, UserRole.Write });
+            await CreateAccountAsync("bea@example.com", new[] { UserRole.Admin });
+            AuthResponse session = await SignInAsync(ada.Email);
+            Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Get, "/api/User", session.Token)).StatusCode);
+            Assert.True(await IsAdminAsync(session.Token));
+
+            await UseUsersAsync(users => users.SetRolesAsync(ada.Id, new[] { UserRole.Write }));
+
+            Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(HttpMethod.Get, "/api/User", session.Token)).StatusCode);
+            Assert.False(await IsAdminAsync(session.Token));
+        }
+
+        [Fact]
         public async Task Refresh_AfterARoleChange_PutsTheCurrentRolesOnTheNewToken()
         {
             User ada = await CreateAccountAsync("ada@example.com", new[] { UserRole.Write });
@@ -131,6 +147,13 @@ namespace Ordning.Server.Tests.Endpoints
             // The browser takes a 401 as its session's end only with this challenge (authFetch.ts).
             Assert.Equal("Bearer", Assert.Single(response.Headers.WwwAuthenticate).Scheme);
             Assert.Equal(HttpStatusCode.Unauthorized, (await PostRefreshAsync(session.RefreshToken!)).StatusCode);
+        }
+
+        private async Task<bool> IsAdminAsync(string accessToken)
+        {
+            HttpResponseMessage response = await SendAsync(HttpMethod.Get, "/api/User/is-admin", accessToken);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            return await response.Content.ReadFromJsonAsync<bool>();
         }
     }
 }

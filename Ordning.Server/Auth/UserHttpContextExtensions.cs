@@ -40,5 +40,16 @@ namespace Ordning.Server.Auth
         {
             return SessionFamilyClaim.Of(httpContext.User.Claims) ?? throw new AuthenticatedUserException("Missing session family.");
         }
+
+        /// <summary>
+        /// The passkey the signed-in user's session was started with, from the access token. The session check
+        /// lets through only a token whose passkey claim names a passkey of the account, or none.
+        /// </summary>
+        /// <param name="httpContext">The request.</param>
+        /// <returns>The passkey's id; null for a session started with the password.</returns>
+        public static Guid? GetSessionPasskeyId(this HttpContext httpContext)
+        {
+            return SessionPasskeyClaim.Of(httpContext.User.Claims).PasskeyId;
+        }
     }
 }

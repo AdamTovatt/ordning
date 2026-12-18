@@ -90,11 +90,33 @@ namespace Ordning.Server.Tests.Repositories
         }
 
         [Fact]
-        public async Task UpdatePasswordHashAsync_WhenAccountHasNoPasswordLogin_ReturnsFalse()
+        public async Task UpdatePasswordHashAsync_WhenNoSuchAccount_ReturnsFalse()
         {
             bool updated = await Repository.UpdatePasswordHashAsync(Guid.NewGuid(), "new-hash");
 
             Assert.False(updated);
+        }
+
+        [Fact]
+        public async Task UpdatePasswordHashAsync_WhenTheAccountsOnlyLoginIsAnotherProvider_ReturnsFalseAndLeavesIt()
+        {
+            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            {
+                User account = await CreateAccountAsync("ada@example.com", "Ada", Array.Empty<string>(), session);
+                await session.Connection.ExecuteAsync(
+                    "INSERT INTO user_login (user_id, provider, provider_user_id, credential) VALUES (@id, 'elsewhere', 'ada', 'their-credential')",
+                    new { id = account.Id },
+                    session.Transaction);
+
+                bool updated = await Repository.UpdatePasswordHashAsync(account.Id, "new-hash", session);
+
+                Assert.False(updated);
+                string credential = await session.Connection.QuerySingleAsync<string>(
+                    "SELECT credential FROM user_login WHERE user_id = @id",
+                    new { id = account.Id },
+                    session.Transaction);
+                Assert.Equal("their-credential", credential);
+            }
         }
     }
 }

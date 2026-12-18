@@ -7,32 +7,32 @@ namespace Ordning.Server.Users.Repositories
     /// </summary>
     public class PasskeyDbModel
     {
-        /// <summary>Gets or sets the passkey's id.</summary>
-        public Guid Id { get; set; }
+        /// <summary>Gets the passkey's id.</summary>
+        public required Guid Id { get; init; }
 
-        /// <summary>Gets or sets the id of the account it signs in.</summary>
-        public Guid UserId { get; set; }
+        /// <summary>Gets the id of the account it signs in.</summary>
+        public required Guid UserId { get; init; }
 
-        /// <summary>Gets or sets the credential id, canonical base64url.</summary>
-        public string CredentialId { get; set; } = string.Empty;
+        /// <summary>Gets the credential id, canonical base64url.</summary>
+        public required string CredentialId { get; init; }
 
-        /// <summary>Gets or sets the COSE public key, canonical base64url.</summary>
-        public string PublicKey { get; set; } = string.Empty;
+        /// <summary>Gets the COSE public key, canonical base64url.</summary>
+        public required string PublicKey { get; init; }
 
-        /// <summary>Gets or sets the signature counter, an unsigned 32-bit number kept in a signed 64-bit column.</summary>
-        public long SignCount { get; set; }
+        /// <summary>Gets the signature counter, an unsigned 32-bit number kept in a signed 64-bit column.</summary>
+        public required long SignCount { get; init; }
 
-        /// <summary>Gets or sets the transports the browser reported; null when it reported none.</summary>
-        public string[]? Transports { get; set; }
+        /// <summary>Gets the transports the browser reported; null when it reported none.</summary>
+        public required string[]? Transports { get; init; }
 
-        /// <summary>Gets or sets what its owner calls it.</summary>
-        public string Name { get; set; } = string.Empty;
+        /// <summary>Gets what its owner calls it.</summary>
+        public required string Name { get; init; }
 
-        /// <summary>Gets or sets when it was added, in UTC.</summary>
-        public DateTime CreatedAt { get; set; }
+        /// <summary>Gets when it was added, in UTC.</summary>
+        public required DateTime CreatedAt { get; init; }
 
-        /// <summary>Gets or sets when it last signed in, in UTC; null until it has.</summary>
-        public DateTime? LastUsedAt { get; set; }
+        /// <summary>Gets when it last signed in, in UTC; null until it has.</summary>
+        public required DateTime? LastUsedAt { get; init; }
 
         /// <summary>
         /// The passkey the row holds.

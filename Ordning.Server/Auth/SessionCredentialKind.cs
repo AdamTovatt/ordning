@@ -1,7 +1,7 @@
-namespace Ordning.Server.Users.Services
+namespace Ordning.Server.Auth
 {
     /// <summary>
-    /// What a session's claims say it was started with (<see cref="UserSessions.CredentialOf"/>).
+    /// What a session's claims say it was started with (<see cref="SessionPasskeyClaim.Of"/>).
     /// </summary>
     public enum SessionCredentialKind
     {

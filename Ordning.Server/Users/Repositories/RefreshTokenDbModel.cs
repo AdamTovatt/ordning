@@ -7,35 +7,35 @@ namespace Ordning.Server.Users.Repositories
     /// </summary>
     public class RefreshTokenDbModel
     {
-        /// <summary>Gets or sets the hash the token is stored under.</summary>
-        public string TokenHash { get; set; } = string.Empty;
+        /// <summary>Gets the hash the token is stored under.</summary>
+        public required string TokenHash { get; init; }
 
-        /// <summary>Gets or sets the subject of the session the token renews.</summary>
-        public string Subject { get; set; } = string.Empty;
+        /// <summary>Gets the subject of the session the token renews.</summary>
+        public required string Subject { get; init; }
 
-        /// <summary>Gets or sets the kind of authentication the session began with.</summary>
-        public string AuthType { get; set; } = string.Empty;
+        /// <summary>Gets the kind of authentication the session began with.</summary>
+        public required string AuthType { get; init; }
 
-        /// <summary>Gets or sets the token's family: one session, from sign-in on.</summary>
-        public string FamilyId { get; set; } = string.Empty;
+        /// <summary>Gets the token's family: one session, from sign-in on.</summary>
+        public required string FamilyId { get; init; }
 
-        /// <summary>Gets or sets when the token was issued, in UTC.</summary>
-        public DateTime CreatedAt { get; set; }
+        /// <summary>Gets when the token was issued, in UTC.</summary>
+        public required DateTime CreatedAt { get; init; }
 
-        /// <summary>Gets or sets when the token expires, in UTC.</summary>
-        public DateTime ExpiresAt { get; set; }
+        /// <summary>Gets when the token expires, in UTC.</summary>
+        public required DateTime ExpiresAt { get; init; }
 
-        /// <summary>Gets or sets when the token was spent, in UTC; null if not yet.</summary>
-        public DateTime? ConsumedAt { get; set; }
+        /// <summary>Gets when the token was spent, in UTC; null if not yet.</summary>
+        public required DateTime? ConsumedAt { get; init; }
 
-        /// <summary>Gets or sets whether the token's family was ended.</summary>
-        public bool IsInvalidated { get; set; }
+        /// <summary>Gets whether the token's family was ended.</summary>
+        public required bool IsInvalidated { get; init; }
 
-        /// <summary>Gets or sets the claims a refresh carries into the next access token, serialised.</summary>
-        public string? SerializedClaims { get; set; }
+        /// <summary>Gets the claims a refresh carries into the next access token, serialised.</summary>
+        public required string? SerializedClaims { get; init; }
 
-        /// <summary>Gets or sets the roles stored with the token, serialised.</summary>
-        public string? SerializedRoles { get; set; }
+        /// <summary>Gets the roles stored with the token, serialised.</summary>
+        public required string? SerializedRoles { get; init; }
 
         /// <summary>
         /// The stored token the row holds.

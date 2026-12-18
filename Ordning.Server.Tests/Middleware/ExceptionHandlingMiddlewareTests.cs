@@ -1,5 +1,6 @@
 using System.Net;
 using System.Security.Claims;
+using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;
 using Ordning.Server.Auth;
@@ -14,14 +15,27 @@ namespace Ordning.Server.Tests.Middleware
     /// </summary>
     public class ExceptionHandlingMiddlewareTests
     {
-        [Fact]
-        public async Task InvokeAsync_WhenAValueIsRefused_Answers400WithItsMessage()
+        public static TheoryData<UserRefusalException, HttpStatusCode> Refusals { get; } = new TheoryData<UserRefusalException, HttpStatusCode>
         {
-            HttpContext context = await AnswerAsync(new InvalidUserInputException("A display name is required."));
+            { new InvalidUserInputException("A display name is required."), HttpStatusCode.BadRequest },
+            { new UserNotFoundException(), HttpStatusCode.NotFound },
+            { new PasskeyNotFoundException(), HttpStatusCode.NotFound },
+            { new DuplicateEmailException("ada@example.com"), HttpStatusCode.Conflict },
+            { new LastAdminException(), HttpStatusCode.Conflict },
+        };
 
-            Assert.Equal((int)HttpStatusCode.BadRequest, context.Response.StatusCode);
+        [Theory]
+        [MemberData(nameof(Refusals))]
+        public async Task InvokeAsync_WhenTheServicesRefuse_AnswersTheStatusOfTheKindWithTheMessage(UserRefusalException refusal, HttpStatusCode expected)
+        {
+            HttpContext context = await AnswerAsync(refusal);
+
+            Assert.Equal((int)expected, context.Response.StatusCode);
             context.Response.Body.Position = 0;
-            Assert.Equal("{\"message\":\"A display name is required.\"}", await new StreamReader(context.Response.Body).ReadToEndAsync());
+            using (JsonDocument body = await JsonDocument.ParseAsync(context.Response.Body))
+            {
+                Assert.Equal(refusal.Message, body.RootElement.GetProperty("message").GetString());
+            }
         }
 
         [Fact]
@@ -49,30 +63,6 @@ namespace Ordning.Server.Tests.Middleware
 
             Assert.Equal((int)HttpStatusCode.Unauthorized, context.Response.StatusCode);
             Assert.False(context.Response.Headers.ContainsKey("WWW-Authenticate"));
-        }
-
-        [Fact]
-        public async Task InvokeAsync_WhenTheAccountHasNoSuchPasskey_Answers404()
-        {
-            HttpContext context = await AnswerAsync(new PasskeyNotFoundException());
-
-            Assert.Equal((int)HttpStatusCode.NotFound, context.Response.StatusCode);
-        }
-
-        [Fact]
-        public async Task InvokeAsync_WhenTheEmailIsTaken_Answers409()
-        {
-            HttpContext context = await AnswerAsync(new DuplicateEmailException("ada@example.com"));
-
-            Assert.Equal((int)HttpStatusCode.Conflict, context.Response.StatusCode);
-        }
-
-        [Fact]
-        public async Task InvokeAsync_WhenItWouldRemoveTheLastAdmin_Answers409()
-        {
-            HttpContext context = await AnswerAsync(new LastAdminException());
-
-            Assert.Equal((int)HttpStatusCode.Conflict, context.Response.StatusCode);
         }
 
         private static async Task<HttpContext> AnswerAsync(Exception exception)

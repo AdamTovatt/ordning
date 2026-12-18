@@ -45,7 +45,7 @@ namespace Ordning.Server.Users.Controllers
                 Passkeys = await _passkeys.ListAsync(HttpContext.GetUserGuid()),
 
                 // The session check let this request through, so a passkey claim names a passkey of the account.
-                SessionPasskeyId = UserSessions.CredentialOf(User.Claims).PasskeyId,
+                SessionPasskeyId = HttpContext.GetSessionPasskeyId(),
             });
         }
 

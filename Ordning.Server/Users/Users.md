@@ -41,7 +41,7 @@ with its first refresh token (30 days) and access token (1 hour). Each device si
 its own. A refresh (`/api/auth/refresh`) consumes its refresh token and issues the next one in the same
 family. Sending a consumed one again invalidates the family, since only a copied token is used twice.
 `RefreshTokenStore` keeps the tokens in `refresh_token`, and `RefreshTokenSweep` deletes the expired
-ones as the server starts and every hour after.
+ones every hour, the first an hour after the server starts.
 
 A session stands while three things hold (`UserSessionCheck`):
 
@@ -109,7 +109,9 @@ signed-in account that is gone is no refusal: its session has ended, and the req
   signed-in account that is gone (`AuthenticatedUserException`). A sign-in or a refresh that succeeds clears
   the count.
 - The rate limits ([RateLimiting.md](../RateLimiting/RateLimiting.md)): the passkey sign-in, changing a
-  password, beginning and finishing adding a passkey, and making an account are in the strict tier.
+  password, beginning and finishing adding a passkey, and making an account are in the strict tier, whose
+  30 requests a minute are one window per caller across every endpoint in it, the items' and locations'
+  too.
   EasyReasy.Auth's own `/api/auth/login`, `/api/auth/refresh` and `/api/auth/logout` carry no policy, so
   only the global limit of 100 requests a minute applies to them.
 - The sign-in delay tells callers apart by address. The rate limits count a signed-in caller against their
@@ -142,6 +144,10 @@ the passkeys and runs the ceremonies; EasyReasy.Auth verifies the browser's answ
   (`services/passkeySignInFlow.ts`).
 - **Removing one** stops it signing in and ends every session it started. The passkey list names the one
   this session signed in with, and the page warns before removing it and signs the browser out after.
+- **A password change keeps them.** It ends the account's other sessions, but a passkey added by whoever knew
+  the old password would still sign them in. So once the password is changed, the Account page names the
+  passkeys that still sign in, and the passkey list is where to remove one. `--reset-password` asks instead
+  ([below](#the-user-commands)).
 - **Ceremonies** (`PasskeyChallenges`) last 5 minutes, as the options tell the browser. The server holds
   nothing while one is under way: its challenge, its end and the account adding a passkey (no one, for a
   sign-in) are sealed into the ceremony id with EasyReasy.Auth's `JsonSealer`. A ceremony is spent once an
@@ -175,10 +181,3 @@ name one, before anything of the web host is made. How to run them, here and on 
   printed and nothing changed; 2 for wrong arguments, with the usage printed, or for no
   `DATABASE_CONNECTION_STRING`, naming it. A database that cannot be reached fails the run with its
   exception.
-
-## Upgrading from `auth_user`
-
-Migration 005 drops the `auth_user` table without copying it: EasyReasy.Auth does not verify its password
-hashes, and no other table references its rows. On a database from before it, no one can sign in until
-`--create-user` makes the accounts again. Each person then changes their password and adds their passkeys
-from the Account page.

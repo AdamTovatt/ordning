@@ -7,11 +7,11 @@ namespace Ordning.Server.Users.Repositories
     /// </summary>
     public class UserSessionStateDbModel
     {
-        /// <summary>Gets or sets the account's roles, the JSONB array as text.</summary>
-        public string RolesJson { get; set; } = "[]";
+        /// <summary>Gets the account's roles, the JSONB array as text.</summary>
+        public required string RolesJson { get; init; }
 
-        /// <summary>Gets or sets whether the session's passkey is no longer the account's, when one was asked about.</summary>
-        public bool SessionPasskeyRemoved { get; set; }
+        /// <summary>Gets whether the session's passkey is no longer the account's, when one was asked about.</summary>
+        public required bool SessionPasskeyRemoved { get; init; }
 
         /// <summary>
         /// The session state the row holds.

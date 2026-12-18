@@ -21,7 +21,11 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task StoreAsync_ThenGetByTokenHashAsync_ReadsItBack()
         {
-            StoredRefreshToken stored = RefreshToken("hash-1", "subject-1", "family-1");
+            StoredRefreshToken stored = RefreshToken(
+                "hash-1",
+                "subject-1",
+                "family-1",
+                serializedClaims: "[{\"type\":\"passkey_id\",\"value\":\"6f1c2a9e-0b7d-4c55-9a43-2e8f5d1b7c60\"}]");
 
             await Store.StoreAsync(stored);
             StoredRefreshToken? result = await Store.GetByTokenHashAsync("hash-1");

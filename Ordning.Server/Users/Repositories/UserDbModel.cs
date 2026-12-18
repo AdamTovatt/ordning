@@ -8,17 +8,17 @@ namespace Ordning.Server.Users.Repositories
     /// </summary>
     public class UserDbModel
     {
-        /// <summary>Gets or sets the account's id.</summary>
-        public Guid Id { get; set; }
+        /// <summary>Gets the account's id.</summary>
+        public required Guid Id { get; init; }
 
-        /// <summary>Gets or sets the account's email.</summary>
-        public string Email { get; set; } = string.Empty;
+        /// <summary>Gets the account's email.</summary>
+        public required string Email { get; init; }
 
-        /// <summary>Gets or sets the account's display name.</summary>
-        public string DisplayName { get; set; } = string.Empty;
+        /// <summary>Gets the account's display name.</summary>
+        public required string DisplayName { get; init; }
 
-        /// <summary>Gets or sets the account's roles, the JSONB array as text.</summary>
-        public string RolesJson { get; set; } = "[]";
+        /// <summary>Gets the account's roles, the JSONB array as text.</summary>
+        public required string RolesJson { get; init; }
 
         /// <summary>
         /// The columns a row is read from, named as its properties, for a query that reads <c>user_account</c>

@@ -4,13 +4,13 @@ using Ordning.Server.Users.Repositories;
 namespace Ordning.Server.Users.Services
 {
     /// <summary>
-    /// Deletes the refresh tokens that have expired, as the host starts and every <see cref="SweepInterval"/>
-    /// after, so the <c>refresh_token</c> table does not grow without bound. A failed sweep is logged and the
-    /// rows wait for the next one; an expired token is refused whether or not it has been swept.
+    /// Deletes the refresh tokens that have expired every <see cref="SweepInterval"/>, the first one interval
+    /// after the host starts, so the <c>refresh_token</c> table does not grow without bound. A failed sweep is
+    /// logged and the rows wait for the next one; an expired token is refused whether or not it has been swept.
     /// </summary>
     public sealed class RefreshTokenSweep : StoreSweep
     {
-        /// <summary>How often it sweeps after the first.</summary>
+        /// <summary>How often it sweeps, and how long after the host starts it first does.</summary>
         public static readonly TimeSpan SweepInterval = TimeSpan.FromHours(1);
 
         /// <summary>

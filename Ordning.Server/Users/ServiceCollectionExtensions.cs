@@ -32,9 +32,9 @@ namespace Ordning.Server.Users
             services.AddSingleton<DecoyPasswordHash>();
 
             // EasyReasy.Auth's defaults on purpose: 30-day refresh tokens, 1-hour access tokens, and one token
-            // family per device, so a phone and a laptop are signed in at once. Ending a session invalidates its
-            // family (UserSessionCheck): a sign-out through EasyReasy.Auth's own endpoint, a password change or
-            // reset through IUserSessionStore.
+            // family per device, so a phone and a laptop are signed in at once. A sign-out, a password change and a
+            // reset end sessions by invalidating their families (UserSessionCheck): a sign-out through
+            // EasyReasy.Auth's own endpoint, a password change or reset through IUserSessionStore.
             services.AddRefreshTokenService<RefreshTokenStore>();
             services.AddScoped<IUserSessionStore, RefreshTokenStore>();
 

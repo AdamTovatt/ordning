@@ -2,7 +2,6 @@ import { createContext } from 'react';
 
 export interface AuthContextType {
   isAuthenticated: boolean;
-  signIn: (email: string, password: string) => Promise<void>;
   signOut: () => void;
 }
 
