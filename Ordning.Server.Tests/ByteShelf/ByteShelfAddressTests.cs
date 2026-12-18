@@ -31,7 +31,7 @@ namespace Ordning.Server.Tests.ByteShelf
         public void Parse_WhenNoHttpUrl_ThrowsNamingTheVariable(string value)
         {
             // Act
-            FormatException exception = Assert.Throws<FormatException>(() => ByteShelfAddress.Parse(value));
+            ArgumentException exception = Assert.Throws<ArgumentException>(() => ByteShelfAddress.Parse(value));
 
             // Assert
             Assert.Contains("BYTESHELF_URL", exception.Message);

@@ -16,7 +16,6 @@ namespace Ordning.Server.Items.Photos
 
         private readonly IItemPhotoStore _photoStore;
         private readonly IItemRepository _itemRepository;
-        private readonly TimeProvider _timeProvider;
         private readonly ILogger<ItemPhotoSweep> _logger;
 
         /// <summary>
@@ -24,24 +23,23 @@ namespace Ordning.Server.Items.Photos
         /// </summary>
         /// <param name="photoStore">Where the items' photos are kept.</param>
         /// <param name="itemRepository">The items' rows, which name the photos the items have.</param>
-        /// <param name="timeProvider">The clock a file's age is measured by.</param>
         /// <param name="logger">The logger.</param>
-        public ItemPhotoSweep(IItemPhotoStore photoStore, IItemRepository itemRepository, TimeProvider timeProvider, ILogger<ItemPhotoSweep> logger)
+        public ItemPhotoSweep(IItemPhotoStore photoStore, IItemRepository itemRepository, ILogger<ItemPhotoSweep> logger)
         {
             _photoStore = photoStore;
             _itemRepository = itemRepository;
-            _timeProvider = timeProvider;
             _logger = logger;
         }
 
         /// <inheritdoc />
-        public async Task SweepAsync(CancellationToken cancellationToken)
+        public async Task SweepAsync(DateTimeOffset now, CancellationToken cancellationToken)
         {
+            DateTimeOffset storedBefore = now - MinimumAge;
+
             // The files are listed before the rows are read, so a row that comes to name a listed file before the read is
             // seen naming it.
             IReadOnlyList<StoredPhotoFile> files = await _photoStore.ListAsync(cancellationToken);
             IReadOnlySet<Guid> namedFileIds = await _itemRepository.GetPhotoFileIdsAsync();
-            DateTimeOffset storedBefore = _timeProvider.GetUtcNow() - MinimumAge;
 
             int trashed = 0;
             int failed = 0;

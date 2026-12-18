@@ -12,6 +12,7 @@ using Ordning.Server.Items.Repositories;
 using Ordning.Server.Items.Services;
 using Ordning.Server.Locations.Repositories;
 using Ordning.Server.Tests.Photos;
+using Ordning.Server.Tests.TestUtilities;
 
 namespace Ordning.Server.Tests.Services
 {
@@ -24,7 +25,7 @@ namespace Ordning.Server.Tests.Services
         private readonly Guid _databaseId = Guid.NewGuid();
 
         private Mock<IItemRepository> MockItemRepository { get; } = new Mock<IItemRepository>(MockBehavior.Strict);
-        private PhotoUrlSigner Signer { get; } = new PhotoUrlSigner("a-photo-url-signing-key-for-the-tests-of-it", new FakeTimeProvider(new DateTimeOffset(2026, 12, 18, 13, 30, 0, TimeSpan.Zero)));
+        private PhotoUrlSigner Signer { get; } = new PhotoUrlSigner(TestPhotoSettings.PhotoUrlSigningKey, new FakeTimeProvider(new DateTimeOffset(2026, 12, 18, 13, 30, 0, TimeSpan.Zero)));
         private IShelfClient Shelf { get; set; } = null!;
         private ByteShelfItemPhotoStore Store { get; set; } = null!;
 

@@ -1,51 +1,31 @@
+using EasyReasy.Auth;
+
 namespace Ordning.Server.Items.Photos
 {
     /// <summary>
-    /// Runs <see cref="IItemPhotoSweep"/> once every <see cref="Interval"/>, each time in a scope of its own.
+    /// Runs <see cref="IItemPhotoSweep"/> every <see cref="SweepInterval"/>, the first one interval after the host starts,
+    /// so starting the server never calls ByteShelf. A failed sweep is logged and its files wait for the next one.
     /// </summary>
-    public sealed class ItemPhotoSweepScheduler : BackgroundService
+    public sealed class ItemPhotoSweepScheduler : StoreSweep
     {
-        /// <summary>
-        /// How long the scheduler waits before each sweep, the first one included.
-        /// </summary>
-        public static readonly TimeSpan Interval = TimeSpan.FromHours(1);
-
-        private readonly IServiceScopeFactory _scopeFactory;
-        private readonly TimeProvider _timeProvider;
-        private readonly ILogger<ItemPhotoSweepScheduler> _logger;
+        /// <summary>How often it sweeps, and how long after the host starts it first does.</summary>
+        public static readonly TimeSpan SweepInterval = TimeSpan.FromHours(1);
 
         /// <summary>
         /// Initializes a new instance of the <see cref="ItemPhotoSweepScheduler"/> class.
         /// </summary>
-        /// <param name="scopeFactory">Makes the scope each sweep runs in.</param>
-        /// <param name="timeProvider">The clock the sweeps are timed by.</param>
-        /// <param name="logger">The logger.</param>
+        /// <param name="scopeFactory">Creates the scope each sweep runs in.</param>
+        /// <param name="timeProvider">The clock the sweeps are timed by and the files' age is measured by.</param>
+        /// <param name="logger">Where a failed sweep is logged.</param>
         public ItemPhotoSweepScheduler(IServiceScopeFactory scopeFactory, TimeProvider timeProvider, ILogger<ItemPhotoSweepScheduler> logger)
+            : base(scopeFactory, SweepInterval, timeProvider, logger)
         {
-            _scopeFactory = scopeFactory;
-            _timeProvider = timeProvider;
-            _logger = logger;
         }
 
         /// <inheritdoc />
-        protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+        protected override Task SweepAsync(IServiceProvider services, DateTime now, CancellationToken cancellationToken)
         {
-            // The first sweep waits a whole interval too, so starting the server never calls ByteShelf.
-            using PeriodicTimer timer = new PeriodicTimer(Interval, _timeProvider);
-            while (await timer.WaitForNextTickAsync(stoppingToken))
-            {
-                try
-                {
-                    await using AsyncServiceScope scope = _scopeFactory.CreateAsyncScope();
-                    IItemPhotoSweep sweep = scope.ServiceProvider.GetRequiredService<IItemPhotoSweep>();
-                    await sweep.SweepAsync(stoppingToken);
-                }
-                catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
-                {
-                    // Caught, since a background service that ends in an exception stops the whole server.
-                    _logger.LogError(exception, "Sweeping the photo files no item has failed; the next sweep tries again in {Interval}.", Interval);
-                }
-            }
+            return services.GetRequiredService<IItemPhotoSweep>().SweepAsync(new DateTimeOffset(now, TimeSpan.Zero), cancellationToken);
         }
     }
 }

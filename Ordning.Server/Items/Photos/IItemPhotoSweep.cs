@@ -7,11 +7,12 @@ namespace Ordning.Server.Items.Photos
     public interface IItemPhotoSweep
     {
         /// <summary>
-        /// Moves to the store's trash every photo file that no item's row names and that was stored long enough ago that no
-        /// write still under way can be about to name it.
+        /// Moves to the store's trash every photo file that no item's row names and that was stored long enough before
+        /// <paramref name="now"/> that no write still under way can be about to name it.
         /// </summary>
+        /// <param name="now">The time the files' age is measured at.</param>
         /// <param name="cancellationToken">Cancels the sweep.</param>
         /// <exception cref="ByteShelf.ByteShelfUnavailableException">ByteShelf did not list the photo files.</exception>
-        Task SweepAsync(CancellationToken cancellationToken);
+        Task SweepAsync(DateTimeOffset now, CancellationToken cancellationToken);
     }
 }

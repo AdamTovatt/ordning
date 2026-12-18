@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
+import { messageOf } from '../services/apiClient';
 import { removeItemPhoto, setItemPhoto } from '../services/itemPhotos';
 import type { components } from '../types/api';
 
@@ -52,11 +53,7 @@ export function useItemPhoto(itemId: string | undefined, onItemChange: (item: It
       }
     } catch (error) {
       console.error('Failed to save photo:', error);
-      if (error instanceof Error) {
-        toast.error(error.message || 'Failed to save photo');
-      } else {
-        toast.error('Failed to save photo');
-      }
+      toast.error(messageOf(error, 'Failed to save photo'));
     } finally {
       setIsSaving(false);
     }
@@ -71,11 +68,7 @@ export function useItemPhoto(itemId: string | undefined, onItemChange: (item: It
       toast.success('Photo removed');
     } catch (error) {
       console.error('Failed to remove photo:', error);
-      if (error instanceof Error) {
-        toast.error(error.message || 'Failed to remove photo');
-      } else {
-        toast.error('Failed to remove photo');
-      }
+      toast.error(messageOf(error, 'Failed to remove photo'));
     } finally {
       setIsRemoving(false);
     }

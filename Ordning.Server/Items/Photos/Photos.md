@@ -23,7 +23,7 @@ An item has at most one photo, stored on the server's ByteShelf shelf (`ByteShel
 
 ## Collecting files no item has
 
-- `ItemPhotoSweepScheduler` runs `ItemPhotoSweep` once every `ItemPhotoSweepScheduler.Interval`, the first time one interval after the server starts, so starting the server never calls ByteShelf. The sweep is the only thing that deletes photo files.
+- `ItemPhotoSweepScheduler`, an EasyReasy.Auth `StoreSweep` as the refresh token sweep is, runs `ItemPhotoSweep` once every `ItemPhotoSweepScheduler.SweepInterval`, the first time one interval after the server starts, so starting the server never calls ByteShelf. The sweep is the only thing that deletes photo files.
 - A sweep lists every file in the database's own photo directory, then reads which files the items' rows name, and moves to the shelf's trash each file no row names that was stored at least `ItemPhotoSweep.MinimumAge` ago. Listing before reading means a row that names a listed file by the time of the read is seen naming it; the minimum age spares a file whose row update is still under way.
 - That covers every way a file is left behind: a replaced or removed photo, a deleted item's photo, a photo stored for an item deleted in the meantime, and one whose row update failed or never ran because the server stopped.
 - A file the sweep fails to delete is tried again by the next sweep, and a failed sweep by the next one. Neither stops the scheduler.

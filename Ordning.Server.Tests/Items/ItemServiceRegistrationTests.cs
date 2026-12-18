@@ -1,5 +1,4 @@
 using ByteShelfClient;
-using EasyReasy.EnvironmentVariables;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Ordning.Server.ByteShelf;
@@ -18,19 +17,21 @@ namespace Ordning.Server.Tests.Items
     /// </summary>
     public class ItemServiceRegistrationTests
     {
+        // A host that never resolves, so a service that connected while it was built would fail the test.
+        private const string UnreachableDatabase = "Host=database.invalid;Database=ordning";
+
         [Fact]
-        public async Task AddItemServices_WithAddByteShelf_ResolvesEveryItemService()
+        public void AddItemServices_WithAddByteShelf_ResolvesEveryItemService()
         {
-            // Arrange: the fixture loads the environment variables the registrations read.
-            await TestDatabaseManagerFixture.GetInstanceAsync();
+            // Arrange
             ServiceCollection services = new ServiceCollection();
             services.AddLogging();
-            services.AddDatabaseServices(EnvironmentVariables.DatabaseConnectionString.GetValue());
+            services.AddDatabaseServices(UnreachableDatabase);
             services.AddScoped<ILocationRepository, LocationRepository>();
 
             // Act
-            services.AddByteShelf();
-            services.AddItemServices();
+            services.AddByteShelf(TestPhotoSettings.ByteShelf);
+            services.AddItemServices(TestPhotoSettings.PhotoUrlSigningKey);
             using ServiceProvider provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
             using IServiceScope scope = provider.CreateScope();
 
@@ -38,7 +39,7 @@ namespace Ordning.Server.Tests.Items
             Assert.IsType<ItemService>(scope.ServiceProvider.GetRequiredService<IItemService>());
             Assert.IsType<PhotoUrlSigner>(provider.GetRequiredService<IPhotoUrlSigner>());
             Assert.IsType<ByteShelfItemPhotoStore>(scope.ServiceProvider.GetRequiredService<IItemPhotoStore>());
-            Assert.Equal(EnvironmentVariables.ByteShelfShelf.GetValue(), provider.GetRequiredService<IShelfClient>().Name);
+            Assert.Equal(TestPhotoSettings.ByteShelf.Shelf, provider.GetRequiredService<IShelfClient>().Name);
             Assert.IsType<ItemPhotoSweep>(scope.ServiceProvider.GetRequiredService<IItemPhotoSweep>());
             Assert.Contains(provider.GetServices<IHostedService>(), service => service is ItemPhotoSweepScheduler);
         }

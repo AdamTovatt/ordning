@@ -43,8 +43,8 @@ namespace Ordning.Server.Hosting
             services.AddUserServices(settings.JwtSecret, settings.AppBaseUrl);
             services.AddScoped<ILocationRepository, LocationRepository>();
             services.AddScoped<ILocationService, LocationService>();
-            services.AddByteShelf();
-            services.AddItemServices();
+            services.AddByteShelf(settings.ByteShelf);
+            services.AddItemServices(settings.PhotoUrlSigningKey);
 
             services.AddRateLimiting();
             return services;

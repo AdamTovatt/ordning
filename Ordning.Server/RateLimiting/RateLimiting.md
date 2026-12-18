@@ -8,7 +8,7 @@ Rate limiting middleware configured per user to prevent abuse and ensure fair re
 - `RateLimitPolicies.Strict`: 30 requests per minute per user
 - `RateLimitPolicies.VeryStrict`: 10 requests per minute per user
 - `RateLimitPolicies.Lenient`: 120 requests per minute per user
-- `RateLimitPolicies.Photos`: 1000 requests per minute per user, for serving item photos. A photo request carries no JWT, so its counter is its client address's. The endpoint that serves them is also marked `[SkipGlobalRateLimit]`, so a list full of thumbnails cannot use up the global limit every other request counts against
+- `RateLimitPolicies.Photos`: 1000 requests per minute per client address, for serving item photos: a photo request carries no JWT, so no user is known to count it by. The endpoint that serves them is also marked `[SkipGlobalRateLimit]`, so a list full of thumbnails cannot use up the global limit every other request counts against
 
 ## Usage
 

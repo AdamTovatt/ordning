@@ -26,7 +26,7 @@ namespace Ordning.Server.RateLimiting
         public const string Lenient = "lenient";
 
         /// <summary>
-        /// Photos policy: 1000 requests per minute per user, for serving item photos.
+        /// Photos policy: 1000 requests per minute per client address, for serving item photos.
         /// </summary>
         public const string Photos = "photos";
     }

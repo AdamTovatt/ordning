@@ -23,14 +23,14 @@ namespace Ordning.Server.ByteShelf
         /// </summary>
         /// <param name="value">The value of <see cref="EnvironmentVariables.ByteShelfKey"/>.</param>
         /// <returns>The key.</returns>
-        /// <exception cref="FormatException">It is not one; the message names the variable, never the value.</exception>
+        /// <exception cref="ArgumentException">It is not one; the message names the variable, never the value.</exception>
         public static ByteShelfKey Parse(string value)
         {
             ArgumentNullException.ThrowIfNull(value);
 
             if (!value.StartsWith(ShelfKeys.SecretPrefix, StringComparison.Ordinal) || value.Length == ShelfKeys.SecretPrefix.Length || value.Any(char.IsWhiteSpace))
             {
-                throw new FormatException($"{EnvironmentVariables.ByteShelfKey.Name} holds no ByteShelf key: one word, starting {ShelfKeys.SecretPrefix}.");
+                throw new ArgumentException($"{EnvironmentVariables.ByteShelfKey.Name} holds no ByteShelf key: one word, starting {ShelfKeys.SecretPrefix}.");
             }
 
             return new ByteShelfKey(value);

@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Time.Testing;
 using Ordning.Server.Items.Models;
 using Ordning.Server.Items.Photos;
+using Ordning.Server.Tests.TestUtilities;
 using static Ordning.Server.Tests.Photos.TestPhotoLinks;
 
 namespace Ordning.Server.Tests.Photos
@@ -10,8 +11,6 @@ namespace Ordning.Server.Tests.Photos
     /// </summary>
     public class PhotoUrlSignerTests
     {
-        private const string SigningKey = "a-photo-url-signing-key-for-the-tests-of-it";
-
         private static readonly DateTimeOffset IssuedAt = new DateTimeOffset(2026, 12, 18, 13, 30, 0, TimeSpan.Zero);
 
         private FakeTimeProvider TimeProvider { get; } = new FakeTimeProvider(IssuedAt);
@@ -19,7 +18,7 @@ namespace Ordning.Server.Tests.Photos
 
         public PhotoUrlSignerTests()
         {
-            Signer = new PhotoUrlSigner(SigningKey, TimeProvider);
+            Signer = new PhotoUrlSigner(TestPhotoSettings.PhotoUrlSigningKey, TimeProvider);
         }
 
         [Fact]
@@ -64,7 +63,7 @@ namespace Ordning.Server.Tests.Photos
             Guid itemId = Guid.NewGuid();
             Guid fileId = Guid.NewGuid();
             FakeTimeProvider timeProvider = new FakeTimeProvider(new DateTimeOffset(2026, 12, 18, 0, 0, 0, TimeSpan.Zero));
-            PhotoUrlSigner signer = new PhotoUrlSigner(SigningKey, timeProvider);
+            PhotoUrlSigner signer = new PhotoUrlSigner(TestPhotoSettings.PhotoUrlSigningKey, timeProvider);
             ItemPhoto atStartOfDay = signer.Issue(itemId, fileId);
 
             // Act
