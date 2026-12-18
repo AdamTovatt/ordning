@@ -30,7 +30,7 @@ public class MyController : ControllerBase
 
 - Rate limits are partitioned by user identity (authenticated users) or IP address (anonymous users), in `RateLimitCaller`
 - Each user gets their own rate limit counter, for every policy and for the global limiter
-- The limiter runs after authentication (`Hosting/WebHostSetup.cs`), so a signed-in caller is known
-- Behind the reverse proxies in `TRUSTED_PROXY_ADDRESSES`, the IP address is the client's own (`Hosting/TrustedProxies.cs`)
+- The limiter runs after authentication (`Hosting/WebHostSetup`), so a signed-in caller is known
+- Behind the reverse proxies in `TRUSTED_PROXY_ADDRESSES`, the IP address is the client's own (`Hosting/TrustedProxies`)
 - When a limit is exceeded, requests return HTTP 429 (Too Many Requests)
 - A global limiter (100 requests/minute) applies as a fallback to all endpoints
