@@ -1,6 +1,7 @@
 using EasyReasy.Auth;
 using Microsoft.AspNetCore.Http;
 using Ordning.Server.Auth;
+using Ordning.Server.ByteShelf;
 using Ordning.Server.Database;
 using Ordning.Server.Users.Exceptions;
 using System.Net;
@@ -37,8 +38,14 @@ namespace Ordning.Server.Middleware
             {
                 await _next(context);
             }
-            catch (Exception ex)
+            catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
             {
+                // The caller went away, as a browser does with the photos of a page it leaves; there is no one to answer.
+            }
+            catch (Exception ex) when (!context.Response.HasStarted)
+            {
+                // Once the response has started, as a photo's has while it streams, its status can no longer change: the
+                // exception goes on to Kestrel, which logs it and cuts the response off.
                 await HandleExceptionAsync(context, ex);
             }
         }
@@ -88,6 +95,12 @@ namespace Ordning.Server.Middleware
                     statusCode = HttpStatusCode.BadRequest;
                     message = opEx.Message;
                     _logger.LogWarning(exception, "Invalid operation: {Message}", opEx.Message);
+                    break;
+
+                case ByteShelfUnavailableException byteShelfEx:
+                    statusCode = HttpStatusCode.BadGateway;
+                    message = "The photo store did not answer. Please try again later.";
+                    _logger.LogError(exception, "ByteShelf unavailable: {Message}", byteShelfEx.Message);
                     break;
 
                 default:

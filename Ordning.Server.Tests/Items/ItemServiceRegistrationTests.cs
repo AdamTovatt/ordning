@@ -1,0 +1,43 @@
+using ByteShelfClient;
+using EasyReasy.EnvironmentVariables;
+using Microsoft.Extensions.DependencyInjection;
+using Ordning.Server.ByteShelf;
+using Ordning.Server.Database;
+using Ordning.Server.Items;
+using Ordning.Server.Items.Photos;
+using Ordning.Server.Items.Services;
+using Ordning.Server.Locations.Repositories;
+using Ordning.Server.Tests.TestUtilities;
+
+namespace Ordning.Server.Tests.Items
+{
+    /// <summary>
+    /// Tests that the items domain's registrations build, factory lambdas included, which the container's own validation
+    /// does not run.
+    /// </summary>
+    public class ItemServiceRegistrationTests
+    {
+        [Fact]
+        public async Task AddItemServices_WithAddByteShelf_ResolvesEveryItemService()
+        {
+            // Arrange: the fixture loads the environment variables the registrations read.
+            await TestDatabaseManagerFixture.GetInstanceAsync();
+            ServiceCollection services = new ServiceCollection();
+            services.AddLogging();
+            services.AddDatabaseServices(EnvironmentVariables.DatabaseConnectionString.GetValue());
+            services.AddScoped<ILocationRepository, LocationRepository>();
+
+            // Act
+            services.AddByteShelf();
+            services.AddItemServices();
+            using ServiceProvider provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
+            using IServiceScope scope = provider.CreateScope();
+
+            // Assert
+            Assert.IsType<ItemService>(scope.ServiceProvider.GetRequiredService<IItemService>());
+            Assert.IsType<PhotoUrlSigner>(provider.GetRequiredService<IPhotoUrlSigner>());
+            Assert.IsType<ByteShelfItemPhotoStore>(provider.GetRequiredService<IItemPhotoStore>());
+            Assert.Equal(EnvironmentVariables.ByteShelfShelf.GetValue(), provider.GetRequiredService<IShelfClient>().Name);
+        }
+    }
+}

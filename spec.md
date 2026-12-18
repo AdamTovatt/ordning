@@ -25,6 +25,7 @@
 * Search location by name 
 * Two roles: `write` to change items and locations, `admin` to manage accounts; a signed-in account without a role can look but not change
 * Sign in with a passkey as well as a password
+* A photo for an item, kept on ByteShelf
 
 ---
 
@@ -40,7 +41,6 @@
 ## **Won’t have (for now)**
 
 * Separate history table for item movements (with timestamps)
-* Images for items
 * Advanced location hierarchy
 * Automations or smart suggestions
 * Barcodes / QR codes

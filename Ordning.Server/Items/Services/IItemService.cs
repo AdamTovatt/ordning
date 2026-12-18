@@ -1,4 +1,5 @@
 using Ordning.Server.Items.Models;
+using Ordning.Server.Items.Photos;
 
 namespace Ordning.Server.Items.Services
 {
@@ -51,11 +52,39 @@ namespace Ordning.Server.Items.Services
         Task<Item> UpdateItemAsync(Guid id, string name, string? description = null, Dictionary<string, string>? properties = null);
 
         /// <summary>
-        /// Deletes an item from the system.
+        /// Deletes an item from the system, and then its photo, if it has one.
         /// </summary>
         /// <param name="id">The unique identifier of the item to delete.</param>
         /// <returns>True if the item was found and deleted; otherwise, false.</returns>
         Task<bool> DeleteItemAsync(Guid id);
+
+        /// <summary>
+        /// Sets an item's photo, replacing any it has. The photo is uploaded before the item's row is updated, so the row
+        /// never points at a file that was not stored. The previous photo's file is deleted last.
+        /// </summary>
+        /// <param name="id">The unique identifier of the item.</param>
+        /// <param name="content">The photo's bytes, read from the stream's current position to its end. The stream must be seekable.</param>
+        /// <param name="cancellationToken">Cancels the upload. Once the photo is stored, the row is updated even if the caller has gone.</param>
+        /// <returns>The item with its new photo, if it was found; otherwise, null.</returns>
+        /// <exception cref="ArgumentException">The photo is not a JPEG, PNG, WebP or HEIC/HEIF image.</exception>
+        /// <exception cref="ByteShelf.ByteShelfUnavailableException">ByteShelf did not store the photo.</exception>
+        Task<Item?> SetPhotoAsync(Guid id, Stream content, CancellationToken cancellationToken);
+
+        /// <summary>
+        /// Removes an item's photo: the item's row is cleared first, then the photo's file is deleted.
+        /// </summary>
+        /// <param name="id">The unique identifier of the item.</param>
+        /// <returns>The item without a photo, if it was found; otherwise, null.</returns>
+        Task<Item?> RemovePhotoAsync(Guid id);
+
+        /// <summary>
+        /// Opens the photo a signed link points at, if the server issued the link and the item still has that photo.
+        /// </summary>
+        /// <param name="link">What the request for the photo carries.</param>
+        /// <param name="cancellationToken">Cancels the request.</param>
+        /// <returns><see cref="PhotoReady"/>, <see cref="PhotoNotReady"/>, <see cref="PhotoMissing"/> or <see cref="PhotoLinkRefused"/>.</returns>
+        /// <exception cref="ByteShelf.ByteShelfUnavailableException">ByteShelf did not answer.</exception>
+        Task<PhotoReadResult> OpenPhotoAsync(SignedPhotoLink link, CancellationToken cancellationToken);
 
         /// <summary>
         /// Moves one or more items to a new location.

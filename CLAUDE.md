@@ -69,10 +69,11 @@ Ordning.Server --set-roles <email> <roles>     # comma-separated; "" clears them
 Ordning.sln
 ├── Ordning.Server/                  # ASP.NET Core 10.0 API
 │   ├── Auth/                        # Roles (UserRole) and what a request's token says (user, roles, session)
+│   ├── ByteShelf/                   # The ByteShelf shelf: address, key, HTTP client, IShelfClient
 │   ├── CommandLine/                 # Arguments and the terminal, for the user commands
 │   ├── Database/                    # Migrator, DI config
 │   ├── Hosting/                     # Web host settings, services and pipeline; APP_BASE_URL, trusted proxies
-│   ├── Items/                       # Items domain
+│   ├── Items/                       # Items domain (photos in Items/Photos, see Photos.md)
 │   ├── Locations/                   # Locations domain
 │   ├── Users/                       # Accounts, sessions, passkeys, user commands (see Users.md)
 │   ├── Middleware/                  # Exception handling middleware
@@ -176,8 +177,12 @@ Defined in `Ordning.Server/EnvironmentVariables.cs` with strong typing via EasyR
 | `DATABASE_CONNECTION_STRING` | The PostgreSQL connection string |
 | `TRUSTED_PROXY_ADDRESSES` | Comma-separated IP addresses of every proxy hop in front of Kestrel, loopback included. Only they may name the client in `X-Forwarded-For`, whose address the sign-in delay counts by, and so do the rate limits for a caller who is not signed in (`Hosting/TrustedProxies`) |
 | `APP_BASE_URL` | The public https origin, named by a domain; every passkey is bound to its host (`Hosting/AppBaseUrl`) |
+| `BYTESHELF_URL`, `BYTESHELF_SHELF`, `BYTESHELF_KEY` | The ByteShelf server, the shelf item photos are kept on, and a read-write key for it (`ByteShelf/`); the key is never logged |
+| `PHOTO_URL_SIGNING_KEY` | The secret photo URLs are signed with, so a browser can load a photo without a JWT; at least 32 characters |
 
-Local dev config: copy `Ordning.Server/Properties/launchSettings_git.json` → `launchSettings.json`. It sets all four, with `APP_BASE_URL` at the SpaProxy origin `https://localhost:55903`.
+Local dev config: copy `Ordning.Server/Properties/launchSettings_git.json` → `launchSettings.json`. It sets them all, with `APP_BASE_URL` at the SpaProxy origin `https://localhost:55903` and placeholders for `BYTESHELF_*`.
+
+Local development stores photos on its own ByteShelf shelf, `ordning-dev`, with its own key. On the dev machine its `BYTESHELF_*` values are in `~/.config/ordning-dev/byteshelf.env`; never commit the key. The placeholders let the server start, as codegen needs, but photo requests answer 502 until your `launchSettings.json` has the real values.
 
 ## Publishing
 

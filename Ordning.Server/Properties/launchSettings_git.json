@@ -13,7 +13,11 @@
         "JWT_SECRET": "ordning-jwt-secret-key-minimum-32-chars-long-for-security",
         "DATABASE_CONNECTION_STRING": "Host=localhost;Port=5432;Database=ordning_dev;Username=ordning_user;Password=ordning_password",
         "TRUSTED_PROXY_ADDRESSES": "127.0.0.1",
-        "APP_BASE_URL": "https://localhost:55903"
+        "APP_BASE_URL": "https://localhost:55903",
+        "BYTESHELF_URL": "https://byteshelf.example/",
+        "BYTESHELF_SHELF": "ordning-dev",
+        "BYTESHELF_KEY": "bsk_replace-with-the-ordning-dev-shelf-key",
+        "PHOTO_URL_SIGNING_KEY": "ordning-photo-url-signing-key-minimum-32-chars-long"
       }
     }
   }

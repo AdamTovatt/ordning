@@ -2,8 +2,10 @@ using System.Net;
 using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.Logging.Abstractions;
 using Ordning.Server.Auth;
+using Ordning.Server.ByteShelf;
 using Ordning.Server.Middleware;
 using Ordning.Server.Users.Exceptions;
 
@@ -11,7 +13,9 @@ namespace Ordning.Server.Tests.Middleware
 {
     /// <summary>
     /// Unit tests for the statuses ExceptionHandlingMiddleware answers the account exceptions with, each Users
-    /// refusal by its kind, and which of its 401s tell the browser its session is over.
+    /// refusal by its kind, and which of its 401s tell the browser its session is over; for ByteShelf not
+    /// answering; and for the requests it leaves unanswered: one whose caller went away, and one whose response has
+    /// started.
     /// </summary>
     public class ExceptionHandlingMiddlewareTests
     {
@@ -31,11 +35,7 @@ namespace Ordning.Server.Tests.Middleware
             HttpContext context = await AnswerAsync(refusal);
 
             Assert.Equal((int)expected, context.Response.StatusCode);
-            context.Response.Body.Position = 0;
-            using (JsonDocument body = await JsonDocument.ParseAsync(context.Response.Body))
-            {
-                Assert.Equal(refusal.Message, body.RootElement.GetProperty("message").GetString());
-            }
+            Assert.Equal(refusal.Message, await ReadMessageAsync(context));
         }
 
         [Fact]
@@ -65,17 +65,82 @@ namespace Ordning.Server.Tests.Middleware
             Assert.False(context.Response.Headers.ContainsKey("WWW-Authenticate"));
         }
 
+        [Fact]
+        public async Task InvokeAsync_WhenByteShelfIsUnavailable_Answers502WithAMessage()
+        {
+            HttpContext context = await AnswerAsync(new ByteShelfUnavailableException("ByteShelf could not be reached while storing the photo.", new HttpRequestException()));
+
+            Assert.Equal(StatusCodes.Status502BadGateway, context.Response.StatusCode);
+            Assert.Equal("The photo store did not answer. Please try again later.", await ReadMessageAsync(context));
+        }
+
+        [Fact]
+        public async Task InvokeAsync_WhenTheCallerWentAway_AnswersNothing()
+        {
+            // Arrange
+            using CancellationTokenSource aborted = new CancellationTokenSource();
+            aborted.Cancel();
+            DefaultHttpContext context = new DefaultHttpContext { RequestAborted = aborted.Token };
+            context.Response.Body = new MemoryStream();
+
+            // Act
+            await MiddlewareThrowing(new TaskCanceledException()).InvokeAsync(context);
+
+            // Assert
+            Assert.Equal(StatusCodes.Status200OK, context.Response.StatusCode);
+            Assert.Equal(0, context.Response.Body.Length);
+        }
+
+        [Fact]
+        public async Task InvokeAsync_WhenCancelledWhileTheCallerIsStillThere_Answers500()
+        {
+            HttpContext context = await AnswerAsync(new TaskCanceledException());
+
+            Assert.Equal(StatusCodes.Status500InternalServerError, context.Response.StatusCode);
+        }
+
+        [Fact]
+        public async Task InvokeAsync_WhenTheResponseHasStarted_LetsTheExceptionThrough()
+        {
+            // Arrange
+            DefaultHttpContext context = new DefaultHttpContext();
+            context.Features.Set<IHttpResponseFeature>(new StartedResponseFeature());
+            InvalidOperationException failure = new InvalidOperationException("The photo stream broke off.");
+
+            // Act & Assert
+            InvalidOperationException exception = await Assert.ThrowsAsync<InvalidOperationException>(() => MiddlewareThrowing(failure).InvokeAsync(context));
+            Assert.Same(failure, exception);
+        }
+
         private static async Task<HttpContext> AnswerAsync(Exception exception)
         {
-            ExceptionHandlingMiddleware middleware = new ExceptionHandlingMiddleware(
-                _ => throw exception,
-                NullLogger<ExceptionHandlingMiddleware>.Instance);
-
             ClaimsIdentity identity = new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier, Guid.NewGuid().ToString()) }, "Bearer");
             DefaultHttpContext context = new DefaultHttpContext { User = new ClaimsPrincipal(identity) };
             context.Response.Body = new MemoryStream();
-            await middleware.InvokeAsync(context);
+            await MiddlewareThrowing(exception).InvokeAsync(context);
             return context;
+        }
+
+        private static ExceptionHandlingMiddleware MiddlewareThrowing(Exception exception)
+        {
+            return new ExceptionHandlingMiddleware(_ => throw exception, NullLogger<ExceptionHandlingMiddleware>.Instance);
+        }
+
+        private static async Task<string?> ReadMessageAsync(HttpContext context)
+        {
+            context.Response.Body.Position = 0;
+            using (JsonDocument body = await JsonDocument.ParseAsync(context.Response.Body))
+            {
+                return body.RootElement.GetProperty("message").GetString();
+            }
+        }
+
+        /// <summary>
+        /// A response whose headers have gone out, as a streamed photo's have.
+        /// </summary>
+        private sealed class StartedResponseFeature : HttpResponseFeature
+        {
+            public override bool HasStarted => true;
         }
     }
 }

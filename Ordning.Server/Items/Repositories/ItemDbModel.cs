@@ -34,6 +34,11 @@ namespace Ordning.Server.Items.Repositories
         public string PropertiesJson { get; set; } = "{}";
 
         /// <summary>
+        /// Gets or sets the ByteShelf file id of the item's photo, if it has one.
+        /// </summary>
+        public Guid? PhotoFileId { get; set; }
+
+        /// <summary>
         /// Gets or sets the UTC timestamp when the item was created.
         /// </summary>
         public DateTimeOffset CreatedAt { get; set; }
@@ -46,8 +51,9 @@ namespace Ordning.Server.Items.Repositories
         /// <summary>
         /// Converts the database model to a domain Item model.
         /// </summary>
+        /// <param name="photo">The URLs issued for the item's photo, or null when it has none.</param>
         /// <returns>An Item domain model.</returns>
-        public Item ToDomainItem()
+        public Item ToDomainItem(ItemPhoto? photo)
         {
             Dictionary<string, string> properties = new Dictionary<string, string>();
             if (!string.IsNullOrWhiteSpace(PropertiesJson))
@@ -69,6 +75,7 @@ namespace Ordning.Server.Items.Repositories
                 description: Description,
                 locationId: LocationId,
                 properties: properties,
+                photo: photo,
                 createdAt: CreatedAt,
                 updatedAt: UpdatedAt);
         }
