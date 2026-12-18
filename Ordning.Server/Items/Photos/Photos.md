@@ -6,18 +6,23 @@ An item has at most one photo, stored on the server's ByteShelf shelf (`ByteShel
 
 - **On the shelf**, at the path `ByteShelfItemPhotoStore.PathOf` builds, the only place that layout is defined: in a directory of the database's own, named by its id, with no directory per item. The original is stored as it was uploaded, with the media type its bytes show (`PhotoFormatDetector`): JPEG, PNG, WebP, HEIC or HEIF. The type the upload declares is ignored. ByteShelf makes the thumbnail and preview from the original.
 - **`items.photo_file_id`** holds the photo's ByteShelf file id, which stays the same wherever the file is moved. It is the record of which photo an item has.
-- **`database_identity`** holds the database's id in its one row, made once by the migrations. A backup restored from the database keeps the id, and with it its photos. A database made anew gets an id of its own, so it never reads or collects another's photos, even on the same shelf, as the dev databases share `ordning-dev`. Nothing collects the directory of a database that was dropped; trash it by hand.
+- **`database_identity`** holds the database's id in its one row, made once by the migrations. A database made anew gets an id of its own, so it never reads or collects another's photos, even on the same shelf, as the dev databases share `ordning-dev`. Nothing collects the directory of a database that was dropped; trash it by hand.
+- **A restored backup** keeps the id, and the photos whose files are still on the shelf. A photo replaced or removed since the backup was taken was moved to the shelf's trash by the sweep, which ByteShelf empties for good after its retention period (30 days by default). An item whose photo file is gone still names it, so it shows the broken-photo mark; setting or removing its photo works as for any other item.
+- **A copy of a database**, made by a dump and restore or `CREATE DATABASE … TEMPLATE`, keeps the id too. Before it shares a shelf with the original, give it its own with `UPDATE database_identity SET id = gen_random_uuid()`; otherwise each one's sweep trashes the photos the other has stored since. The copy's existing photos stay in the original's directory, so it shows each one until the original replaces or removes it.
 
 ## Writing
 
-- **Set or replace** (`PUT /api/Item/{id}/photo`, multipart, field `photo`): the photo is uploaded first and the row updated after, so the row never points at a file that was not stored. It answers:
+- **Set or replace** (`PUT /api/Item/{id}/photo`, multipart, field `photo`; the write or admin role; the `Strict` rate limit, a window shared with every other `Strict` endpoint, see `RateLimiting.md`): the photo is uploaded first and the row updated after, so the row never points at a file that was not stored. It answers:
   - 200 with the item and its new photo URLs;
-  - 400 for a file that is not a JPEG, PNG, WebP or HEIC/HEIF image;
+  - 400 for a file that is not a JPEG, PNG, WebP or HEIC/HEIF image, or a body that is cut off or breaks the multipart format;
+  - 401 when signed out, and 403 without the write or admin role;
   - 404 for an item that does not exist;
+  - 408 for a body sent slower than Kestrel's minimum data rate;
   - 413 for a body larger than Kestrel's request size limit (30 MB), the server's only size limit. A proxy in front must allow at least that much;
+  - 429 past the rate limit;
   - 502 when ByteShelf does not store the photo. The item is left as it was.
 - **Adding an item with a photo** takes two requests: the client's `AddItemPage` creates the item, then sets its photo. When the photo's request fails, the item stays, and its page says the photo did not upload and offers to send it again (`useItemPhoto`).
-- **Remove** (`DELETE /api/Item/{id}/photo`): the row is cleared.
+- **Remove** (`DELETE /api/Item/{id}/photo`; the write or admin role): the row is cleared.
 - **Deleting an item** deletes its row.
 - None of these deletes a file. Each leaves the files no row names any more for the sweep.
 
@@ -37,6 +42,7 @@ An item has at most one photo, stored on the server's ByteShelf shelf (`ByteShel
   - 503 with `Retry-After` while ByteShelf is still making that size, as it may be shortly after an upload;
   - 403 for a URL the server did not issue or that has expired;
   - 404 for a size other than `thumbnail` or `preview`, an item that no longer has that photo, or a size ByteShelf could not make.
-- The client's `Photo` component shows a placeholder until the photo loads. An image cannot see why it failed, so on a failure the component asks the URL once for its status. On a 503 it tries again after `Retry-After`, and gives up on a photo still not made after `giveUpAfterMs`. Any other answer, such as an expired URL's 403 or a replaced photo's 404, shows the photo as broken at once.
+- The client's `Photo` component shows a placeholder until the photo loads. An image cannot see why it failed, so after each failed load the component asks the URL for its status. On a 503 it tries again after `Retry-After`, and gives up on a photo still not made after `giveUpAfterMs`. On a 200 the photo was made between the two requests, and it tries again at once, only once. Any other answer, such as an expired URL's 403 or a replaced photo's 404, shows the photo as broken at once.
+- A photo picked but not yet uploaded is shown from the device by the client's `PhotoPreview` component, which asks no server and shows a placeholder for a file the browser cannot draw.
 - The route has its own rate-limit policy, `RateLimitPolicies.Photos`, and is marked `[SkipGlobalRateLimit]`, so the global limiter leaves it alone (see `RateLimiting.md`).
-- ByteShelf not answering, or refusing the key, raises `ByteShelfUnavailableException`, answered 502.
+- Any failure of ByteShelf's, from not answering or refusing the key to a full shelf or a server error, raises `ByteShelfUnavailableException`, answered 502.

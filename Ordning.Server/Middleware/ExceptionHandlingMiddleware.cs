@@ -97,6 +97,13 @@ namespace Ordning.Server.Middleware
                     _logger.LogWarning(exception, "Invalid operation: {Message}", opEx.Message);
                     break;
 
+                case BadHttpRequestException badRequestEx:
+                    // A body the server could not read in full: too large (413), too slow (408), cut off or malformed (400).
+                    statusCode = (HttpStatusCode)badRequestEx.StatusCode;
+                    message = badRequestEx.Message;
+                    _logger.LogInformation("Request body refused ({StatusCode}): {Message}", badRequestEx.StatusCode, badRequestEx.Message);
+                    break;
+
                 case ByteShelfUnavailableException byteShelfEx:
                     statusCode = HttpStatusCode.BadGateway;
                     message = "The photo store did not answer. Please try again later.";

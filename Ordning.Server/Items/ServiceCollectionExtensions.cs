@@ -6,8 +6,8 @@ using Ordning.Server.Items.Services;
 namespace Ordning.Server.Items
 {
     /// <summary>
-    /// Extension methods for registering the items domain. Named like every domain's registration class (RateLimiting,
-    /// ByteShelf, Users), so a rename to tell them apart applies to all of them at once.
+    /// Extension methods for registering the items domain. Named like the registration classes of RateLimiting, ByteShelf
+    /// and Users, so a rename to tell them apart applies to all of them at once.
     /// </summary>
     public static class ServiceCollectionExtensions
     {

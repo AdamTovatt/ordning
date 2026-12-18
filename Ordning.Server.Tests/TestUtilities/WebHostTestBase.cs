@@ -5,6 +5,7 @@ using EasyReasy.Auth;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Ordning.Server.Hosting;
 using Ordning.Server.Users.Models;
@@ -57,12 +58,22 @@ namespace Ordning.Server.Tests.TestUtilities
                 ByteShelf = TestPhotoSettings.ByteShelf,
                 PhotoUrlSigningKey = TestPhotoSettings.PhotoUrlSigningKey,
             });
+            ConfigureTestServices(builder.Services);
 
             App = builder.Build();
             App.UseServerPipeline();
             MapTestEndpoints(App);
             await App.StartAsync();
             Client = App.GetTestClient();
+        }
+
+        /// <summary>
+        /// Registers services of a test's own after the server's, which they replace: for a service outside the process,
+        /// such as the ByteShelf shelf, that a test runs in memory instead.
+        /// </summary>
+        /// <param name="services">The server's services.</param>
+        protected virtual void ConfigureTestServices(IServiceCollection services)
+        {
         }
 
         /// <summary>

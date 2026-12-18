@@ -222,7 +222,7 @@ namespace Ordning.Server.Items.Services
             return stored switch
             {
                 // A browser may keep the photo as long as the link it asked through stays valid.
-                StoredPhoto photo => new PhotoReady(photo.ContentType, photo.Content, cacheFor),
+                StoredPhoto photo => new PhotoReady(photo, cacheFor),
                 StoredPhotoNotReady => new PhotoNotReady(),
                 StoredPhotoMissing => new PhotoMissing(),
                 _ => throw new InvalidOperationException($"Unexpected stored photo result: {stored.GetType().Name}."),

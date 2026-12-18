@@ -7,8 +7,7 @@ namespace Ordning.Server.Items.Photos
     public sealed class PhotoNotReady : PhotoReadResult
     {
         /// <summary>
-        /// How long to wait before asking again: the wait ByteShelf itself suggests for a size it makes on request. Its own
-        /// hint is not passed on, as ByteShelf's client does not expose it.
+        /// How long to wait before asking again: five seconds, the wait ByteShelf asks for while it makes a size on request.
         /// </summary>
         public static readonly TimeSpan RetryAfter = TimeSpan.FromSeconds(5);
     }

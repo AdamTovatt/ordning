@@ -8,3 +8,4 @@ export { Modal, type ModalProps } from './Modal';
 export { ConfirmationModal, type ConfirmationModalProps } from './ConfirmationModal';
 export { Photo, type PhotoProps } from './Photo';
 export { PhotoPicker, type PhotoPickerProps } from './PhotoPicker';
+export { PhotoPreview, type PhotoPreviewProps } from './PhotoPreview';
