@@ -1,75 +1,72 @@
 import createClient from 'openapi-fetch';
 import type { paths } from '../types/api';
-import { getToken, clearToken } from './authService';
+import { authFetch } from './authFetch';
 
 export class ApiError extends Error {
   public status: number;
-  public statusText: string;
 
-  constructor(
-    message: string,
-    status: number,
-    statusText: string,
-  ) {
+  constructor(message: string, status: number) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
-    this.statusText = statusText;
   }
 }
 
-// Create the typed API client
-export const apiClient = createClient<paths>({ baseUrl: '' });
+/** The message to show for a failure: its own when it has one (an `ApiError` carries the server's), else `fallback`. */
+export function messageOf(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message ? error.message : fallback;
+}
 
-// Add auth middleware to inject token and handle 401 errors
-apiClient.use({
-  async onRequest({ request }) {
-    const token = getToken();
-    if (token) {
-      request.headers.set('Authorization', `Bearer ${token}`);
-    }
-    return request;
-  },
-  async onResponse({ response }) {
-    if (response.status === 401) {
-      clearToken();
-      // Only redirect if we're not already on the login page
-      // This prevents page refresh when login fails on the login page
-      if (window.location.pathname !== '/login') {
-        window.location.href = '/login';
-      }
-    }
-    return response;
-  },
-});
+/** The server's API on the generated paths, with the session (`authFetch`). */
+export const apiClient = createClient<paths>({ baseUrl: '', fetch: authFetch });
 
-// Helper function to unwrap openapi-fetch responses and throw errors
-export async function unwrapResponse<T>(
-  promise: Promise<{ data?: T; error?: any; response: Response }>,
-): Promise<T> {
-  const { data, error, response } = await promise;
+interface ApiFetchResult<T> {
+  data?: T;
+  error?: unknown;
+  response: Response;
+}
 
-  // Check for 403 Forbidden status first
+/**
+ * The error an answer is: the message the server put in it (`{ message }` from its error handling, or a
+ * problem's `detail` or `title`), else a plain one for its status.
+ */
+function errorOf(error: unknown, response: Response): ApiError {
   if (response.status === 403) {
-    throw new ApiError('You lack the required privileges to perform this action', response.status, response.statusText);
+    return new ApiError('You lack the required privileges to perform this action', response.status);
   }
 
-  if (error) {
-    let errorMessage = `Request failed: ${response.statusText}`;
-    
-    if (typeof error === 'object' && error !== null) {
-      const errorObj = error as { message?: string; error?: string; detail?: string; title?: string };
-      errorMessage = errorObj.message || errorObj.error || errorObj.detail || errorObj.title || errorMessage;
-    } else if (typeof error === 'string') {
-      errorMessage = error;
-    }
+  if (typeof error === 'string' && error.length > 0) {
+    return new ApiError(error, response.status);
+  }
 
-    throw new ApiError(errorMessage, response.status, response.statusText);
+  if (typeof error === 'object' && error !== null) {
+    const body = error as { message?: string; detail?: string; title?: string };
+    const message = body.message || body.detail || body.title;
+    if (message) {
+      return new ApiError(message, response.status);
+    }
+  }
+
+  return new ApiError(`Request failed: ${response.status} ${response.statusText}`, response.status);
+}
+
+export async function unwrapResponse<T>(promise: Promise<ApiFetchResult<T>>): Promise<T> {
+  const { data, error, response } = await promise;
+  if (error !== undefined || !response.ok) {
+    throw errorOf(error, response);
   }
 
   if (data === undefined || data === null) {
-    throw new ApiError('No data returned', response.status, response.statusText);
+    throw new ApiError('No data returned', response.status);
   }
 
   return data;
+}
+
+/** For an endpoint that answers 204 No Content: throws the server's refusal as an `ApiError`. */
+export async function unwrapNoContentResponse(promise: Promise<ApiFetchResult<unknown>>): Promise<void> {
+  const { error, response } = await promise;
+  if (error !== undefined || !response.ok) {
+    throw errorOf(error, response);
+  }
 }

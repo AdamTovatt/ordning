@@ -3,79 +3,105 @@ using Ordning.Server.Users.Models;
 namespace Ordning.Server.Users.Services
 {
     /// <summary>
-    /// Provides functionality for validating user credentials.
+    /// Accounts: checking a password, making an account, changing or resetting its password, and setting its
+    /// roles. The one home of hashing, <see cref="PasswordPolicy"/> and the last-admin rule, for the web app and
+    /// the server's user commands alike.
     /// </summary>
     public interface IUserService
     {
         /// <summary>
-        /// Validates the provided email/username and password credentials.
+        /// Checks an email and password against the account's password login.
         /// </summary>
-        /// <param name="email">The email address or username to validate (passed as username from the login request). First checks email, then username if email lookup fails.</param>
-        /// <param name="password">The password to validate.</param>
-        /// <returns>A <see cref="User"/> object if the credentials are valid; otherwise, <c>null</c>.</returns>
+        /// <param name="email">The email, compared without case.</param>
+        /// <param name="password">The password.</param>
+        /// <returns>The account when the password is its own; otherwise null.</returns>
         Task<User?> ValidateCredentialsAsync(string email, string password);
 
         /// <summary>
-        /// Gets a user by unique identifier.
+        /// Gets an account by its id.
         /// </summary>
-        /// <param name="userId">The unique identifier of the user.</param>
-        /// <returns>The user if found; otherwise, null.</returns>
-        Task<User?> GetUserByIdAsync(string userId);
+        /// <param name="userId">The account's id.</param>
+        /// <returns>The account, or null.</returns>
+        Task<User?> GetUserByIdAsync(Guid userId);
 
         /// <summary>
-        /// Creates a new user in the system.
+        /// Gets an account by its email, compared without case.
         /// </summary>
-        /// <param name="username">The username for the user.</param>
-        /// <param name="email">The email address for the user.</param>
-        /// <param name="password">The plain text password for the user (will be hashed).</param>
-        /// <param name="roles">The collection of roles for the user. Defaults to an empty collection.</param>
-        /// <returns>The created user domain model.</returns>
-        Task<User> CreateUserAsync(string username, string email, string password, IEnumerable<string>? roles = null);
+        /// <param name="email">The email.</param>
+        /// <returns>The account, or null.</returns>
+        Task<User?> GetUserByEmailAsync(string email);
 
         /// <summary>
-        /// Updates the password for a user.
+        /// Gets every account, by display name.
         /// </summary>
-        /// <param name="userId">The unique identifier of the user.</param>
-        /// <param name="newPassword">The new plain text password (will be hashed).</param>
-        /// <returns>True if the user was found and password was updated; otherwise, false.</returns>
-        Task<bool> UpdatePasswordAsync(string userId, string newPassword);
+        /// <returns>The accounts.</returns>
+        Task<IReadOnlyList<User>> GetAllUsersAsync();
 
         /// <summary>
-        /// Gets all users in the system.
+        /// Gets how many accounts there are.
         /// </summary>
-        /// <returns>A collection of all users.</returns>
-        Task<IEnumerable<User>> GetAllUsersAsync();
-
-        /// <summary>
-        /// Updates all roles for a user, replacing the existing roles.
-        /// </summary>
-        /// <param name="userId">The unique identifier of the user.</param>
-        /// <param name="roles">The collection of roles to set for the user. Only "write" and "admin" are allowed.</param>
-        /// <returns>True if the user was found and roles were updated; otherwise, false.</returns>
-        /// <exception cref="ArgumentException">Thrown when an invalid role is provided.</exception>
-        Task<bool> UpdateRolesAsync(string userId, IEnumerable<string> roles);
-
-        /// <summary>
-        /// Adds a role to a user if it doesn't already exist.
-        /// </summary>
-        /// <param name="userId">The unique identifier of the user.</param>
-        /// <param name="role">The role to add. Only "write" and "admin" are allowed.</param>
-        /// <returns>True if the user was found and role was added (or already existed); otherwise, false.</returns>
-        /// <exception cref="ArgumentException">Thrown when an invalid role is provided.</exception>
-        Task<bool> AddRoleAsync(string userId, string role);
-
-        /// <summary>
-        /// Removes a role from a user.
-        /// </summary>
-        /// <param name="userId">The unique identifier of the user.</param>
-        /// <param name="role">The role to remove.</param>
-        /// <returns>True if the user was found and role was removed (or didn't exist); otherwise, false.</returns>
-        Task<bool> RemoveRoleAsync(string userId, string role);
-
-        /// <summary>
-        /// Gets the total count of users in the system.
-        /// </summary>
-        /// <returns>The total count of users.</returns>
+        /// <returns>The number of accounts.</returns>
         Task<int> GetUserCountAsync();
+
+        /// <summary>
+        /// Creates an account and its password login in one transaction.
+        /// </summary>
+        /// <param name="email">The email the account signs in with.</param>
+        /// <param name="displayName">The name the page shows.</param>
+        /// <param name="password">The account's first password.</param>
+        /// <param name="roles">The roles it starts with: <c>--create-user</c>'s; none from the web app, which sets
+        /// roles only through <see cref="SetRolesAsync"/>.</param>
+        /// <returns>The account created.</returns>
+        /// <exception cref="ArgumentException">The email, display name, password or a role is refused.</exception>
+        /// <exception cref="Exceptions.DuplicateEmailException">An account has the email already.</exception>
+        Task<User> CreateUserAsync(string email, string displayName, string password, IReadOnlyList<string> roles);
+
+        /// <summary>
+        /// The signed-in user's account, once <paramref name="currentPassword"/> is checked as its password: what
+        /// a signed-in user gives before a change a stolen session alone must not make.
+        /// </summary>
+        /// <param name="userId">The signed-in account's id.</param>
+        /// <param name="currentPassword">The password the user typed.</param>
+        /// <returns>The account.</returns>
+        /// <exception cref="Auth.AuthenticatedUserException">The account no longer exists (answered 401).</exception>
+        /// <exception cref="Exceptions.WrongCurrentPasswordException">The password is not the account's (answered 401, counted as a guess).</exception>
+        Task<User> CheckCurrentPasswordAsync(Guid userId, string currentPassword);
+
+        /// <summary>
+        /// Changes the signed-in user's password once the current one is checked, and ends the account's other
+        /// sessions at their next refresh; the session making the change carries on.
+        /// </summary>
+        /// <param name="userId">The signed-in account's id.</param>
+        /// <param name="currentFamilyId">The refresh-token family of the session making the change; null ends every session.</param>
+        /// <param name="currentPassword">The password the account has now.</param>
+        /// <param name="newPassword">The new password.</param>
+        /// <returns>A task that completes when the password is changed.</returns>
+        /// <exception cref="ArgumentException">The new password breaks the policy.</exception>
+        /// <exception cref="Exceptions.WrongCurrentPasswordException">The current password is wrong.</exception>
+        /// <exception cref="Auth.AuthenticatedUserException">The account no longer exists.</exception>
+        Task UpdatePasswordAsync(Guid userId, string? currentFamilyId, string currentPassword, string newPassword);
+
+        /// <summary>
+        /// Sets an account's password without the current one, for whoever runs <c>--reset-password</c> on the
+        /// server, and ends every session of it at once (<c>sessions_ended_at</c>), since the old password may be
+        /// known to someone else.
+        /// </summary>
+        /// <param name="userId">The account's id.</param>
+        /// <param name="newPassword">The new password.</param>
+        /// <returns>False, changing nothing, when there is no such account or it has no password login.</returns>
+        /// <exception cref="ArgumentException">The new password breaks the policy.</exception>
+        Task<bool> ResetPasswordAsync(Guid userId, string newPassword);
+
+        /// <summary>
+        /// Replaces an account's roles with <paramref name="roles"/>, refusing to take admin from the last admin.
+        /// The admins are counted in the same transaction that writes the roles, so two changes at once cannot
+        /// both remove the last two.
+        /// </summary>
+        /// <param name="userId">The account's id.</param>
+        /// <param name="roles">The account's roles from now on.</param>
+        /// <returns>False, changing nothing, when there is no such account.</returns>
+        /// <exception cref="ArgumentException">A role is not one of <see cref="Auth.UserRole"/>'s.</exception>
+        /// <exception cref="Exceptions.LastAdminException">It would take admin from the last admin.</exception>
+        Task<bool> SetRolesAsync(Guid userId, IEnumerable<string> roles);
     }
 }

@@ -2,6 +2,7 @@ using EasyReasy.Auth;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Ordning.Server.Auth;
 using Ordning.Server.RateLimiting;
 using Ordning.Server.Users.Models;
 using Ordning.Server.Users.Services;
@@ -9,7 +10,8 @@ using Ordning.Server.Users.Services;
 namespace Ordning.Server.Users.Controllers
 {
     /// <summary>
-    /// Controller for managing users.
+    /// Accounts: the signed-in user's own, and, for admins, everyone's. Signing in is EasyReasy.Auth's
+    /// <c>/api/auth</c> endpoints'; resetting a password is the server's <c>--reset-password</c> alone.
     /// </summary>
     [ApiController]
     [Route("api/[controller]")]
@@ -17,47 +19,62 @@ namespace Ordning.Server.Users.Controllers
     public class UserController : ControllerBase
     {
         private readonly IUserService _userService;
-        private readonly ILogger<UserController> _logger;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="UserController"/> class.
         /// </summary>
         /// <param name="userService">The user service.</param>
-        /// <param name="logger">The logger.</param>
-        public UserController(IUserService userService, ILogger<UserController> logger)
+        public UserController(IUserService userService)
         {
             _userService = userService;
-            _logger = logger;
         }
 
         /// <summary>
-        /// Gets all users in the system.
+        /// Gets every account, by display name.
         /// </summary>
-        /// <returns>A collection of all users.</returns>
+        /// <returns>The accounts.</returns>
         [HttpGet]
-        [Authorize(Roles = "admin")]
-        [ProducesResponseType(typeof(IEnumerable<User>), 200)]
-        public async Task<ActionResult<IEnumerable<User>>> GetAllUsers()
+        [Authorize(Roles = UserRole.Admin)]
+        [ProducesResponseType(typeof(IReadOnlyList<User>), 200)]
+        public async Task<ActionResult<IReadOnlyList<User>>> GetAllUsers()
         {
-            IEnumerable<User> users = await _userService.GetAllUsersAsync();
-            return Ok(users);
+            return Ok(await _userService.GetAllUsersAsync());
         }
 
         /// <summary>
-        /// Gets the total count of users in the system.
+        /// Gets one account.
         /// </summary>
-        /// <returns>The total count of users.</returns>
+        /// <param name="id">The account's id.</param>
+        /// <returns>The account; 404 for no such account.</returns>
+        [HttpGet("{id:guid}")]
+        [Authorize(Roles = UserRole.Admin)]
+        [ProducesResponseType(typeof(User), 200)]
+        [ProducesResponseType(404)]
+        public async Task<ActionResult<User>> GetUser(Guid id)
+        {
+            User? user = await _userService.GetUserByIdAsync(id);
+            if (user == null)
+            {
+                return NotFound($"User with ID '{id}' not found.");
+            }
+
+            return Ok(user);
+        }
+
+        /// <summary>
+        /// Gets how many accounts there are.
+        /// </summary>
+        /// <returns>The number of accounts.</returns>
         [HttpGet("count")]
         [Authorize]
         [ProducesResponseType(typeof(int), 200)]
         public async Task<ActionResult<int>> GetUserCount()
         {
-            int count = await _userService.GetUserCountAsync();
-            return Ok(count);
+            return Ok(await _userService.GetUserCountAsync());
         }
 
         /// <summary>
-        /// Checks if the current authenticated user is an admin.
+        /// Checks whether the signed-in user is an admin now.
         /// </summary>
         /// <returns>True if the user is an admin; otherwise, false.</returns>
         [HttpGet("is-admin")]
@@ -65,167 +82,80 @@ namespace Ordning.Server.Users.Controllers
         [ProducesResponseType(typeof(bool), 200)]
         public ActionResult<bool> IsAdmin()
         {
-            IEnumerable<string> roles = HttpContext.GetRoles();
-            bool isAdmin = roles.Contains("admin", StringComparer.OrdinalIgnoreCase);
-            return Ok(isAdmin);
+            // The request's roles are the account's current ones (CurrentUserTokenValidation).
+            return Ok(HttpContext.GetRoles().Contains(UserRole.Admin, StringComparer.Ordinal));
         }
 
         /// <summary>
-        /// Gets information about the current authenticated user.
+        /// Gets the signed-in user's account.
         /// </summary>
-        /// <returns>The current user's information.</returns>
+        /// <returns>The account.</returns>
         [HttpGet("me")]
         [Authorize]
         [ProducesResponseType(typeof(User), 200)]
         [ProducesResponseType(401)]
-        [ProducesResponseType(404)]
         public async Task<ActionResult<User>> GetMe()
         {
-            string? currentUserId = HttpContext.GetUserId();
-            if (string.IsNullOrEmpty(currentUserId))
-            {
-                return Unauthorized();
-            }
-
-            User? user = await _userService.GetUserByIdAsync(currentUserId);
-            if (user == null)
-            {
-                return NotFound($"User with ID '{currentUserId}' not found.");
-            }
-
+            User user = await _userService.GetUserByIdAsync(HttpContext.GetUserGuid()) ?? throw AuthenticatedUserException.AccountGone();
             return Ok(user);
         }
 
         /// <summary>
-        /// Creates a new user in the system.
+        /// Creates an account with a password login and no roles.
         /// </summary>
-        /// <param name="request">The user creation request.</param>
-        /// <returns>The created user.</returns>
+        /// <param name="request">The account to create.</param>
+        /// <returns>The account created, with its address (<see cref="GetUser"/>).</returns>
         [HttpPost]
         [EnableRateLimiting(RateLimitPolicies.Strict)]
-        [Authorize(Roles = "admin")]
+        [Authorize(Roles = UserRole.Admin)]
         [ProducesResponseType(typeof(User), 201)]
         [ProducesResponseType(400)]
+        [ProducesResponseType(409)]
         public async Task<ActionResult<User>> CreateUser([FromBody] CreateUserRequest request)
         {
-            User user = await _userService.CreateUserAsync(
-                username: request.Username,
-                email: request.Email,
-                password: request.Password,
-                roles: request.Roles);
-
-            return Created($"/api/users/{user.Id}", user);
+            User user = await _userService.CreateUserAsync(request.Email, request.DisplayName, request.Password, Array.Empty<string>());
+            return CreatedAtAction(nameof(GetUser), new { id = user.Id }, user);
         }
 
         /// <summary>
-        /// Updates the password for a user.
-        /// Users can only update their own password unless they are an admin.
+        /// Changes the signed-in user's own password once the current one is checked, and ends their other
+        /// sessions at their next refresh; this one carries on. A wrong current password is a 401 with no bearer
+        /// challenge, so the sign-in delay counts it while the browser keeps its session.
         /// </summary>
-        /// <param name="id">The unique identifier of the user.</param>
-        /// <param name="request">The password update request.</param>
-        /// <returns>204 No Content if updated; otherwise, 403 Forbidden or 404 Not Found.</returns>
-        [HttpPut("{id}/password")]
+        /// <param name="request">The current and the new password.</param>
+        /// <returns>204 No Content when changed; 400 for a new password the policy refuses, 401 for a wrong current one.</returns>
+        [HttpPut("me/password")]
+        [EnableRateLimiting(RateLimitPolicies.Strict)]
         [Authorize]
         [ProducesResponseType(204)]
-        [ProducesResponseType(403)]
-        [ProducesResponseType(404)]
-        public async Task<IActionResult> UpdatePassword(string id, [FromBody] UpdatePasswordRequest request)
+        [ProducesResponseType(400)]
+        [ProducesResponseType(401)]
+        public async Task<IActionResult> UpdateMyPassword([FromBody] UpdatePasswordRequest request)
         {
-            string? currentUserId = HttpContext.GetUserId();
-            if (string.IsNullOrEmpty(currentUserId))
-            {
-                return Unauthorized();
-            }
-
-            IEnumerable<string> roles = HttpContext.GetRoles();
-            bool isAdmin = roles.Contains("admin", StringComparer.OrdinalIgnoreCase);
-
-            if (!isAdmin && currentUserId != id)
-            {
-                return StatusCode(403, "You can only update your own password.");
-            }
-
-            bool updated = await _userService.UpdatePasswordAsync(id, request.NewPassword);
-            if (!updated)
-            {
-                return NotFound($"User with ID '{id}' not found.");
-            }
+            await _userService.UpdatePasswordAsync(
+                HttpContext.GetUserGuid(),
+                HttpContext.GetRefreshFamilyId(),
+                request.CurrentPassword,
+                request.NewPassword);
 
             return NoContent();
         }
 
         /// <summary>
-        /// Updates all roles for a user, replacing the existing roles.
+        /// Replaces an account's roles with the whole set given. The last admin keeps admin.
         /// </summary>
-        /// <param name="id">The unique identifier of the user.</param>
-        /// <param name="request">The roles update request.</param>
-        /// <returns>204 No Content if updated; otherwise, 400 Bad Request or 404 Not Found.</returns>
-        [HttpPut("{id}/roles")]
-        [Authorize(Roles = "admin")]
+        /// <param name="id">The account's id.</param>
+        /// <param name="request">The account's roles from now on.</param>
+        /// <returns>204 No Content when set; 400 for an unknown role, 404 for no such account, 409 for the last admin.</returns>
+        [HttpPut("{id:guid}/roles")]
+        [Authorize(Roles = UserRole.Admin)]
         [ProducesResponseType(204)]
         [ProducesResponseType(400)]
         [ProducesResponseType(404)]
-        public async Task<IActionResult> UpdateRoles(string id, [FromBody] UpdateRolesRequest request)
+        [ProducesResponseType(409)]
+        public async Task<IActionResult> UpdateRoles(Guid id, [FromBody] UpdateRolesRequest request)
         {
-            try
-            {
-                bool updated = await _userService.UpdateRolesAsync(id, request.Roles);
-                if (!updated)
-                {
-                    return NotFound($"User with ID '{id}' not found.");
-                }
-
-                return NoContent();
-            }
-            catch (ArgumentException ex)
-            {
-                return BadRequest(ex.Message);
-            }
-        }
-
-        /// <summary>
-        /// Adds a role to a user if it doesn't already exist.
-        /// </summary>
-        /// <param name="id">The unique identifier of the user.</param>
-        /// <param name="request">The add role request.</param>
-        /// <returns>204 No Content if added; otherwise, 400 Bad Request or 404 Not Found.</returns>
-        [HttpPost("{id}/roles")]
-        [Authorize(Roles = "admin")]
-        [ProducesResponseType(204)]
-        [ProducesResponseType(400)]
-        [ProducesResponseType(404)]
-        public async Task<IActionResult> AddRole(string id, [FromBody] AddRoleRequest request)
-        {
-            try
-            {
-                bool added = await _userService.AddRoleAsync(id, request.Role);
-                if (!added)
-                {
-                    return NotFound($"User with ID '{id}' not found.");
-                }
-
-                return NoContent();
-            }
-            catch (ArgumentException ex)
-            {
-                return BadRequest(ex.Message);
-            }
-        }
-
-        /// <summary>
-        /// Removes a role from a user.
-        /// </summary>
-        /// <param name="id">The unique identifier of the user.</param>
-        /// <param name="role">The role to remove.</param>
-        /// <returns>204 No Content if removed; otherwise, 404 Not Found.</returns>
-        [HttpDelete("{id}/roles/{role}")]
-        [Authorize(Roles = "admin")]
-        [ProducesResponseType(204)]
-        [ProducesResponseType(404)]
-        public async Task<IActionResult> RemoveRole(string id, string role)
-        {
-            bool removed = await _userService.RemoveRoleAsync(id, role);
-            if (!removed)
+            if (!await _userService.SetRolesAsync(id, request.Roles))
             {
                 return NotFound($"User with ID '{id}' not found.");
             }

@@ -1,20 +1,20 @@
 import { useState, useEffect } from 'react';
 import type { FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { IconLogin, IconEye, IconEyeOff } from '@tabler/icons-react';
-import { useAuth } from '../contexts/AuthContext';
-import { Button, IconButton } from '../components/ui';
+import { IconLogin } from '@tabler/icons-react';
+import { useAuth } from '../contexts/useAuth';
+import { ApiError } from '../services/apiClient';
+import { Button, Input, PasswordInput } from '../components/ui';
 
 export function LoginPage() {
-  const [username, setUsername] = useState<string>('');
+  const [email, setEmail] = useState<string>('');
   const [password, setPassword] = useState<string>('');
-  const [showPassword, setShowPassword] = useState<boolean>(false);
   const [error, setError] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(false);
-  const { login, isAuthenticated } = useAuth();
+  const { signIn, isAuthenticated } = useAuth();
   const navigate = useNavigate();
 
-  // Redirect if already authenticated
+  // Signed in here or in another tab: on to the dashboard.
   useEffect(() => {
     if (isAuthenticated) {
       navigate('/dashboard', { replace: true });
@@ -28,8 +28,8 @@ export function LoginPage() {
   const handleSubmit = async (e: FormEvent<HTMLFormElement>): Promise<void> => {
     e.preventDefault();
     e.stopPropagation();
-    if (!username.trim() || !password.trim()) {
-      setError('Please enter both username and password');
+    if (!email.trim() || !password) {
+      setError('Please enter both your email and your password');
       return;
     }
 
@@ -37,10 +37,9 @@ export function LoginPage() {
     setIsLoading(true);
 
     try {
-      await login(username, password);
-      navigate('/dashboard');
+      await signIn(email.trim(), password);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Login failed. Please try again.');
+      setError(err instanceof ApiError && err.status === 401 ? 'Wrong email or password' : 'Sign-in failed. Please try again.');
       setIsLoading(false);
     }
   };
@@ -61,57 +60,35 @@ export function LoginPage() {
               </div>
             )}
 
-            <div className="flex flex-col gap-2">
-              <label htmlFor="username" className="text-sm font-medium text-[var(--color-fg)] select-none">
-                Username
-              </label>
-              <input
-                type="text"
-                id="username"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="Enter your username"
-                disabled={isLoading}
-                required
-                autoComplete="off"
-                className="w-full px-4 py-3 rounded-md bg-[var(--elevation-level-3-dark)] text-[var(--color-fg)] border border-[var(--color-border)] text-base transition-[border-color,box-shadow] focus:outline-none focus:border-[var(--elevation-level-4-dark)] focus:shadow-[0_0_8px_2px_rgba(121,94,169,0.15)] placeholder:text-[var(--color-fg)] placeholder:opacity-50 disabled:opacity-60 disabled:cursor-not-allowed"
-              />
-            </div>
+            <Input
+              id="email"
+              label="Email"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="Enter your email"
+              disabled={isLoading}
+              required
+              autoComplete="username"
+            />
 
-            <div className="flex flex-col gap-2">
-              <label htmlFor="password" className="text-sm font-medium text-[var(--color-fg)] select-none">
-                Password
-              </label>
-              <div className="relative w-full">
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  id="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter your password"
-                  disabled={isLoading}
-                  required
-                  autoComplete="off"
-                  className="w-full px-4 py-3 pr-10 rounded-md bg-[var(--elevation-level-3-dark)] text-[var(--color-fg)] border border-[var(--color-border)] text-base transition-all focus:outline-none focus:border-[var(--elevation-level-4-dark)] focus:shadow-[0_0_8px_2px_rgba(121,94,169,0.15)] placeholder:text-[var(--color-fg)] placeholder:opacity-50 disabled:opacity-60 disabled:cursor-not-allowed"
-                />
-                <IconButton
-                  type="button"
-                  className="absolute right-3 top-1/2 -translate-y-1/2 z-10"
-                  onClick={() => setShowPassword(!showPassword)}
-                  disabled={isLoading}
-                  size="sm"
-                >
-                  {showPassword ? <IconEyeOff size={16} /> : <IconEye size={16} />}
-                </IconButton>
-              </div>
-            </div>
+            <PasswordInput
+              id="password"
+              label="Password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Enter your password"
+              disabled={isLoading}
+              required
+              autoComplete="current-password"
+            />
 
             <Button
               type="submit"
               variant="outlinePrimary"
               size="md"
               className="w-full mt-2"
-              disabled={isLoading || !username.trim() || !password.trim()}
+              disabled={isLoading || !email.trim() || !password}
               loading={isLoading}
               icon={!isLoading ? <IconLogin size={16} /> : undefined}
             >

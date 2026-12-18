@@ -1,95 +1,87 @@
 using EasyReasy.Database;
+using Ordning.Server.Users.Models;
 
 namespace Ordning.Server.Users.Repositories
 {
     /// <summary>
-    /// Repository interface for user data access operations.
+    /// Data access for accounts, the <c>user_account</c> table.
     /// </summary>
     public interface IUserRepository : IRepository
     {
         /// <summary>
-        /// Gets a user by unique identifier.
+        /// Gets an account by its id.
         /// </summary>
-        /// <param name="id">The unique identifier of the user.</param>
+        /// <param name="id">The account's id.</param>
         /// <param name="session">Optional database session. If not provided, a new session will be created.</param>
-        /// <returns>The user database model if found; otherwise, null.</returns>
-        Task<UserDbModel?> GetByIdAsync(Guid id, IDbSession? session = null);
+        /// <returns>The account, or null.</returns>
+        Task<User?> GetByIdAsync(Guid id, IDbSession? session = null);
 
         /// <summary>
-        /// Gets a user by email address.
+        /// Gets an account by its email, compared without case as the unique index is.
         /// </summary>
-        /// <param name="email">The email address to search for.</param>
+        /// <param name="email">The email.</param>
         /// <param name="session">Optional database session. If not provided, a new session will be created.</param>
-        /// <returns>The user database model if found; otherwise, null.</returns>
-        Task<UserDbModel?> GetByEmailAsync(string email, IDbSession? session = null);
+        /// <returns>The account, or null.</returns>
+        Task<User?> GetByEmailAsync(string email, IDbSession? session = null);
 
         /// <summary>
-        /// Gets a user by username.
+        /// Gets every account, by display name.
         /// </summary>
-        /// <param name="username">The username to search for.</param>
         /// <param name="session">Optional database session. If not provided, a new session will be created.</param>
-        /// <returns>The user database model if found; otherwise, null.</returns>
-        Task<UserDbModel?> GetByUsernameAsync(string username, IDbSession? session = null);
+        /// <returns>The accounts.</returns>
+        Task<IReadOnlyList<User>> GetAllAsync(IDbSession? session = null);
 
         /// <summary>
-        /// Creates a new user in the database.
-        /// </summary>
-        /// <param name="username">The username for the user.</param>
-        /// <param name="email">The email address for the user.</param>
-        /// <param name="passwordHash">The hashed password for the user.</param>
-        /// <param name="roles">The collection of roles for the user. Defaults to an empty collection.</param>
-        /// <param name="session">Optional database session. If not provided, a new session will be created.</param>
-        /// <returns>The created user database model.</returns>
-        Task<UserDbModel> CreateAsync(string username, string email, string passwordHash, IEnumerable<string>? roles = null, IDbSession? session = null);
-
-        /// <summary>
-        /// Updates the password hash for a user.
-        /// </summary>
-        /// <param name="userId">The unique identifier of the user.</param>
-        /// <param name="passwordHash">The new hashed password.</param>
-        /// <param name="session">Optional database session. If not provided, a new session will be created.</param>
-        /// <returns>True if the user was found and updated; otherwise, false.</returns>
-        Task<bool> UpdatePasswordAsync(Guid userId, string passwordHash, IDbSession? session = null);
-
-        /// <summary>
-        /// Gets all users in the database.
+        /// Gets how many accounts there are.
         /// </summary>
         /// <param name="session">Optional database session. If not provided, a new session will be created.</param>
-        /// <returns>A collection of all user database models. Password hashes are excluded for security.</returns>
-        Task<IEnumerable<UserDbModel>> GetAllAsync(IDbSession? session = null);
-
-        /// <summary>
-        /// Updates all roles for a user, replacing the existing roles.
-        /// </summary>
-        /// <param name="userId">The unique identifier of the user.</param>
-        /// <param name="roles">The collection of roles to set for the user.</param>
-        /// <param name="session">Optional database session. If not provided, a new session will be created.</param>
-        /// <returns>True if the user was found and roles were updated; otherwise, false.</returns>
-        Task<bool> UpdateRolesAsync(Guid userId, IEnumerable<string> roles, IDbSession? session = null);
-
-        /// <summary>
-        /// Adds a role to a user if it doesn't already exist.
-        /// </summary>
-        /// <param name="userId">The unique identifier of the user.</param>
-        /// <param name="role">The role to add.</param>
-        /// <param name="session">Optional database session. If not provided, a new session will be created.</param>
-        /// <returns>True if the user was found and role was added (or already existed); otherwise, false.</returns>
-        Task<bool> AddRoleAsync(Guid userId, string role, IDbSession? session = null);
-
-        /// <summary>
-        /// Removes a role from a user.
-        /// </summary>
-        /// <param name="userId">The unique identifier of the user.</param>
-        /// <param name="role">The role to remove.</param>
-        /// <param name="session">Optional database session. If not provided, a new session will be created.</param>
-        /// <returns>True if the user was found and role was removed (or didn't exist); otherwise, false.</returns>
-        Task<bool> RemoveRoleAsync(Guid userId, string role, IDbSession? session = null);
-
-        /// <summary>
-        /// Gets the total count of users in the database.
-        /// </summary>
-        /// <param name="session">Optional database session. If not provided, a new session will be created.</param>
-        /// <returns>The total count of users.</returns>
+        /// <returns>The number of accounts.</returns>
         Task<int> GetCountAsync(IDbSession? session = null);
+
+        /// <summary>
+        /// Creates an account. Its login is the caller's to create in the same transaction.
+        /// </summary>
+        /// <param name="email">The email, checked already.</param>
+        /// <param name="displayName">The display name, checked already.</param>
+        /// <param name="roles">The roles, checked already.</param>
+        /// <param name="session">Optional database session. If not provided, a new session will be created.</param>
+        /// <returns>The account created.</returns>
+        Task<User> CreateAsync(string email, string displayName, IReadOnlyList<string> roles, IDbSession? session = null);
+
+        /// <summary>
+        /// Locks every account that holds the admin role until <paramref name="session"/>'s transaction ends, and
+        /// answers their ids. A second transaction locking them waits, then reads them as the first left them,
+        /// so two role changes cannot each see another admin and both remove theirs.
+        /// </summary>
+        /// <param name="session">A session with a transaction, which holds the locks.</param>
+        /// <returns>The ids of the accounts that are admins.</returns>
+        /// <exception cref="InvalidOperationException"><paramref name="session"/> has no transaction.</exception>
+        Task<IReadOnlyList<Guid>> LockAdminIdsAsync(IDbSession session);
+
+        /// <summary>
+        /// Replaces an account's roles.
+        /// </summary>
+        /// <param name="userId">The account's id.</param>
+        /// <param name="roles">The roles, checked already.</param>
+        /// <param name="session">Optional database session. If not provided, a new session will be created.</param>
+        /// <returns>True when the account exists.</returns>
+        Task<bool> UpdateRolesAsync(Guid userId, IReadOnlyList<string> roles, IDbSession? session = null);
+
+        /// <summary>
+        /// Ends every session of an account started before <paramref name="endedAt"/> (<c>sessions_ended_at</c>).
+        /// </summary>
+        /// <param name="userId">The account's id.</param>
+        /// <param name="endedAt">When the sessions end.</param>
+        /// <param name="session">Optional database session. If not provided, a new session will be created.</param>
+        /// <returns>True when the account exists.</returns>
+        Task<bool> EndSessionsAsync(Guid userId, DateTimeOffset endedAt, IDbSession? session = null);
+
+        /// <summary>
+        /// Gets what decides whether a session of the account still stands, in one query.
+        /// </summary>
+        /// <param name="userId">The account's id.</param>
+        /// <param name="session">Optional database session. If not provided, a new session will be created.</param>
+        /// <returns>The account's session state, or null when there is no such account.</returns>
+        Task<UserSessionState?> GetSessionStateAsync(Guid userId, IDbSession? session = null);
     }
 }

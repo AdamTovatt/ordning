@@ -11,8 +11,10 @@ namespace Ordning.Server.RateLimiting
     public static class ServiceCollectionExtensions
     {
         /// <summary>
-        /// Adds and configures rate limiting services to the service collection.
-        /// Configures default, strict, very strict, and lenient policies, along with a global limiter partitioned by user identity.
+        /// Adds and configures rate limiting services to the service collection: the default, strict, very
+        /// strict and lenient policies and a global limiter, each with a window per caller
+        /// (<see cref="RateLimitCaller"/>). The pipeline runs the limiter after authentication, so a signed-in
+        /// caller is known.
         /// </summary>
         /// <param name="services">The service collection to add rate limiting to.</param>
         /// <returns>The service collection for chaining.</returns>
@@ -20,41 +22,10 @@ namespace Ordning.Server.RateLimiting
         {
             services.AddRateLimiter(options =>
             {
-                // Default policy: 60 requests per minute per user
-                options.AddFixedWindowLimiter(RateLimitPolicies.Default, opt =>
-                {
-                    opt.PermitLimit = 60;
-                    opt.Window = TimeSpan.FromMinutes(1);
-                    opt.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
-                    opt.QueueLimit = 0;
-                });
-
-                // Strict policy: 30 requests per minute per user
-                options.AddFixedWindowLimiter(RateLimitPolicies.Strict, opt =>
-                {
-                    opt.PermitLimit = 30;
-                    opt.Window = TimeSpan.FromMinutes(1);
-                    opt.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
-                    opt.QueueLimit = 0;
-                });
-
-                // Very strict policy: 10 requests per minute per user
-                options.AddFixedWindowLimiter(RateLimitPolicies.VeryStrict, opt =>
-                {
-                    opt.PermitLimit = 10;
-                    opt.Window = TimeSpan.FromMinutes(1);
-                    opt.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
-                    opt.QueueLimit = 0;
-                });
-
-                // Lenient policy: 120 requests per minute per user
-                options.AddFixedWindowLimiter(RateLimitPolicies.Lenient, opt =>
-                {
-                    opt.PermitLimit = 120;
-                    opt.Window = TimeSpan.FromMinutes(1);
-                    opt.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
-                    opt.QueueLimit = 0;
-                });
+                AddPerCallerPolicy(options, RateLimitPolicies.Default, permitsPerMinute: 60);
+                AddPerCallerPolicy(options, RateLimitPolicies.Strict, permitsPerMinute: 30);
+                AddPerCallerPolicy(options, RateLimitPolicies.VeryStrict, permitsPerMinute: 10);
+                AddPerCallerPolicy(options, RateLimitPolicies.Lenient, permitsPerMinute: 120);
 
                 // Custom rejection handler
                 options.OnRejected = async (context, cancellationToken) =>
@@ -63,20 +34,34 @@ namespace Ordning.Server.RateLimiting
                     await context.HttpContext.Response.WriteAsync("Rate limit exceeded. Please try again later.", cancellationToken);
                 };
 
-                // Global limiter partitioned by user identity
+                // Every request, whatever its endpoint's policy.
                 options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(httpContext =>
                     RateLimitPartition.GetFixedWindowLimiter(
-                        partitionKey: httpContext.User.Identity?.Name ?? httpContext.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
-                        factory: _ => new FixedWindowRateLimiterOptions
-                        {
-                            AutoReplenishment = true,
-                            PermitLimit = 100,
-                            Window = TimeSpan.FromMinutes(1),
-                            QueueLimit = 0
-                        }));
+                        partitionKey: RateLimitCaller.KeyOf(httpContext),
+                        factory: _ => WindowOf(permitsPerMinute: 100)));
             });
 
             return services;
+        }
+
+        private static void AddPerCallerPolicy(RateLimiterOptions options, string policyName, int permitsPerMinute)
+        {
+            options.AddPolicy(policyName, httpContext =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    partitionKey: RateLimitCaller.KeyOf(httpContext),
+                    factory: _ => WindowOf(permitsPerMinute)));
+        }
+
+        private static FixedWindowRateLimiterOptions WindowOf(int permitsPerMinute)
+        {
+            return new FixedWindowRateLimiterOptions
+            {
+                AutoReplenishment = true,
+                PermitLimit = permitsPerMinute,
+                Window = TimeSpan.FromMinutes(1),
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0,
+            };
         }
     }
 }

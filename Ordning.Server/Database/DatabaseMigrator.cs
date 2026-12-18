@@ -1,7 +1,6 @@
 using System.Reflection;
 using DbUp;
 using DbUp.Engine;
-using EasyReasy.EnvironmentVariables;
 using Npgsql;
 
 namespace Ordning.Server.Database
@@ -14,12 +13,11 @@ namespace Ordning.Server.Database
         /// <summary>
         /// Runs database migrations from embedded SQL scripts.
         /// </summary>
+        /// <param name="connectionString">The PostgreSQL connection string of the database to migrate.</param>
         /// <param name="logger">Logger for migration output.</param>
         /// <exception cref="Exception">Thrown if migrations fail.</exception>
-        public static void RunMigrations(ILogger logger)
+        public static void RunMigrations(string connectionString, ILogger logger)
         {
-            string connectionString = EnvironmentVariables.DatabaseConnectionString.GetValue();
-
             UpgradeEngine upgrader = DeployChanges.To
                 .PostgresqlDatabase(connectionString)
                 .WithScriptsEmbeddedInAssembly(

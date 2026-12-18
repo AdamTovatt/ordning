@@ -19,5 +19,13 @@ namespace Ordning.Server
         /// </summary>
         [EnvironmentVariableName(minLength: 10)]
         public static readonly VariableName DatabaseConnectionString = new VariableName("DATABASE_CONNECTION_STRING");
+
+        /// <summary>
+        /// The comma-separated IP addresses of the reverse proxies between the client and the server, the one
+        /// the server sees first included (for example <c>127.0.0.1,192.168.68.103</c>). Only these may tell the
+        /// server, in <c>X-Forwarded-For</c>, which client a request came from (<c>Hosting/TrustedProxies</c>).
+        /// </summary>
+        [EnvironmentVariableName]
+        public static readonly VariableName TrustedProxyAddresses = new VariableName("TRUSTED_PROXY_ADDRESSES");
     }
 }

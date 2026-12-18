@@ -1,74 +1,22 @@
-import { createContext, useContext, useState, useEffect, type ReactNode } from 'react';
-import { login, saveToken, getToken, getExpiresAt, clearToken, isTokenExpired } from '../services/authService';
+import { useSyncExternalStore, type ReactNode } from 'react';
+import { signIn, signOut } from '../services/authService';
+import { hasSession, subscribeToSession } from '../services/session';
+import { AuthContext } from './authContextValue';
 
-interface AuthContextType {
-  isAuthenticated: boolean;
-  token: string | null;
-  login: (username: string, password: string) => Promise<void>;
-  logout: () => void;
-  isLoading: boolean;
+function signOutInBackground(): void {
+  void signOut();
 }
 
-const AuthContext = createContext<AuthContextType | undefined>(undefined);
-
+/**
+ * Whether this browser is signed in, following the session wherever it changes: a sign-in, a refresh that
+ * ended it, a sign-out, or another tab.
+ */
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
-  const [token, setToken] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
-
-  useEffect(() => {
-    // Check for existing token on mount
-    const storedToken = getToken();
-    const storedExpiresAt = getExpiresAt();
-
-    if (storedToken && storedExpiresAt) {
-      if (!isTokenExpired()) {
-        setToken(storedToken);
-        setIsAuthenticated(true);
-      } else {
-        // Token expired, clear it
-        clearToken();
-      }
-    }
-    setIsLoading(false);
-  }, []);
-
-  const handleLogin = async (username: string, password: string): Promise<void> => {
-    try {
-      const response = await login(username, password);
-      saveToken(response.token, response.expiresAt);
-      setToken(response.token);
-      setIsAuthenticated(true);
-    } catch (error) {
-      throw error;
-    }
-  };
-
-  const handleLogout = (): void => {
-    clearToken();
-    setToken(null);
-    setIsAuthenticated(false);
-  };
+  const isAuthenticated = useSyncExternalStore(subscribeToSession, hasSession);
 
   return (
-    <AuthContext.Provider
-      value={{
-        isAuthenticated,
-        token,
-        login: handleLogin,
-        logout: handleLogout,
-        isLoading,
-      }}
-    >
+    <AuthContext.Provider value={{ isAuthenticated, signIn, signOut: signOutInBackground }}>
       {children}
     </AuthContext.Provider>
   );
-}
-
-export function useAuth(): AuthContextType {
-  const context = useContext(AuthContext);
-  if (context === undefined) {
-    throw new Error('useAuth must be used within an AuthProvider');
-  }
-  return context;
 }
