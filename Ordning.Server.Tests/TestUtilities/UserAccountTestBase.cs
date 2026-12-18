@@ -3,6 +3,7 @@ using EasyReasy.Auth;
 using EasyReasy.Database;
 using EasyReasy.EnvironmentVariables;
 using Microsoft.Extensions.DependencyInjection;
+using Ordning.Server.Users.Models;
 using Ordning.Server.Users.Repositories;
 using Ordning.Server.Users.Services;
 
@@ -29,6 +30,21 @@ namespace Ordning.Server.Tests.TestUtilities
         protected UserRepository AccountRepository => new UserRepository(TestDatabaseManager.DataSource, SessionFactory);
 
         /// <summary>
+        /// Creates an account through <see cref="AccountRepository"/>, which the test expects to succeed.
+        /// </summary>
+        /// <param name="email">The account's email.</param>
+        /// <param name="displayName">The account's display name.</param>
+        /// <param name="roles">The account's roles.</param>
+        /// <param name="session">Optional database session.</param>
+        /// <returns>The account created.</returns>
+        protected async Task<User> CreateAccountAsync(string email, string displayName, IReadOnlyList<string> roles, IDbSession? session = null)
+        {
+            User? created = await AccountRepository.CreateAsync(email, displayName, roles, session);
+            Assert.NotNull(created);
+            return created;
+        }
+
+        /// <summary>
         /// Runs <paramref name="use"/> with an <see cref="IUserService"/> from a scope of its own, as a request or
         /// a user command has.
         /// </summary>
@@ -41,6 +57,21 @@ namespace Ordning.Server.Tests.TestUtilities
             await using (AsyncServiceScope scope = services.CreateAsyncScope())
             {
                 return await use(scope.ServiceProvider.GetRequiredService<IUserService>());
+            }
+        }
+
+        /// <summary>
+        /// Runs <paramref name="use"/>, which answers nothing, with an <see cref="IUserService"/> from a scope of
+        /// its own.
+        /// </summary>
+        /// <param name="services">The services the user service is composed from.</param>
+        /// <param name="use">What to do with it.</param>
+        /// <returns>A task that completes when <paramref name="use"/> has.</returns>
+        protected static async Task UseUsersAsync(IServiceProvider services, Func<IUserService, Task> use)
+        {
+            await using (AsyncServiceScope scope = services.CreateAsyncScope())
+            {
+                await use(scope.ServiceProvider.GetRequiredService<IUserService>());
             }
         }
 

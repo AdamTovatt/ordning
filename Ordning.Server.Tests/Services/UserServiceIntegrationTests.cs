@@ -1,12 +1,13 @@
-using Dapper;
 using EasyReasy.Auth;
 using EasyReasy.Database;
 using Microsoft.Extensions.DependencyInjection;
+using Moq;
 using Ordning.Server.Auth;
 using Ordning.Server.Tests.TestUtilities;
 using Ordning.Server.Users.Commands;
 using Ordning.Server.Users.Exceptions;
 using Ordning.Server.Users.Models;
+using Ordning.Server.Users.Repositories;
 using Ordning.Server.Users.Services;
 
 namespace Ordning.Server.Tests.Services
@@ -60,20 +61,31 @@ namespace Ordning.Server.Tests.Services
         [Fact]
         public async Task CreateUserAsync_WhenTheLoginCannotBeWritten_LeavesNoAccount()
         {
-            // Another account's password login already names the email, so the new login breaks its unique index
-            // after the account is written: one transaction takes the account back with it.
-            User other = await UseUsersAsync(users => users.CreateUserAsync("other@example.com", "Other", Password, Array.Empty<string>()));
-            await using (IDbSession session = await SessionFactory.CreateSessionAsync())
+            // The login fails after the account is written: one transaction takes the account back with it.
+            Guid? writtenId = null;
+            Mock<IUserLoginRepository> failingLogins = new Mock<IUserLoginRepository>();
+            failingLogins
+                .Setup(r => r.CreatePasswordLoginAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<IDbSession?>()))
+                .Callback((Guid userId, string _, IDbSession? _) => writtenId = userId)
+                .ThrowsAsync(new InvalidOperationException("The login could not be written."));
+
+            await using (AsyncServiceScope scope = Services.CreateAsyncScope())
             {
-                await session.Connection.ExecuteAsync(
-                    "UPDATE user_login SET provider_user_id = 'ada@example.com' WHERE user_id = @id",
-                    new { id = other.Id });
+                IServiceProvider provider = scope.ServiceProvider;
+                UserService users = new UserService(
+                    provider.GetRequiredService<IUserRepository>(),
+                    failingLogins.Object,
+                    provider.GetRequiredService<IUserSessionStore>(),
+                    provider.GetRequiredService<IPasswordHasher>(),
+                    provider.GetRequiredService<DecoyPasswordHash>());
+
+                await Assert.ThrowsAsync<InvalidOperationException>(
+                    () => users.CreateUserAsync("ada@example.com", "Ada", Password, Array.Empty<string>()));
             }
 
-            await Assert.ThrowsAsync<DuplicateEmailException>(
-                () => UseUsersAsync(users => users.CreateUserAsync("ada@example.com", "Ada", Password, Array.Empty<string>())));
-
-            Assert.Null(await UseUsersAsync(users => users.GetUserByEmailAsync("ada@example.com")));
+            // The account was written, since its login was asked for by its id, and the rollback took it back.
+            Assert.NotNull(writtenId);
+            Assert.Null(await UseUsersAsync(users => users.GetUserByIdAsync(writtenId.Value)));
         }
 
         [Fact]
@@ -84,8 +96,8 @@ namespace Ordning.Server.Tests.Services
 
             // Hold the admins' lock while both changes start, so each has read the admins only once both wait on
             // it: without the lock, both would count two admins and both would demote theirs.
-            Task<bool> demoteAda;
-            Task<bool> demoteBea;
+            Task demoteAda;
+            Task demoteBea;
             await using (IDbSession holder = await SessionFactory.CreateSessionWithTransactionAsync())
             {
                 await AccountRepository.LockAdminIdsAsync(holder);
@@ -99,7 +111,7 @@ namespace Ordning.Server.Tests.Services
                 await holder.RollbackAsync();
             }
 
-            Task<bool>[] demotions = { demoteAda, demoteBea };
+            Task[] demotions = { demoteAda, demoteBea };
             await Task.WhenAll(demotions.Select(demotion => demotion.ContinueWith(_ => { }, TaskScheduler.Default)));
 
             Assert.Equal(1, demotions.Count(demotion => demotion.IsCompletedSuccessfully));
@@ -116,13 +128,12 @@ namespace Ordning.Server.Tests.Services
             await StoreSessionAsync(ada.Id, "family-1");
             await StoreSessionAsync(ada.Id, "family-2");
 
-            bool reset = await UseUsersAsync(users => users.ResetPasswordAsync(ada.Id, "a brand new password"));
+            await UseUsersAsync(users => users.ResetPasswordAsync(ada.Id, "a brand new password"));
 
-            Assert.True(reset);
             Assert.Null(await UseUsersAsync(users => users.ValidateCredentialsAsync(ada.Email, Password)));
             Assert.NotNull(await UseUsersAsync(users => users.ValidateCredentialsAsync(ada.Email, "a brand new password")));
-            Assert.True(await FamilyEndedAsync(ada.Id, "family-1"));
-            Assert.True(await FamilyEndedAsync(ada.Id, "family-2"));
+            Assert.True(await TokenStore.FamilyEndedAsync("family-1"));
+            Assert.True(await TokenStore.FamilyEndedAsync("family-2"));
         }
 
         [Fact]
@@ -132,14 +143,10 @@ namespace Ordning.Server.Tests.Services
             await StoreSessionAsync(ada.Id, "family-1");
             await StoreSessionAsync(ada.Id, "family-2");
 
-            await UseUsersAsync(async users =>
-            {
-                await users.UpdatePasswordAsync(ada.Id, "family-1", Password, "a brand new password");
-                return true;
-            });
+            await UseUsersAsync(users => users.UpdatePasswordAsync(ada.Id, "family-1", Password, "a brand new password"));
 
-            Assert.False(await FamilyEndedAsync(ada.Id, "family-1"));
-            Assert.True(await FamilyEndedAsync(ada.Id, "family-2"));
+            Assert.False(await TokenStore.FamilyEndedAsync("family-1"));
+            Assert.True(await TokenStore.FamilyEndedAsync("family-2"));
         }
 
         private async Task<T> UseUsersAsync<T>(Func<IUserService, Task<T>> use)
@@ -147,17 +154,14 @@ namespace Ordning.Server.Tests.Services
             return await UseUsersAsync(Services, use);
         }
 
+        private async Task UseUsersAsync(Func<IUserService, Task> use)
+        {
+            await UseUsersAsync(Services, use);
+        }
+
         private async Task StoreSessionAsync(Guid userId, string familyId)
         {
             await TokenStore.StoreAsync(RefreshToken(familyId + "-hash", UserSessions.SubjectOf(userId), familyId));
-        }
-
-        // As the session check reads it on a request.
-        private async Task<bool> FamilyEndedAsync(Guid userId, string familyId)
-        {
-            UserSessionState? state = await AccountRepository.GetSessionStateAsync(userId, familyId, sessionPasskeyId: null);
-            Assert.NotNull(state);
-            return state.SessionFamilyEnded;
         }
     }
 }

@@ -8,9 +8,9 @@ namespace Ordning.Server.Tests.Hosting
     public class AppBaseUrlTests
     {
         [Theory]
-        [InlineData("https://ordning.sakurapi.se", "https://ordning.sakurapi.se")]
-        [InlineData("https://ordning.sakurapi.se/", "https://ordning.sakurapi.se")]
-        [InlineData("https://Ordning.Sakurapi.SE:443", "https://ordning.sakurapi.se")]
+        [InlineData("https://ordning.example.com", "https://ordning.example.com")]
+        [InlineData("https://ordning.example.com/", "https://ordning.example.com")]
+        [InlineData("https://Ordning.Example.COM:443", "https://ordning.example.com")]
         [InlineData("https://localhost:55903", "https://localhost:55903")]
         public void Parse_AnOrigin_IsItAsTheBrowserSpellsIt(string value, string origin)
         {
@@ -18,14 +18,14 @@ namespace Ordning.Server.Tests.Hosting
         }
 
         [Theory]
-        [InlineData("http://ordning.sakurapi.se", "an https:// origin")]
+        [InlineData("http://ordning.example.com", "an https:// origin")]
         [InlineData("http://localhost:5196", "an https:// origin")]
-        [InlineData("ordning.sakurapi.se", "an https:// origin")]
+        [InlineData("ordning.example.com", "an https:// origin")]
         [InlineData("", "an https:// origin")]
-        [InlineData("https://192.168.68.107", "a domain name")]
-        [InlineData("https://ordning.sakurapi.se/app", "no path")]
-        [InlineData("https://ordning.sakurapi.se/?x=1", "no path")]
-        [InlineData("https://user@ordning.sakurapi.se", "no path")]
+        [InlineData("https://198.51.100.7", "a domain name")]
+        [InlineData("https://ordning.example.com/app", "no path")]
+        [InlineData("https://ordning.example.com/?x=1", "no path")]
+        [InlineData("https://user@ordning.example.com", "no path")]
         public void Parse_WhenItIsNoOriginAPasskeyCanBeBoundTo_ThrowsSayingWhy(string value, string why)
         {
             ArgumentException exception = Assert.Throws<ArgumentException>(() => AppBaseUrl.Parse(value));

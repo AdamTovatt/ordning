@@ -88,9 +88,10 @@ namespace Ordning.Server.Users.Services
         /// </summary>
         /// <param name="userId">The account's id.</param>
         /// <param name="newPassword">The new password.</param>
-        /// <returns>False, changing nothing, when there is no such account or it has no password login.</returns>
+        /// <returns>A task that completes when the password is set.</returns>
         /// <exception cref="Exceptions.InvalidUserInputException">The new password breaks the policy.</exception>
-        Task<bool> ResetPasswordAsync(Guid userId, string newPassword);
+        /// <exception cref="Exceptions.UserNotFoundException">There is no such account; nothing changed.</exception>
+        Task ResetPasswordAsync(Guid userId, string newPassword);
 
         /// <summary>
         /// Replaces an account's roles with <paramref name="roles"/>, refusing to take admin from the last admin.
@@ -99,9 +100,10 @@ namespace Ordning.Server.Users.Services
         /// </summary>
         /// <param name="userId">The account's id.</param>
         /// <param name="roles">The account's roles from now on.</param>
-        /// <returns>False, changing nothing, when there is no such account.</returns>
+        /// <returns>A task that completes when the roles are set.</returns>
         /// <exception cref="Exceptions.InvalidUserInputException">A role is not one of <see cref="Auth.UserRole.All"/>.</exception>
         /// <exception cref="Exceptions.LastAdminException">It would take admin from the last admin.</exception>
-        Task<bool> SetRolesAsync(Guid userId, IEnumerable<string> roles);
+        /// <exception cref="Exceptions.UserNotFoundException">There is no such account; nothing changed.</exception>
+        Task SetRolesAsync(Guid userId, IEnumerable<string> roles);
     }
 }

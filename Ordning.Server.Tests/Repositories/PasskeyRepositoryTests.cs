@@ -138,14 +138,14 @@ namespace Ordning.Server.Tests.Repositories
             await Repository.InsertAsync(adas);
             await Repository.InsertAsync(beas);
 
-            Assert.False((await AccountRepository.GetSessionStateAsync(ada.Id, sessionFamilyId: null, sessionPasskeyId: null))!.SessionPasskeyRemoved);
-            Assert.False((await AccountRepository.GetSessionStateAsync(ada.Id, sessionFamilyId: null, adas.Id))!.SessionPasskeyRemoved);
-            Assert.True((await AccountRepository.GetSessionStateAsync(ada.Id, sessionFamilyId: null, beas.Id))!.SessionPasskeyRemoved);
-            Assert.True((await AccountRepository.GetSessionStateAsync(ada.Id, sessionFamilyId: null, Guid.NewGuid()))!.SessionPasskeyRemoved);
+            Assert.False((await AccountRepository.GetSessionStateAsync(ada.Id, sessionPasskeyId: null))!.SessionPasskeyRemoved);
+            Assert.False((await AccountRepository.GetSessionStateAsync(ada.Id, adas.Id))!.SessionPasskeyRemoved);
+            Assert.True((await AccountRepository.GetSessionStateAsync(ada.Id, beas.Id))!.SessionPasskeyRemoved);
+            Assert.True((await AccountRepository.GetSessionStateAsync(ada.Id, Guid.NewGuid()))!.SessionPasskeyRemoved);
 
             await Repository.DeleteAsync(ada.Id, adas.Id);
 
-            Assert.True((await AccountRepository.GetSessionStateAsync(ada.Id, sessionFamilyId: null, adas.Id))!.SessionPasskeyRemoved);
+            Assert.True((await AccountRepository.GetSessionStateAsync(ada.Id, adas.Id))!.SessionPasskeyRemoved);
         }
 
         [Fact]
@@ -164,7 +164,7 @@ namespace Ordning.Server.Tests.Repositories
 
         private async Task<User> CreateAccountAsync(string email)
         {
-            return await AccountRepository.CreateAsync(email, email.Split('@')[0], new[] { UserRole.Write });
+            return await CreateAccountAsync(email, email.Split('@')[0], new[] { UserRole.Write });
         }
 
         private static StoredPasskey PasskeyOf(Guid userId, string credentialId)

@@ -85,10 +85,8 @@ namespace Ordning.Server.Tests.Services
 
             Assert.Same(created, result);
             MockUsers.Verify(r => r.CreateAsync("Ada@Example.com", "Ada", It.Is<IReadOnlyList<string>>(roles => roles.SequenceEqual(new[] { UserRole.Write })), It.IsNotNull<IDbSession>()), Times.Once);
-            MockLogins.Verify(r => r.CreateLoginAsync(
+            MockLogins.Verify(r => r.CreatePasswordLoginAsync(
                 created.Id,
-                UserLoginRepository.LocalProvider,
-                "Ada@Example.com",
                 It.Is<string>(hash => Hasher.ValidatePassword(NewPassword, hash)),
                 It.IsNotNull<IDbSession>()), Times.Once);
         }
@@ -119,7 +117,7 @@ namespace Ordning.Server.Tests.Services
             await Assert.ThrowsAsync<WrongCurrentPasswordException>(
                 () => Service.UpdatePasswordAsync(Account.Id, "family-1", "not the password", NewPassword));
 
-            MockLogins.Verify(r => r.UpdateCredentialAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IDbSession?>()), Times.Never);
+            MockLogins.Verify(r => r.UpdatePasswordHashAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<IDbSession?>()), Times.Never);
             MockSessions.Verify(s => s.InvalidateOtherFamiliesAsync(It.IsAny<string>(), It.IsAny<string?>()), Times.Never);
         }
 
@@ -128,7 +126,7 @@ namespace Ordning.Server.Tests.Services
         {
             GivenLogin();
             MockLogins
-                .Setup(r => r.UpdateCredentialAsync(Account.Id, UserLoginRepository.LocalProvider, It.IsAny<string>(), null))
+                .Setup(r => r.UpdatePasswordHashAsync(Account.Id, It.IsAny<string>(), null))
                 .ReturnsAsync(false);
 
             await Assert.ThrowsAsync<AuthenticatedUserException>(() => Service.UpdatePasswordAsync(Account.Id, "family-1", CurrentPassword, NewPassword));
@@ -143,7 +141,7 @@ namespace Ordning.Server.Tests.Services
 
             await Assert.ThrowsAsync<InvalidUserInputException>(() => Service.UpdatePasswordAsync(Account.Id, "family-1", CurrentPassword, "short"));
 
-            MockLogins.Verify(r => r.UpdateCredentialAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IDbSession?>()), Times.Never);
+            MockLogins.Verify(r => r.UpdatePasswordHashAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<IDbSession?>()), Times.Never);
         }
 
         [Fact]
@@ -152,8 +150,8 @@ namespace Ordning.Server.Tests.Services
             GivenLogin();
             string? storedHash = null;
             MockLogins
-                .Setup(r => r.UpdateCredentialAsync(Account.Id, UserLoginRepository.LocalProvider, It.IsAny<string>(), null))
-                .Callback((Guid _, string _, string hash, IDbSession? _) => storedHash = hash)
+                .Setup(r => r.UpdatePasswordHashAsync(Account.Id, It.IsAny<string>(), null))
+                .Callback((Guid _, string hash, IDbSession? _) => storedHash = hash)
                 .ReturnsAsync(true);
 
             await Service.UpdatePasswordAsync(Account.Id, "family-1", CurrentPassword, NewPassword);
@@ -170,11 +168,14 @@ namespace Ordning.Server.Tests.Services
         }
 
         [Fact]
-        public async Task ResetPasswordAsync_WhenTheAccountHasNoPasswordLogin_ReturnsFalseAndEndsNothing()
+        public async Task ResetPasswordAsync_WhenNoSuchAccount_ThrowsUserNotFoundAndEndsNothing()
         {
-            bool result = await Service.ResetPasswordAsync(Account.Id, NewPassword);
+            MockLogins
+                .Setup(r => r.UpdatePasswordHashAsync(Account.Id, It.IsAny<string>(), null))
+                .ReturnsAsync(false);
 
-            Assert.False(result);
+            await Assert.ThrowsAsync<UserNotFoundException>(() => Service.ResetPasswordAsync(Account.Id, NewPassword));
+
             MockSessions.Verify(s => s.InvalidateOtherFamiliesAsync(It.IsAny<string>(), It.IsAny<string?>()), Times.Never);
         }
 
@@ -194,9 +195,8 @@ namespace Ordning.Server.Tests.Services
             GivenAccount(adminIds: new[] { Account.Id, Guid.NewGuid() });
             MockUsers.Setup(r => r.UpdateRolesAsync(Account.Id, It.IsAny<IReadOnlyList<string>>(), It.IsAny<IDbSession?>())).ReturnsAsync(true);
 
-            bool result = await Service.SetRolesAsync(Account.Id, new[] { UserRole.Write });
+            await Service.SetRolesAsync(Account.Id, new[] { UserRole.Write });
 
-            Assert.True(result);
             MockUsers.Verify(r => r.UpdateRolesAsync(Account.Id, It.Is<IReadOnlyList<string>>(roles => roles.SequenceEqual(new[] { UserRole.Write })), It.IsAny<IDbSession?>()), Times.Once);
         }
 
@@ -206,20 +206,18 @@ namespace Ordning.Server.Tests.Services
             GivenAccount(adminIds: new[] { Account.Id });
             MockUsers.Setup(r => r.UpdateRolesAsync(Account.Id, It.IsAny<IReadOnlyList<string>>(), It.IsAny<IDbSession?>())).ReturnsAsync(true);
 
-            bool result = await Service.SetRolesAsync(Account.Id, new[] { UserRole.Write, UserRole.Admin });
+            await Service.SetRolesAsync(Account.Id, new[] { UserRole.Write, UserRole.Admin });
 
-            Assert.True(result);
             MockUsers.Verify(r => r.UpdateRolesAsync(Account.Id, It.Is<IReadOnlyList<string>>(roles => roles.SequenceEqual(new[] { UserRole.Admin, UserRole.Write })), It.IsAny<IDbSession?>()), Times.Once);
         }
 
         [Fact]
-        public async Task SetRolesAsync_WhenTheAccountDoesNotExist_ReturnsFalseAndWritesNothing()
+        public async Task SetRolesAsync_WhenTheAccountDoesNotExist_ThrowsUserNotFoundAndWritesNothing()
         {
             MockUsers.Setup(r => r.LockAdminIdsAsync(It.IsAny<IDbSession>())).ReturnsAsync(Array.Empty<Guid>());
 
-            bool result = await Service.SetRolesAsync(Guid.NewGuid(), new[] { UserRole.Write });
+            await Assert.ThrowsAsync<UserNotFoundException>(() => Service.SetRolesAsync(Guid.NewGuid(), new[] { UserRole.Write }));
 
-            Assert.False(result);
             MockUsers.Verify(r => r.UpdateRolesAsync(It.IsAny<Guid>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<IDbSession?>()), Times.Never);
         }
 

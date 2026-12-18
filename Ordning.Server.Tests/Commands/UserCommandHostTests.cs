@@ -66,9 +66,7 @@ namespace Ordning.Server.Tests.Commands
             int status = await UserCommandHost.RunAsync(new[] { "--reset-password", "ada@example.com" }, new ScriptedConsole(NewPassword) { IsInputRedirected = true });
 
             Assert.Equal(UserCommand.Done, status);
-            UserSessionState? state = await AccountRepository.GetSessionStateAsync(account.Id, "family-1", sessionPasskeyId: null);
-            Assert.NotNull(state);
-            Assert.True(state.SessionFamilyEnded);
+            Assert.True(await TokenStore.FamilyEndedAsync("family-1"));
             Assert.True(await SignsInWithAsync("ada@example.com", NewPassword));
             Assert.False(await SignsInWithAsync("ada@example.com", Password));
         }

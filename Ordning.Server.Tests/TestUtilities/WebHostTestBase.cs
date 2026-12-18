@@ -110,6 +110,16 @@ namespace Ordning.Server.Tests.TestUtilities
         }
 
         /// <summary>
+        /// Runs <paramref name="use"/>, which answers nothing, with the server's own <c>IUserService</c>.
+        /// </summary>
+        /// <param name="use">What to do with it.</param>
+        /// <returns>A task that completes when <paramref name="use"/> has.</returns>
+        protected async Task UseUsersAsync(Func<IUserService, Task> use)
+        {
+            await UseUsersAsync(App.Services, use);
+        }
+
+        /// <summary>
         /// Signs in, which the test expects to succeed.
         /// </summary>
         /// <param name="email">The email to sign in with.</param>

@@ -10,23 +10,23 @@ namespace Ordning.Server.Tests.Hosting
 {
     /// <summary>
     /// Unit tests for TrustedProxies: the addresses it reads, and the client address ASP.NET's forwarded-headers
-    /// middleware gives a request once configured with them, for the production chain (.103's nginx, then the
-    /// host's own nginx on loopback, then Kestrel).
+    /// middleware gives a request once configured with them, for a chain of a front proxy, then the host's own
+    /// nginx on loopback, then Kestrel.
     /// </summary>
     public class TrustedProxiesTests
     {
         private static readonly IPAddress HostNginx = IPAddress.Loopback;
-        private static readonly IPAddress FrontNginx = IPAddress.Parse("192.168.68.103");
+        private static readonly IPAddress FrontNginx = IPAddress.Parse("198.51.100.10");
 
         [Fact]
         public void Parse_ReadsEachAddressInOrder()
         {
-            Assert.Equal(new[] { HostNginx, FrontNginx }, TrustedProxies.Parse("127.0.0.1, 192.168.68.103"));
+            Assert.Equal(new[] { HostNginx, FrontNginx }, TrustedProxies.Parse("127.0.0.1, 198.51.100.10"));
         }
 
         [Theory]
         [InlineData("127.0.0.1,nginx")]
-        [InlineData("127.0.0.1,,192.168.68.103")]
+        [InlineData("127.0.0.1,,198.51.100.10")]
         [InlineData(" ")]
         public void Parse_WhenAnEntryIsNoAddress_ThrowsNamingIt(string addresses)
         {
@@ -38,7 +38,7 @@ namespace Ordning.Server.Tests.Hosting
         [Fact]
         public async Task Configure_ThroughBothProxies_GivesTheClientsAddress()
         {
-            IPAddress? seen = await ClientAddressAsync(from: HostNginx, forwardedFor: "203.0.113.7, 192.168.68.103");
+            IPAddress? seen = await ClientAddressAsync(from: HostNginx, forwardedFor: "203.0.113.7, 198.51.100.10");
 
             Assert.Equal(IPAddress.Parse("203.0.113.7"), seen);
         }
@@ -47,7 +47,7 @@ namespace Ordning.Server.Tests.Hosting
         public async Task Configure_WhenTheClientSendsAForwardedForOfItsOwn_IgnoresIt()
         {
             // The front nginx appends to what the client sent, so the made-up entry is left of the real client.
-            IPAddress? seen = await ClientAddressAsync(from: HostNginx, forwardedFor: "10.9.9.9, 203.0.113.7, 192.168.68.103");
+            IPAddress? seen = await ClientAddressAsync(from: HostNginx, forwardedFor: "203.0.113.99, 203.0.113.7, 198.51.100.10");
 
             Assert.Equal(IPAddress.Parse("203.0.113.7"), seen);
         }
@@ -55,11 +55,11 @@ namespace Ordning.Server.Tests.Hosting
         [Fact]
         public async Task Configure_WhenTheCallerIsNoTrustedProxy_KeepsTheCallersAddress()
         {
-            IPAddress lanCaller = IPAddress.Parse("192.168.68.50");
+            IPAddress untrustedCaller = IPAddress.Parse("198.51.100.50");
 
-            IPAddress? seen = await ClientAddressAsync(from: lanCaller, forwardedFor: "203.0.113.7");
+            IPAddress? seen = await ClientAddressAsync(from: untrustedCaller, forwardedFor: "203.0.113.7");
 
-            Assert.Equal(lanCaller, seen);
+            Assert.Equal(untrustedCaller, seen);
         }
 
         [Fact]

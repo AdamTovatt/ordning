@@ -2,6 +2,7 @@ using System.Data.Common;
 using System.Text.Json;
 using Dapper;
 using EasyReasy.Database;
+using Npgsql;
 using Ordning.Server.Auth;
 using Ordning.Server.Users.Models;
 
@@ -12,6 +13,8 @@ namespace Ordning.Server.Users.Repositories
     /// </summary>
     public class UserRepository : RepositoryBase, IUserRepository
     {
+        private const string EmailIndex = "idx_user_account_email_lower";
+
         private static readonly string SelectColumns = UserDbModel.ColumnsOf("user_account");
 
         /// <summary>
@@ -94,24 +97,31 @@ namespace Ordning.Server.Users.Repositories
         }
 
         /// <inheritdoc />
-        public async Task<User> CreateAsync(string email, string displayName, IReadOnlyList<string> roles, IDbSession? session = null)
+        public async Task<User?> CreateAsync(string email, string displayName, IReadOnlyList<string> roles, IDbSession? session = null)
         {
-            return await UseSessionAsync(async (dbSession) =>
+            try
             {
-                string rolesJson = JsonSerializer.Serialize(roles);
+                return await UseSessionAsync(async (dbSession) =>
+                {
+                    string rolesJson = JsonSerializer.Serialize(roles);
 
-                string query = $@"
-                    INSERT INTO user_account (email, display_name, roles)
-                    VALUES (@{nameof(email)}, @{nameof(displayName)}, @{nameof(rolesJson)}::jsonb)
-                    RETURNING {SelectColumns}";
+                    string query = $@"
+                        INSERT INTO user_account (email, display_name, roles)
+                        VALUES (@{nameof(email)}, @{nameof(displayName)}, @{nameof(rolesJson)}::jsonb)
+                        RETURNING {SelectColumns}";
 
-                UserDbModel row = await dbSession.Connection.QuerySingleAsync<UserDbModel>(
-                    query,
-                    new { email, displayName, rolesJson },
-                    transaction: dbSession.Transaction);
+                    UserDbModel row = await dbSession.Connection.QuerySingleAsync<UserDbModel>(
+                        query,
+                        new { email, displayName, rolesJson },
+                        transaction: dbSession.Transaction);
 
-                return row.ToUser();
-            }, session);
+                    return row.ToUser();
+                }, session);
+            }
+            catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.UniqueViolation && exception.ConstraintName == EmailIndex)
+            {
+                return null;
+            }
         }
 
         /// <inheritdoc />
@@ -165,20 +175,14 @@ namespace Ordning.Server.Users.Repositories
         }
 
         /// <inheritdoc />
-        public async Task<UserSessionState?> GetSessionStateAsync(Guid userId, string? sessionFamilyId, Guid? sessionPasskeyId, IDbSession? session = null)
+        public async Task<UserSessionState?> GetSessionStateAsync(Guid userId, Guid? sessionPasskeyId, IDbSession? session = null)
         {
             return await UseSessionAsync(async (dbSession) =>
             {
-                // A family stands while it has tokens and none is invalidated. Invalidation marks every token of
-                // the family and is never undone, so a single invalidated one means it ended; one with no tokens
-                // at all expired and was swept. The passkey must be this account's: one another account holds
-                // names no session of this one.
+                // The passkey must be this account's: one another account holds names no session of this one.
                 string query = $@"
                     SELECT
                         u.roles::text AS {nameof(UserSessionStateDbModel.RolesJson)},
-                        (@{nameof(sessionFamilyId)}::text IS NOT NULL AND NOT COALESCE((
-                            SELECT bool_and(NOT t.is_invalidated) FROM refresh_token t WHERE t.family_id = @{nameof(sessionFamilyId)}::text), FALSE))
-                            AS {nameof(UserSessionStateDbModel.SessionFamilyEnded)},
                         (@{nameof(sessionPasskeyId)}::uuid IS NOT NULL AND NOT EXISTS (
                             SELECT 1 FROM passkey p WHERE p.id = @{nameof(sessionPasskeyId)}::uuid AND p.user_id = u.id))
                             AS {nameof(UserSessionStateDbModel.SessionPasskeyRemoved)}
@@ -187,7 +191,7 @@ namespace Ordning.Server.Users.Repositories
 
                 UserSessionStateDbModel? row = await dbSession.Connection.QuerySingleOrDefaultAsync<UserSessionStateDbModel>(
                     query,
-                    new { userId, sessionFamilyId, sessionPasskeyId },
+                    new { userId, sessionPasskeyId },
                     transaction: dbSession.Transaction);
 
                 return row?.ToState();

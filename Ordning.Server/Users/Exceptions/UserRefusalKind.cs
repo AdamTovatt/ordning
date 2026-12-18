@@ -9,7 +9,7 @@ namespace Ordning.Server.Users.Exceptions
         /// <summary>A value the rules do not allow, such as a short password or an unknown role. Answered 400.</summary>
         Invalid,
 
-        /// <summary>The signed-in account has nothing of the id asked for. Answered 404.</summary>
+        /// <summary>Nothing has the id asked for: an account, or a passkey of the signed-in account. Answered 404.</summary>
         NotFound,
 
         /// <summary>The change clashes with what is stored, such as a taken email. Answered 409.</summary>

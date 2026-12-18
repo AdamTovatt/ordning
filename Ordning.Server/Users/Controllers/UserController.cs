@@ -155,11 +155,7 @@ namespace Ordning.Server.Users.Controllers
         [ProducesResponseType(409)]
         public async Task<IActionResult> UpdateRoles(Guid id, [FromBody] UpdateRolesRequest request)
         {
-            if (!await _userService.SetRolesAsync(id, request.Roles))
-            {
-                return NotFound($"User with ID '{id}' not found.");
-            }
-
+            await _userService.SetRolesAsync(id, request.Roles);
             return NoContent();
         }
     }

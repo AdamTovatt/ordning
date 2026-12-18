@@ -11,11 +11,8 @@ namespace Ordning.Server.Users.Repositories
     /// </summary>
     public class UserLoginRepository : RepositoryBase, IUserLoginRepository
     {
-        /// <summary>
-        /// The provider of email and password logins. Another sign-in provider later adds rows with a provider
-        /// of its own.
-        /// </summary>
-        public const string LocalProvider = "local";
+        // The provider of password logins. Another sign-in provider later adds rows with a provider of its own.
+        private const string LocalProvider = "local";
 
         /// <summary>
         /// Initializes a new instance of the <see cref="UserLoginRepository"/> class.
@@ -36,9 +33,9 @@ namespace Ordning.Server.Users.Repositories
                     SELECT
                         {UserDbModel.ColumnsOf("u")},
                         ul.credential AS {nameof(UserCredentialsDbModel.PasswordHash)}
-                    FROM user_login ul
-                    JOIN user_account u ON u.id = ul.user_id
-                    WHERE ul.provider = '{LocalProvider}' AND LOWER(ul.provider_user_id) = LOWER(@{nameof(email)})";
+                    FROM user_account u
+                    JOIN user_login ul ON ul.user_id = u.id AND ul.provider = '{LocalProvider}'
+                    WHERE LOWER(u.email) = LOWER(@{nameof(email)})";
 
                 UserCredentialsDbModel? row = await dbSession.Connection.QuerySingleOrDefaultAsync<UserCredentialsDbModel>(
                     query,
@@ -50,34 +47,34 @@ namespace Ordning.Server.Users.Repositories
         }
 
         /// <inheritdoc />
-        public async Task CreateLoginAsync(Guid userId, string provider, string providerUserId, string? credential, IDbSession? session = null)
+        public async Task CreatePasswordLoginAsync(Guid userId, string passwordHash, IDbSession? session = null)
         {
             await UseSessionAsync(async (dbSession) =>
             {
                 string query = $@"
                     INSERT INTO user_login (user_id, provider, provider_user_id, credential)
-                    VALUES (@{nameof(userId)}, @{nameof(provider)}, @{nameof(providerUserId)}, @{nameof(credential)})";
+                    VALUES (@{nameof(userId)}, '{LocalProvider}', @{nameof(userId)}::text, @{nameof(passwordHash)})";
 
                 await dbSession.Connection.ExecuteAsync(
                     query,
-                    new { userId, provider, providerUserId, credential },
+                    new { userId, passwordHash },
                     transaction: dbSession.Transaction);
             }, session);
         }
 
         /// <inheritdoc />
-        public async Task<bool> UpdateCredentialAsync(Guid userId, string provider, string newCredential, IDbSession? session = null)
+        public async Task<bool> UpdatePasswordHashAsync(Guid userId, string passwordHash, IDbSession? session = null)
         {
             return await UseSessionAsync(async (dbSession) =>
             {
                 string query = $@"
                     UPDATE user_login
-                    SET credential = @{nameof(newCredential)}
-                    WHERE user_id = @{nameof(userId)} AND provider = @{nameof(provider)}";
+                    SET credential = @{nameof(passwordHash)}
+                    WHERE user_id = @{nameof(userId)} AND provider = '{LocalProvider}'";
 
                 int rowsAffected = await dbSession.Connection.ExecuteAsync(
                     query,
-                    new { userId, provider, newCredential },
+                    new { userId, passwordHash },
                     transaction: dbSession.Transaction);
 
                 return rowsAffected > 0;

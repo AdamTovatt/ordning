@@ -108,6 +108,26 @@ namespace Ordning.Server.Users.Repositories
         }
 
         /// <inheritdoc />
+        public async Task<bool> FamilyEndedAsync(string familyId)
+        {
+            return await UseSessionAsync(async (dbSession) =>
+            {
+                // This store invalidates only whole families and never undoes it, so a single invalidated token
+                // means the family has ended: one a refresh stored after the invalidation does not revive it.
+                // A family with no tokens at all reads as ended too.
+                string query = $@"
+                    SELECT NOT COALESCE(bool_and(NOT is_invalidated), FALSE)
+                    FROM refresh_token
+                    WHERE family_id = @{nameof(familyId)}";
+
+                return await dbSession.Connection.QuerySingleAsync<bool>(
+                    query,
+                    new { familyId },
+                    transaction: dbSession.Transaction);
+            });
+        }
+
+        /// <inheritdoc />
         public async Task InvalidateFamilyAsync(string familyId, CancellationToken cancellationToken = default)
         {
             await UseSessionAsync(async (dbSession) =>

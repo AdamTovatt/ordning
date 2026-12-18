@@ -2,10 +2,19 @@ namespace Ordning.Server.Users.Repositories
 {
     /// <summary>
     /// What Ordning does with the stored refresh tokens beyond EasyReasy.Auth's <c>IRefreshTokenStore</c>:
-    /// ending every session of an account but one, and sweeping the expired tokens.
+    /// saying whether a session has ended, ending every session of an account but one, and sweeping the expired
+    /// tokens.
     /// </summary>
     public interface IUserSessionStore
     {
+        /// <summary>
+        /// Whether refresh-token family <paramref name="familyId"/>, a session, has ended: it has been invalidated,
+        /// or none of its tokens is left, whether they expired and were swept or there never were any.
+        /// </summary>
+        /// <param name="familyId">The family's id, as the session's access token names it.</param>
+        /// <returns>True when the session has ended.</returns>
+        Task<bool> FamilyEndedAsync(string familyId);
+
         /// <summary>
         /// Invalidates every refresh-token family of <paramref name="subject"/> except
         /// <paramref name="keepFamilyId"/>, so each of the account's other sessions ends at its next request.
