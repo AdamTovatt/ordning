@@ -9,9 +9,10 @@ and no deleting an account.
 - `user_account`: who the user is. A unique **email** (case-insensitive, the sign-in name), a
   **display name** (what the pages show) and `roles`, a JSON array of role names.
 - `user_login`: how they prove it, as `provider` + `provider_user_id` + `credential`. The password hash
-  is on the `provider = 'local'` row, so another sign-in provider would be another row. Every account
-  has one from the moment it exists: `UserService.CreateUserAsync` writes the account and its login in
-  one transaction.
+  is on the `provider = 'local'` row, so another sign-in provider would be another row. That row knows
+  the account by its id: the email lives on `user_account` alone, and a password sign-in finds the account
+  by that email. Every account has a password login from the moment it exists: `UserService.CreateUserAsync`
+  writes the account and its login in one transaction.
 - `passkey`: the account's passkeys, any number of them beside the password ([Passkeys](#passkeys)).
 
 `UserFields` holds the rules for an email, a display name, a passkey's name and a set of roles.
@@ -45,7 +46,9 @@ ones as the server starts and every hour after.
 A session stands while three things hold (`UserSessionCheck`):
 
 - its account exists;
-- its refresh-token family has not been invalidated (a family with no token left counts as ended);
+- its refresh-token family has not been invalidated, and a family with no token left counts as ended
+  (`IUserSessionStore.FamilyEndedAsync`). `RefreshTokenStore` answers it, and invalidates only whole
+  families and never undoes that, so one invalidated token means the family has ended;
 - the passkey it was signed in with, if any, is still the account's.
 
 The check runs on every request with an access token (`CurrentUserTokenValidation`) and on every
@@ -93,9 +96,10 @@ browser signs out only when the server refuses the refresh or the request sent a
 
 A wrong current password is a 401 without a bearer challenge: EasyReasy.Auth's sign-in delay counts it
 as a guess, and the browser keeps its session. When the services refuse what was asked (a value the
-rules refuse, a taken email, the last admin, a wrong current password), they throw a
-`UserRefusalException`. Its `Kind` sets the status (`ExceptionHandlingMiddleware`), and the user commands
-print its message as the reason they refused.
+rules refuse, an account named by id or a passkey that does not exist, a taken email, the last admin, a
+wrong current password), they throw a `UserRefusalException`. Its `Kind` sets the status
+(`ExceptionHandlingMiddleware`), and the user commands print its message as the reason they refused. A
+signed-in account that is gone is no refusal: its session has ended, and the request is answered 401.
 
 ## Guessing a password
 

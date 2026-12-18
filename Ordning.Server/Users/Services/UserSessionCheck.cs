@@ -17,14 +17,17 @@ namespace Ordning.Server.Users.Services
     public sealed class UserSessionCheck
     {
         private readonly IUserRepository _userRepository;
+        private readonly IUserSessionStore _sessionStore;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="UserSessionCheck"/> class.
         /// </summary>
-        /// <param name="userRepository">The accounts.</param>
-        public UserSessionCheck(IUserRepository userRepository)
+        /// <param name="userRepository">The accounts, with their roles and passkeys.</param>
+        /// <param name="sessionStore">The refresh-token families, which say whether a session has ended.</param>
+        public UserSessionCheck(IUserRepository userRepository, IUserSessionStore sessionStore)
         {
             _userRepository = userRepository;
+            _sessionStore = sessionStore;
         }
 
         /// <summary>
@@ -57,6 +60,8 @@ namespace Ordning.Server.Users.Services
             return await CurrentRolesAsync(subject, familyId: null, storedClaims);
         }
 
+        // familyId is the family to check, or null to leave it unread. The claims are read first, which takes
+        // no query; then the family, then the account.
         private async Task<IReadOnlyList<string>?> CurrentRolesAsync(string? subject, string? familyId, IEnumerable<Claim> claims)
         {
             if (!Guid.TryParse(subject, out Guid userId))
@@ -70,8 +75,13 @@ namespace Ordning.Server.Users.Services
                 return null;
             }
 
-            UserSessionState? state = await _userRepository.GetSessionStateAsync(userId, familyId, credential.PasskeyId);
-            if (state == null || state.SessionFamilyEnded || state.SessionPasskeyRemoved)
+            if (familyId != null && await _sessionStore.FamilyEndedAsync(familyId))
+            {
+                return null;
+            }
+
+            UserSessionState? state = await _userRepository.GetSessionStateAsync(userId, credential.PasskeyId);
+            if (state == null || state.SessionPasskeyRemoved)
             {
                 return null;
             }

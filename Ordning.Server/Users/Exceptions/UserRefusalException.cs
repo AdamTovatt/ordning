@@ -17,16 +17,6 @@ namespace Ordning.Server.Users.Exceptions
         {
         }
 
-        /// <summary>
-        /// Initializes a new instance of the <see cref="UserRefusalException"/> class.
-        /// </summary>
-        /// <param name="message">Why it was refused, for the person who asked.</param>
-        /// <param name="innerException">What told the domain to refuse it.</param>
-        protected UserRefusalException(string message, Exception innerException)
-            : base(message, innerException)
-        {
-        }
-
         /// <summary>Gets what is refused, which decides how the web answers it.</summary>
         public abstract UserRefusalKind Kind { get; }
     }

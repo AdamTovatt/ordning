@@ -171,17 +171,19 @@ namespace Ordning.Server.Tests.Commands
         }
 
         [Fact]
-        public async Task ResetPassword_WhenTheAccountHasNoPasswordLogin_IsRefused()
+        public async Task ResetPassword_WhenThePasswordIsRefused_SaysWhyAndIsRefused()
         {
             User account = Account(new[] { UserRole.Write });
-            ScriptedConsole console = new ScriptedConsole(Password, Password);
+            ScriptedConsole console = new ScriptedConsole("short", "short");
             MockUsers.Setup(u => u.GetUserByEmailAsync("ada@example.com")).ReturnsAsync(account);
-            MockUsers.Setup(u => u.ResetPasswordAsync(account.Id, Password)).ReturnsAsync(false);
+            MockUsers
+                .Setup(u => u.ResetPasswordAsync(account.Id, "short"))
+                .ThrowsAsync(new InvalidUserInputException("A password must be at least 8 characters long."));
 
             int status = await Command(console).RunAsync(new ResetPasswordArguments("ada@example.com"));
 
             Assert.Equal(UserCommand.Refused, status);
-            Assert.Contains("ada@example.com has no password login. Nothing changed.", console.Errors);
+            Assert.Contains("A password must be at least 8 characters long. Nothing changed.", console.Errors);
             Assert.Empty(console.Output);
         }
 
@@ -252,10 +254,12 @@ namespace Ordning.Server.Tests.Commands
         {
             User account = Account(new[] { UserRole.Write });
             MockUsers.Setup(u => u.GetUserByEmailAsync("ada@example.com")).ReturnsAsync(account);
-            MockUsers.Setup(u => u.ResetPasswordAsync(account.Id, Password)).ReturnsAsync(false);
+            MockUsers
+                .Setup(u => u.ResetPasswordAsync(account.Id, "short"))
+                .ThrowsAsync(new InvalidUserInputException("A password must be at least 8 characters long."));
             GivenPasskeys(account.Id);
 
-            int status = await Command(new ScriptedConsole(Password, Password, "y")).RunAsync(new ResetPasswordArguments("ada@example.com"));
+            int status = await Command(new ScriptedConsole("short", "short", "y")).RunAsync(new ResetPasswordArguments("ada@example.com"));
 
             Assert.Equal(UserCommand.Refused, status);
             MockPasskeys.Verify(p => p.RemoveAllAsync(It.IsAny<Guid>()), Times.Never);
@@ -267,7 +271,7 @@ namespace Ordning.Server.Tests.Commands
             User account = Account(new[] { UserRole.Write });
             ScriptedConsole console = new ScriptedConsole(Password, Password);
             MockUsers.Setup(u => u.GetUserByEmailAsync("ada@example.com")).ReturnsAsync(account);
-            MockUsers.Setup(u => u.ResetPasswordAsync(account.Id, Password)).ReturnsAsync(true);
+            MockUsers.Setup(u => u.ResetPasswordAsync(account.Id, Password)).Returns(Task.CompletedTask);
 
             int status = await Command(console).RunAsync(new ResetPasswordArguments("ada@example.com"));
 
@@ -294,7 +298,7 @@ namespace Ordning.Server.Tests.Commands
             User account = Account(new[] { UserRole.Write });
             ScriptedConsole console = new ScriptedConsole();
             MockUsers.Setup(u => u.GetUserByEmailAsync("ada@example.com")).ReturnsAsync(account);
-            MockUsers.Setup(u => u.SetRolesAsync(account.Id, It.IsAny<IEnumerable<string>>())).ReturnsAsync(true);
+            MockUsers.Setup(u => u.SetRolesAsync(account.Id, It.IsAny<IEnumerable<string>>())).Returns(Task.CompletedTask);
 
             int status = await Command(console).RunAsync(new SetRolesArguments("ada@example.com", "write,admin"));
 
@@ -308,7 +312,7 @@ namespace Ordning.Server.Tests.Commands
         {
             User account = Account(new[] { UserRole.Write });
             MockUsers.Setup(u => u.GetUserByEmailAsync("ada@example.com")).ReturnsAsync(account);
-            MockUsers.Setup(u => u.SetRolesAsync(account.Id, It.IsAny<IEnumerable<string>>())).ReturnsAsync(true);
+            MockUsers.Setup(u => u.SetRolesAsync(account.Id, It.IsAny<IEnumerable<string>>())).Returns(Task.CompletedTask);
 
             int status = await Command(new ScriptedConsole()).RunAsync(new SetRolesArguments("ada@example.com", string.Empty));
 
@@ -345,21 +349,6 @@ namespace Ordning.Server.Tests.Commands
         }
 
         [Fact]
-        public async Task SetRoles_WhenTheAccountGoesBeforeTheRolesAreWritten_IsRefused()
-        {
-            User account = Account(new[] { UserRole.Write });
-            ScriptedConsole console = new ScriptedConsole();
-            MockUsers.Setup(u => u.GetUserByEmailAsync("ada@example.com")).ReturnsAsync(account);
-            MockUsers.Setup(u => u.SetRolesAsync(account.Id, It.IsAny<IEnumerable<string>>())).ReturnsAsync(false);
-
-            int status = await Command(console).RunAsync(new SetRolesArguments("ada@example.com", "admin"));
-
-            Assert.Equal(UserCommand.Refused, status);
-            Assert.Contains("No account has the email ada@example.com. Nothing changed.", console.Errors);
-            Assert.Empty(console.Output);
-        }
-
-        [Fact]
         public async Task SetRoles_WhenARoleIsUnknown_IsRefused()
         {
             User account = Account(new[] { UserRole.Write });
@@ -380,7 +369,7 @@ namespace Ordning.Server.Tests.Commands
         {
             User account = Account(new[] { UserRole.Write });
             MockUsers.Setup(u => u.GetUserByEmailAsync("ada@example.com")).ReturnsAsync(account);
-            MockUsers.Setup(u => u.ResetPasswordAsync(account.Id, Password)).ReturnsAsync(true);
+            MockUsers.Setup(u => u.ResetPasswordAsync(account.Id, Password)).Returns(Task.CompletedTask);
             return account;
         }
 

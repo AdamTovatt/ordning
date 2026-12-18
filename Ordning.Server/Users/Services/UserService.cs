@@ -1,6 +1,5 @@
 using EasyReasy.Auth;
 using EasyReasy.Database;
-using Npgsql;
 using Ordning.Server.Auth;
 using Ordning.Server.Users.Exceptions;
 using Ordning.Server.Users.Models;
@@ -95,25 +94,14 @@ namespace Ordning.Server.Users.Services
 
             string passwordHash = _passwordHasher.HashPassword(password);
 
-            try
+            await using (IDbSession session = await _userRepository.CreateSessionWithTransactionAsync())
             {
-                await using (IDbSession session = await _userRepository.CreateSessionWithTransactionAsync())
-                {
-                    User created = await _userRepository.CreateAsync(normalizedEmail, normalizedDisplayName, normalizedRoles, session);
-                    await _userLoginRepository.CreateLoginAsync(
-                        userId: created.Id,
-                        provider: UserLoginRepository.LocalProvider,
-                        providerUserId: normalizedEmail,
-                        credential: passwordHash,
-                        session: session);
+                User created = await _userRepository.CreateAsync(normalizedEmail, normalizedDisplayName, normalizedRoles, session)
+                    ?? throw new DuplicateEmailException(normalizedEmail);
+                await _userLoginRepository.CreatePasswordLoginAsync(created.Id, passwordHash, session);
 
-                    await session.CommitAsync();
-                    return created;
-                }
-            }
-            catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.UniqueViolation)
-            {
-                throw new DuplicateEmailException(normalizedEmail, exception);
+                await session.CommitAsync();
+                return created;
             }
         }
 
@@ -136,7 +124,7 @@ namespace Ordning.Server.Users.Services
             await CheckCurrentPasswordAsync(userId, currentPassword);
 
             string passwordHash = _passwordHasher.HashPassword(newPassword);
-            bool updated = await _userLoginRepository.UpdateCredentialAsync(userId, UserLoginRepository.LocalProvider, passwordHash);
+            bool updated = await _userLoginRepository.UpdatePasswordHashAsync(userId, passwordHash);
             if (!updated)
             {
                 // The password was checked a moment ago, so its login went with the account since.
@@ -148,23 +136,25 @@ namespace Ordning.Server.Users.Services
         }
 
         /// <inheritdoc />
-        public async Task<bool> ResetPasswordAsync(Guid userId, string newPassword)
+        public async Task ResetPasswordAsync(Guid userId, string newPassword)
         {
             PasswordPolicy.Validate(newPassword);
 
             string passwordHash = _passwordHasher.HashPassword(newPassword);
-            if (!await _userLoginRepository.UpdateCredentialAsync(userId, UserLoginRepository.LocalProvider, passwordHash))
+
+            // Every account has its password login from the moment it exists, so having none means there is no
+            // such account.
+            if (!await _userLoginRepository.UpdatePasswordHashAsync(userId, passwordHash))
             {
-                return false;
+                throw new UserNotFoundException();
             }
 
             // After the new password is in place, so no session the old one starts meanwhile is left standing.
             await _sessionStore.InvalidateOtherFamiliesAsync(UserSessions.SubjectOf(userId), keepFamilyId: null);
-            return true;
         }
 
         /// <inheritdoc />
-        public async Task<bool> SetRolesAsync(Guid userId, IEnumerable<string> roles)
+        public async Task SetRolesAsync(Guid userId, IEnumerable<string> roles)
         {
             IReadOnlyList<string> normalizedRoles = UserFields.NormalizeRoles(roles);
 
@@ -173,7 +163,7 @@ namespace Ordning.Server.Users.Services
                 IReadOnlyList<Guid> adminIds = await _userRepository.LockAdminIdsAsync(session);
                 if (await _userRepository.GetByIdAsync(userId, session) == null)
                 {
-                    return false;
+                    throw new UserNotFoundException();
                 }
 
                 bool removesAdmin = adminIds.Contains(userId) && !normalizedRoles.Contains(UserRole.Admin);
@@ -184,7 +174,6 @@ namespace Ordning.Server.Users.Services
 
                 await _userRepository.UpdateRolesAsync(userId, normalizedRoles, session);
                 await session.CommitAsync();
-                return true;
             }
         }
     }

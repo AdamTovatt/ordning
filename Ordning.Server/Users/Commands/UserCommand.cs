@@ -153,11 +153,7 @@ namespace Ordning.Server.Users.Commands
             // that follows answers no.
             bool removePasskeys = AskToRemovePasskeys(await _passkeys.ListAsync(user.Id));
 
-            if (!await _users.ResetPasswordAsync(user.Id, password))
-            {
-                return Refuse($"{user.Email} has no password login.");
-            }
-
+            await _users.ResetPasswordAsync(user.Id, password);
             _console.WriteLine($"Set a new password for {user.Email}; every session of theirs has ended.");
             if (removePasskeys)
             {
@@ -211,11 +207,7 @@ namespace Ordning.Server.Users.Commands
                 return Done;
             }
 
-            if (!await _users.SetRolesAsync(user.Id, roles))
-            {
-                return Refuse($"No account has the email {arguments.Email}.");
-            }
-
+            await _users.SetRolesAsync(user.Id, roles);
             _console.WriteLine($"{user.Email} now has {Describe(roles)}.");
             return Done;
         }

@@ -54,6 +54,46 @@ namespace Ordning.Server.Tests.Repositories
         }
 
         [Fact]
+        public async Task FamilyEndedAsync_WhenTheFamilyStands_IsFalse()
+        {
+            await Store.StoreAsync(RefreshToken("hash-1", "subject-1", "family-1"));
+            await Store.MarkAsConsumedAsync("hash-1", TokenTime);
+            await Store.StoreAsync(RefreshToken("hash-2", "subject-1", "family-1"));
+
+            Assert.False(await Store.FamilyEndedAsync("family-1"));
+        }
+
+        [Fact]
+        public async Task FamilyEndedAsync_WhenTheFamilyIsInvalidated_IsTrue_AndForNoOther()
+        {
+            await Store.StoreAsync(RefreshToken("hash-1", "subject-1", "family-1"));
+            await Store.StoreAsync(RefreshToken("hash-2", "subject-1", "family-2"));
+
+            await Store.InvalidateFamilyAsync("family-1");
+
+            Assert.True(await Store.FamilyEndedAsync("family-1"));
+            Assert.False(await Store.FamilyEndedAsync("family-2"));
+        }
+
+        [Fact]
+        public async Task FamilyEndedAsync_WhenARefreshStoredATokenAfterTheFamilyWasInvalidated_IsTrue()
+        {
+            // A refresh racing the invalidation stores its new token standing, then reads its family again and
+            // invalidates the new one too; until it does, the family has ended all the same.
+            await Store.StoreAsync(RefreshToken("hash-1", "subject-1", "family-1"));
+            await Store.InvalidateFamilyAsync("family-1");
+            await Store.StoreAsync(RefreshToken("hash-2", "subject-1", "family-1"));
+
+            Assert.True(await Store.FamilyEndedAsync("family-1"));
+        }
+
+        [Fact]
+        public async Task FamilyEndedAsync_WhenTheFamilyHasNoTokens_IsTrue()
+        {
+            Assert.True(await Store.FamilyEndedAsync("family-swept"));
+        }
+
+        [Fact]
         public async Task InvalidateFamilyAsync_InvalidatesEveryTokenOfTheFamily_ConsumedOnesIncluded()
         {
             await Store.StoreAsync(RefreshToken("hash-1", "subject-1", "family-1"));

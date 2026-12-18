@@ -45,8 +45,11 @@ namespace Ordning.Server.Users.Repositories
         /// <param name="displayName">The display name, checked already.</param>
         /// <param name="roles">The roles, checked already.</param>
         /// <param name="session">Optional database session. If not provided, a new session will be created.</param>
-        /// <returns>The account created.</returns>
-        Task<User> CreateAsync(string email, string displayName, IReadOnlyList<string> roles, IDbSession? session = null);
+        /// <returns>
+        /// The account created; null, creating nothing, when another account has the email, compared without case.
+        /// PostgreSQL then ends <paramref name="session"/>'s transaction, which can only be rolled back.
+        /// </returns>
+        Task<User?> CreateAsync(string email, string displayName, IReadOnlyList<string> roles, IDbSession? session = null);
 
         /// <summary>
         /// Locks every account that holds the admin role until <paramref name="session"/>'s transaction ends, and
@@ -68,13 +71,14 @@ namespace Ordning.Server.Users.Repositories
         Task<bool> UpdateRolesAsync(Guid userId, IReadOnlyList<string> roles, IDbSession? session = null);
 
         /// <summary>
-        /// Gets what decides whether a session of the account still stands, in one query.
+        /// Gets the account's side of whether a session of it still stands, in one query: its roles, and whether
+        /// the session's passkey is still its own. Whether the session's refresh-token family has ended is the
+        /// session store's (<see cref="IUserSessionStore.FamilyEndedAsync"/>).
         /// </summary>
         /// <param name="userId">The account's id.</param>
-        /// <param name="sessionFamilyId">The session's refresh-token family; null to leave it unread, as a refresh does.</param>
         /// <param name="sessionPasskeyId">The passkey the session was started with; null for one no passkey started.</param>
         /// <param name="session">Optional database session. If not provided, a new session will be created.</param>
         /// <returns>The account's session state, or null when there is no such account.</returns>
-        Task<UserSessionState?> GetSessionStateAsync(Guid userId, string? sessionFamilyId, Guid? sessionPasskeyId, IDbSession? session = null);
+        Task<UserSessionState?> GetSessionStateAsync(Guid userId, Guid? sessionPasskeyId, IDbSession? session = null);
     }
 }

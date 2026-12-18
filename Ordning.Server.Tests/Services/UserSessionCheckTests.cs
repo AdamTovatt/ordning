@@ -10,20 +10,22 @@ using Ordning.Server.Users.Services;
 namespace Ordning.Server.Tests.Services
 {
     /// <summary>
-    /// Unit tests for UserSessionCheck, the one session rule. Its query is tested against the database in
-    /// UserRepositoryTests, and the rule end to end in SessionEndpointsTests and PasskeyEndpointsTests.
+    /// Unit tests for UserSessionCheck, the one session rule. Its queries are tested against the database in
+    /// RefreshTokenStoreTests and UserRepositoryTests, and the rule end to end in SessionEndpointsTests and
+    /// PasskeyEndpointsTests.
     /// </summary>
     public class UserSessionCheckTests
     {
         private const string FamilyId = "family-1";
 
         private Mock<IUserRepository> MockRepository { get; } = new Mock<IUserRepository>();
+        private Mock<IUserSessionStore> MockSessions { get; } = new Mock<IUserSessionStore>();
         private UserSessionCheck Check { get; }
         private Guid UserId { get; } = Guid.NewGuid();
 
         public UserSessionCheckTests()
         {
-            Check = new UserSessionCheck(MockRepository.Object);
+            Check = new UserSessionCheck(MockRepository.Object, MockSessions.Object);
         }
 
         [Fact]
@@ -69,12 +71,14 @@ namespace Ordning.Server.Tests.Services
             IReadOnlyList<string>? result = await Check.RolesForRefreshAsync(UserId.ToString(), Array.Empty<Claim>());
 
             Assert.Equal(new[] { UserRole.Write }, result);
+            MockSessions.Verify(s => s.FamilyEndedAsync(It.IsAny<string>()), Times.Never);
         }
 
         [Fact]
         public async Task RolesForRequestAsync_WhenTheAccountIsGone_ReturnsNull()
         {
-            MockRepository.Setup(r => r.GetSessionStateAsync(UserId, FamilyId, null, It.IsAny<IDbSession?>())).ReturnsAsync((UserSessionState?)null);
+            MockSessions.Setup(s => s.FamilyEndedAsync(FamilyId)).ReturnsAsync(false);
+            MockRepository.Setup(r => r.GetSessionStateAsync(UserId, null, It.IsAny<IDbSession?>())).ReturnsAsync((UserSessionState?)null);
 
             IReadOnlyList<string>? result = await Check.RolesForRequestAsync(UserId.ToString(), InFamily(FamilyId));
 
@@ -142,23 +146,31 @@ namespace Ordning.Server.Tests.Services
             VerifyNeverLookedUp();
         }
 
+        // familyId null: the refresh path, which asks about no family.
         private void GivenSession(string? familyId, Guid? passkeyId, IReadOnlyList<string> roles, bool familyEnded = false, bool passkeyRemoved = false)
         {
+            if (familyId != null)
+            {
+                MockSessions.Setup(s => s.FamilyEndedAsync(familyId)).ReturnsAsync(familyEnded);
+            }
+
             MockRepository
-                .Setup(r => r.GetSessionStateAsync(UserId, familyId, passkeyId, It.IsAny<IDbSession?>()))
-                .ReturnsAsync(new UserSessionState { Roles = roles, SessionFamilyEnded = familyEnded, SessionPasskeyRemoved = passkeyRemoved });
+                .Setup(r => r.GetSessionStateAsync(UserId, passkeyId, It.IsAny<IDbSession?>()))
+                .ReturnsAsync(new UserSessionState { Roles = roles, SessionPasskeyRemoved = passkeyRemoved });
         }
 
         private void GivenAnySessionStands()
         {
+            MockSessions.Setup(s => s.FamilyEndedAsync(It.IsAny<string>())).ReturnsAsync(false);
             MockRepository
-                .Setup(r => r.GetSessionStateAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<Guid?>(), It.IsAny<IDbSession?>()))
-                .ReturnsAsync(new UserSessionState { Roles = new[] { UserRole.Admin }, SessionFamilyEnded = false, SessionPasskeyRemoved = false });
+                .Setup(r => r.GetSessionStateAsync(It.IsAny<Guid>(), It.IsAny<Guid?>(), It.IsAny<IDbSession?>()))
+                .ReturnsAsync(new UserSessionState { Roles = new[] { UserRole.Admin }, SessionPasskeyRemoved = false });
         }
 
         private void VerifyNeverLookedUp()
         {
-            MockRepository.Verify(r => r.GetSessionStateAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<Guid?>(), It.IsAny<IDbSession?>()), Times.Never);
+            MockSessions.Verify(s => s.FamilyEndedAsync(It.IsAny<string>()), Times.Never);
+            MockRepository.Verify(r => r.GetSessionStateAsync(It.IsAny<Guid>(), It.IsAny<Guid?>(), It.IsAny<IDbSession?>()), Times.Never);
         }
 
         private static Claim[] StartedWithPasskey(Guid passkeyId)
