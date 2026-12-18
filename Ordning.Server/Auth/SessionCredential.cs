@@ -1,4 +1,4 @@
-namespace Ordning.Server.Users.Services
+namespace Ordning.Server.Auth
 {
     /// <summary>
     /// What a session was started with, as its claims say: its <see cref="Kind"/>, and for a passkey, which one.

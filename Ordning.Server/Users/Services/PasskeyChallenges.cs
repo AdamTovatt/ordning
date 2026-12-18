@@ -9,9 +9,8 @@ namespace Ordning.Server.Users.Services
     /// answer. So the server holds nothing for a ceremony under way, and beginning a sign-in, which needs no
     /// account, cannot make it hold anything. A challenge is spent once an answer to it verifies, and remembered
     /// as spent until its ceremony would have run out, so it signs once; only an answer that verified is ever
-    /// remembered. Sealed
-    /// under a key the server makes as it starts, so a restart ends the few under way, each of which lives
-    /// <see cref="Lifetime"/> at most.
+    /// remembered. Sealed under a key the server makes as it starts, so a restart ends the few under way, each
+    /// of which lives <see cref="Lifetime"/> at most.
     /// </summary>
     public sealed class PasskeyChallenges
     {

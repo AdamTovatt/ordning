@@ -56,5 +56,22 @@ namespace Ordning.Server.Tests.Services
                     () => Service.AddAsync(Account.Id, ceremony.CeremonyId, registration.Response, "Laptop"));
             }
         }
+
+        [Fact]
+        public async Task AddAsync_WhenTheAnswerDoesNotVerify_IsRefusedAndStoresNothing()
+        {
+            // Answered at a host the site's domain covers, as a browser allows, but not the origin the server takes.
+            PasskeyRegistrationCeremony ceremony = await Service.BeginAddingAsync(Account.Id, Password);
+            using (WebAuthnTestAuthenticator authenticator = WebAuthnTestAuthenticator.Create())
+            {
+                WebAuthnTestRegistration registration = authenticator.Register(ceremony.Options, "https://other.ordning.example");
+
+                InvalidUserInputException refused = await Assert.ThrowsAsync<InvalidUserInputException>(
+                    () => Service.AddAsync(Account.Id, ceremony.CeremonyId, registration.Response, "Laptop"));
+
+                Assert.Equal("The passkey could not be added: the browser's answer did not verify.", refused.Message);
+                MockPasskeys.Verify(r => r.InsertAsync(It.IsAny<StoredPasskey>(), It.IsAny<IDbSession?>()), Times.Never);
+            }
+        }
     }
 }

@@ -190,8 +190,6 @@ Deployment is handled by updaemon on the host: it polls this repo's GitHub relea
 
 The service's environment sets every variable in [Environment Variables](#environment-variables) before a release that needs it reaches the host, since the server will not start without one. Run the [user commands](#user-commands) with the same environment, so they reach the service's database.
 
-Before releasing to a database from before migration 005, read [Upgrading from `auth_user`](Ordning.Server/Users/Users.md#upgrading-from-auth_user).
-
 ## MCP Tools
 
 Prefer these over alternative methods:

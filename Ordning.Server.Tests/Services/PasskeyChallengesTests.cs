@@ -39,7 +39,7 @@ namespace Ordning.Server.Tests.Services
         }
 
         [Fact]
-        public void ChallengeOf_ASignInCeremonyForAnAccount_IsNull()
+        public void ChallengeOf_ASignInCeremony_IsItsChallengeForASignInAndNullForAnAccount()
         {
             string ceremonyId = Challenges.Open(Challenge, userId: null);
 

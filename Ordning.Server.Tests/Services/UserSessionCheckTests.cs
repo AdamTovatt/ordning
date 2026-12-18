@@ -112,7 +112,7 @@ namespace Ordning.Server.Tests.Services
         {
             Guid passkeyId = Guid.NewGuid();
             GivenSession(familyId: null, passkeyId, new[] { UserRole.Write }, passkeyRemoved: true);
-            Claim[] storedClaims = { new Claim(UserSessions.PasskeyClaimType, passkeyId.ToString()) };
+            Claim[] storedClaims = { SessionPasskeyClaim.For(passkeyId) };
 
             IReadOnlyList<string>? result = await Check.RolesForRefreshAsync(UserId.ToString(), storedClaims);
 
@@ -124,7 +124,7 @@ namespace Ordning.Server.Tests.Services
         {
             // Any read would find the session standing, so only the claim check can refuse.
             GivenAnySessionStands();
-            Claim[] claims = InFamily(FamilyId).Append(new Claim(UserSessions.PasskeyClaimType, "not-a-guid")).ToArray();
+            Claim[] claims = InFamily(FamilyId).Append(new Claim(SessionPasskeyClaim.Type, "not-a-guid")).ToArray();
 
             IReadOnlyList<string>? result = await Check.RolesForRequestAsync(UserId.ToString(), claims);
 
@@ -175,7 +175,7 @@ namespace Ordning.Server.Tests.Services
 
         private static Claim[] StartedWithPasskey(Guid passkeyId)
         {
-            return InFamily(FamilyId).Append(new Claim(UserSessions.PasskeyClaimType, passkeyId.ToString())).ToArray();
+            return InFamily(FamilyId).Append(SessionPasskeyClaim.For(passkeyId)).ToArray();
         }
 
         private static Claim[] InFamily(string familyId)

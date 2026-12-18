@@ -5,6 +5,7 @@ import { IconFingerprint, IconLogin } from '@tabler/icons-react';
 import { useAuth } from '../contexts/useAuth';
 import { usePasskeySignIn } from '../hooks/usePasskeySignIn';
 import { ApiError } from '../services/apiClient';
+import { signIn } from '../services/authService';
 import { Button, Input, PasswordInput } from '../components/ui';
 
 export function LoginPage() {
@@ -12,7 +13,7 @@ export function LoginPage() {
   const [password, setPassword] = useState<string>('');
   const [error, setError] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(false);
-  const { signIn, isAuthenticated } = useAuth();
+  const { isAuthenticated } = useAuth();
   const navigate = useNavigate();
   const passkey = usePasskeySignIn(setError);
 

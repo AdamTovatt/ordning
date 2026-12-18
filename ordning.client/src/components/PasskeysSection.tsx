@@ -7,6 +7,7 @@ import { useAuth } from '../contexts/useAuth';
 import { messageOf } from '../services/apiClient';
 import { addPasskey, fetchPasskeys, removePasskey, renamePasskey, type Passkey, type PasskeyList } from '../services/passkeyService';
 import { deviceName } from '../lib/deviceName';
+import { PASSKEY_NAME_MAXIMUM_LENGTH } from '../lib/userFields';
 import { isCancelled, passkeysSupported } from '../lib/webauthn';
 
 /** The signed-in account's passkeys on the Account page: one line each, adding one, renaming and removing. */
@@ -51,7 +52,7 @@ export function PasskeysSection() {
           ? 'Sign in with your fingerprint, face or screen lock instead of your password, which keeps working too.'
           : 'This browser cannot make or use passkeys.'}
       </p>
-      {loadError && <p className="text-sm text-[var(--dark-danger-color)]">{loadError}</p>}
+      {loadError && <p className="text-sm text-danger-dark">{loadError}</p>}
       {passkeys.length > 0 && (
         <ul className="divide-y divide-[var(--color-border)]">
           {passkeys.map((passkey) => (
@@ -159,6 +160,7 @@ function AddPasskeyModal({ onClose, onAdded }: { onClose: () => void; onAdded: (
           onChange={(e) => setName(e.target.value)}
           disabled={isSaving}
           required
+          maxLength={PASSKEY_NAME_MAXIMUM_LENGTH}
           autoComplete="off"
           error={error}
         />
@@ -203,6 +205,7 @@ function RenamePasskeyModal({ passkey, onClose, onRenamed }: { passkey: Passkey;
           onChange={(e) => setName(e.target.value)}
           disabled={isSaving}
           required
+          maxLength={PASSKEY_NAME_MAXIMUM_LENGTH}
           autoComplete="off"
           error={error}
         />

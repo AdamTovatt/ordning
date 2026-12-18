@@ -30,7 +30,7 @@ export interface PasskeySignInFlow {
   offerSuggestions(begun?: SignInCeremony): Promise<void>;
   /** For the button: stops the suggestions, asks for a passkey in the browser's prompt, and offers the suggestions again unless it signed in. */
   signIn(): Promise<void>;
-  /** Stops the suggestions, as the page closes. */
+  /** Stops the suggestions for good, as the page closes, including those of a ceremony still being begun. */
   stop(): void;
 }
 
@@ -43,6 +43,8 @@ export interface PasskeySignInFlow {
  */
 export function createPasskeySignInFlow(onFailed: (message: string) => void): PasskeySignInFlow {
   let suggestions: AbortController | null = null;
+  // Once the page has closed nothing is offered again: `start` and the button may still be waiting on a ceremony.
+  let stopped = false;
 
   /** Runs one ceremony to its end. */
   const run = async (ceremony: SignInCeremony, options: { conditional?: boolean; signal?: AbortSignal }): Promise<Outcome> => {
@@ -67,6 +69,10 @@ export function createPasskeySignInFlow(onFailed: (message: string) => void): Pa
 
   const offerSuggestions = async (begun?: SignInCeremony): Promise<void> => {
     suggestions?.abort();
+    if (stopped) {
+      return;
+    }
+
     const stop = new AbortController();
     suggestions = stop;
     if (!(await passkeyAutofillSupported())) {
@@ -132,6 +138,7 @@ export function createPasskeySignInFlow(onFailed: (message: string) => void): Pa
     },
 
     stop(): void {
+      stopped = true;
       suggestions?.abort();
     },
   };

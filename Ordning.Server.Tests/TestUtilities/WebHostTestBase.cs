@@ -22,7 +22,7 @@ namespace Ordning.Server.Tests.TestUtilities
         /// <summary>The password every account a test creates has.</summary>
         protected const string Password = "correct horse battery";
 
-        /// <summary>The proxy in front of the host's own nginx, as .103 is in production.</summary>
+        /// <summary>The proxy in front of the host's own nginx.</summary>
         protected static readonly IPAddress FrontProxy = IPAddress.Parse("192.0.2.10");
 
         /// <summary>The origin the web app is served at, which a test's passkeys are bound to.</summary>
@@ -58,8 +58,18 @@ namespace Ordning.Server.Tests.TestUtilities
 
             App = builder.Build();
             App.UseServerPipeline();
+            MapTestEndpoints(App);
             await App.StartAsync();
             Client = App.GetTestClient();
+        }
+
+        /// <summary>
+        /// Maps endpoints of a test's own behind the server's pipeline, before the server starts: for a path no
+        /// request of the server's own can reach.
+        /// </summary>
+        /// <param name="app">The server.</param>
+        protected virtual void MapTestEndpoints(WebApplication app)
+        {
         }
 
         /// <inheritdoc />

@@ -82,14 +82,16 @@ namespace Ordning.Server.Tests.TestUtilities
 
         /// <summary>
         /// A refresh token as EasyReasy.Auth stores one: issued a minute before <see cref="TokenTime"/>, unused
-        /// and standing, and expiring 30 days after it unless <paramref name="expiresAt"/> says otherwise.
+        /// and standing, expiring 30 days after it unless <paramref name="expiresAt"/> says otherwise, and
+        /// carrying no claim unless <paramref name="serializedClaims"/> gives some: a password session's.
         /// </summary>
         /// <param name="tokenHash">The token's hash, its key.</param>
         /// <param name="subject">The account's subject.</param>
         /// <param name="familyId">The token's family.</param>
         /// <param name="expiresAt">When it expires.</param>
+        /// <param name="serializedClaims">The claims a refresh carries into the next access token, serialised.</param>
         /// <returns>The token.</returns>
-        protected static StoredRefreshToken RefreshToken(string tokenHash, string subject, string familyId, DateTime? expiresAt = null)
+        protected static StoredRefreshToken RefreshToken(string tokenHash, string subject, string familyId, DateTime? expiresAt = null, string? serializedClaims = null)
         {
             return new StoredRefreshToken
             {
@@ -101,7 +103,7 @@ namespace Ordning.Server.Tests.TestUtilities
                 ExpiresAt = expiresAt ?? TokenTime.AddDays(30),
                 ConsumedAt = null,
                 IsInvalidated = false,
-                SerializedClaims = "[{\"type\":\"passkey_id\",\"value\":\"6f1c2a9e-0b7d-4c55-9a43-2e8f5d1b7c60\"}]",
+                SerializedClaims = serializedClaims,
                 SerializedRoles = "[\"write\"]",
             };
         }

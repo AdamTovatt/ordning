@@ -158,6 +158,22 @@ describe('createPasskeySignInFlow', () => {
     expect(seen).toHaveLength(1);
   });
 
+  it('offers nothing when the page closes while the first ceremony is still being begun', async () => {
+    let answer: (response: Response) => void = () => {};
+    const seen = fakeServer({ [CEREMONY_PATH]: [() => new Promise<Response>((resolve) => { answer = resolve; })] });
+    promptWaits();
+    const started = flow.start();
+    await vi.waitFor(() => expect(seen).toHaveLength(1));
+
+    flow.stop();
+    answer(ceremony('1'));
+    await started;
+
+    await vi.advanceTimersByTimeAsync(TIMEOUT);
+    expect(webAuthn.get).not.toHaveBeenCalled();
+    expect(seen).toHaveLength(1);
+  });
+
   describe('the button', () => {
     it('takes over from the suggestions and signs in with the passkey picked in the prompt', async () => {
       const seen = fakeServer({ [CEREMONY_PATH]: [ceremony('1'), ceremony('2')], [SIGN_IN_PATH]: [json(200, refreshedSession)] });

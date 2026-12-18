@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using EasyReasy.Auth;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Ordning.Server.Auth;
 using Ordning.Server.Tests.TestUtilities;
 using Ordning.Server.Users.Models;
@@ -18,6 +20,7 @@ namespace Ordning.Server.Tests.Endpoints
     {
         private const int GlobalPermitsPerMinute = 100;
         private const int StrictPermitsPerMinute = 30;
+        private const string AccountGonePath = "/test/account-gone";
 
         [Fact]
         public async Task GlobalLimit_CountsEachClientBehindTheProxiesSeparately()
@@ -72,6 +75,33 @@ namespace Ordning.Server.Tests.Endpoints
 
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             Assert.True(stopwatch.Elapsed >= TimeSpan.FromMilliseconds(450), $"The request after eleven wrong passwords took {stopwatch.Elapsed.TotalMilliseconds} ms, so they went uncounted.");
+        }
+
+        [Fact]
+        public async Task RefusalsOfAnAccountThatIsGone_DoNotSlowTheCallersLaterRequests()
+        {
+            // No guess: the caller proved who they were, and their account went while the request ran.
+            User ada = await CreateAccountAsync("ada@example.com", new[] { UserRole.Write });
+            AuthResponse session = await SignInAsync(ada.Email);
+
+            for (int refusal = 0; refusal < 11; refusal++)
+            {
+                Assert.Equal(HttpStatusCode.Unauthorized, (await SendAsync(HttpMethod.Get, AccountGonePath, session.Token)).StatusCode);
+            }
+
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            HttpResponseMessage response = await SendAsync(HttpMethod.Get, "/api/User/me", session.Token);
+            stopwatch.Stop();
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.True(stopwatch.Elapsed < TimeSpan.FromMilliseconds(450), $"The request after eleven refusals of a gone account took {stopwatch.Elapsed.TotalMilliseconds} ms, so they were counted as guesses.");
+        }
+
+        /// <inheritdoc />
+        protected override void MapTestEndpoints(WebApplication app)
+        {
+            // The services throw this when the signed-in account goes between the session check and their write.
+            app.MapGet(AccountGonePath, () => { throw AuthenticatedUserException.AccountGone(); }).RequireAuthorization();
         }
 
         private async Task<AuthResponse> SignInAsAdminAsync(string email)

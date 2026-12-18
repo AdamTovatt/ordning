@@ -7,6 +7,8 @@ export default {
   ],
   theme: {
     extend: {
+      // Each repeats its variable in src/styles/variables.css. Tailwind 3 drops an opacity modifier such as
+      // bg-danger-dark/20 from a colour given as var(), so they stay hex until the variables hold channels.
       colors: {
         elevation: {
           1: {

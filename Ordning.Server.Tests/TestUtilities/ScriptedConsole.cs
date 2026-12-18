@@ -28,8 +28,14 @@ namespace Ordning.Server.Tests.TestUtilities
         /// <summary>Gets what was written to standard error.</summary>
         public List<string> Errors { get; } = new List<string>();
 
-        /// <summary>Gets how many questions were asked.</summary>
-        public int Questions { get; private set; }
+        /// <summary>Gets how many questions were asked with what is typed kept off the screen (<see cref="ReadSecret"/>).</summary>
+        public int HiddenQuestions { get; private set; }
+
+        /// <summary>Gets how many questions were asked with what is typed shown (<see cref="ReadLine"/>).</summary>
+        public int ShownQuestions { get; private set; }
+
+        /// <summary>Gets how many questions were asked, either way.</summary>
+        public int Questions => HiddenQuestions + ShownQuestions;
 
         /// <inheritdoc />
         public void WriteLine(string text)
@@ -46,18 +52,19 @@ namespace Ordning.Server.Tests.TestUtilities
         /// <inheritdoc />
         public string? ReadLine(string prompt)
         {
+            ShownQuestions++;
             return Next();
         }
 
         /// <inheritdoc />
         public string? ReadSecret(string prompt)
         {
+            HiddenQuestions++;
             return Next();
         }
 
         private string? Next()
         {
-            Questions++;
             return _answers.Count > 0 ? _answers.Dequeue() : null;
         }
     }
