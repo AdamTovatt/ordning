@@ -10,26 +10,12 @@ using Ordning.Server.Middleware;
 namespace Ordning.Server.Tests.Middleware
 {
     /// <summary>
-    /// Unit tests for RefuseTooLargeFormAttribute.
+    /// Unit tests for ReadFormBeforeBindingAttribute: which forms it reads, and what it leaves ExceptionHandlingMiddleware
+    /// to answer.
     /// </summary>
-    public class RefuseTooLargeFormAttributeTests
+    public class ReadFormBeforeBindingAttributeTests
     {
         private bool NextCalled { get; set; }
-
-        [Fact]
-        public async Task OnResourceExecutionAsync_WhenTheFormIsLargerThanKestrelAllows_Answers413WithoutGoingOn()
-        {
-            // Arrange
-            ResourceExecutingContext context = ContextFor("multipart/form-data; boundary=photo", new RefusingStream(StatusCodes.Status413PayloadTooLarge));
-
-            // Act
-            await new RefuseTooLargeFormAttribute().OnResourceExecutionAsync(context, NextAsync(context));
-
-            // Assert
-            ObjectResult result = Assert.IsType<ObjectResult>(context.Result);
-            Assert.Equal(StatusCodes.Status413PayloadTooLarge, result.StatusCode);
-            Assert.False(NextCalled);
-        }
 
         [Fact]
         public async Task OnResourceExecutionAsync_WhenTheFormIsWithinTheLimit_GoesOnWithItRead()
@@ -38,7 +24,7 @@ namespace Ordning.Server.Tests.Middleware
             ResourceExecutingContext context = ContextFor("application/x-www-form-urlencoded", new MemoryStream(Encoding.ASCII.GetBytes("name=drill")));
 
             // Act
-            await new RefuseTooLargeFormAttribute().OnResourceExecutionAsync(context, NextAsync(context));
+            await new ReadFormBeforeBindingAttribute().OnResourceExecutionAsync(context, NextAsync(context));
 
             // Assert
             Assert.Null(context.Result);
@@ -54,21 +40,37 @@ namespace Ordning.Server.Tests.Middleware
             ResourceExecutingContext context = ContextFor("application/json", new RefusingStream(StatusCodes.Status413PayloadTooLarge));
 
             // Act
-            await new RefuseTooLargeFormAttribute().OnResourceExecutionAsync(context, NextAsync(context));
+            await new ReadFormBeforeBindingAttribute().OnResourceExecutionAsync(context, NextAsync(context));
 
             // Assert
             Assert.Null(context.Result);
             Assert.True(NextCalled);
         }
 
-        [Fact]
-        public async Task OnResourceExecutionAsync_WhenKestrelRefusesTheFormForAnotherReason_LetsTheRefusalThrough()
+        [Theory]
+        [InlineData(StatusCodes.Status413PayloadTooLarge)]
+        [InlineData(StatusCodes.Status408RequestTimeout)]
+        public async Task OnResourceExecutionAsync_WhenKestrelRefusesTheForm_ThrowsItsRefusalWithoutGoingOn(int statusCode)
         {
             // Arrange
-            ResourceExecutingContext context = ContextFor("multipart/form-data; boundary=photo", new RefusingStream(StatusCodes.Status400BadRequest));
+            ResourceExecutingContext context = ContextFor("multipart/form-data; boundary=photo", new RefusingStream(statusCode));
 
             // Act & Assert
-            BadHttpRequestException exception = await Assert.ThrowsAsync<BadHttpRequestException>(() => new RefuseTooLargeFormAttribute().OnResourceExecutionAsync(context, NextAsync(context)));
+            BadHttpRequestException exception = await Assert.ThrowsAsync<BadHttpRequestException>(() => new ReadFormBeforeBindingAttribute().OnResourceExecutionAsync(context, NextAsync(context)));
+            Assert.Equal(statusCode, exception.StatusCode);
+            Assert.False(NextCalled);
+        }
+
+        [Theory]
+        [InlineData("multipart/form-data; boundary=photo", "--photo\r\nContent-Disposition: form-data; name=\"photo\"; filename=\"drill.jpg\"\r\n\r\njpeg bytes, cut off")]
+        [InlineData("multipart/form-data", "a multipart body with no boundary to split it by")]
+        public async Task OnResourceExecutionAsync_WhenTheMultipartBodyDoesNotParse_ThrowsABadRequestWithoutGoingOn(string contentType, string body)
+        {
+            // Arrange
+            ResourceExecutingContext context = ContextFor(contentType, new MemoryStream(Encoding.ASCII.GetBytes(body)));
+
+            // Act & Assert
+            BadHttpRequestException exception = await Assert.ThrowsAsync<BadHttpRequestException>(() => new ReadFormBeforeBindingAttribute().OnResourceExecutionAsync(context, NextAsync(context)));
             Assert.Equal(StatusCodes.Status400BadRequest, exception.StatusCode);
             Assert.False(NextCalled);
         }

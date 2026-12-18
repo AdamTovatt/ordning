@@ -19,10 +19,9 @@ namespace Ordning.Server.ByteShelf
         private const string ShelfHttpClient = "byteshelf";
 
         /// <summary>
-        /// Registers <see cref="IShelfClient"/> for the shelf <paramref name="settings"/> name. One HTTP client serves the whole
-        /// process; its connections are renewed periodically, so a change of the IP address the server's host name resolves to is picked
-        /// up. Nothing contacts
-        /// ByteShelf until the shelf is first used.
+        /// Registers <see cref="IShelfClient"/> for the shelf <paramref name="settings"/> name. One HTTP client serves the
+        /// whole process; its connections are renewed periodically, so a change of the IP address the server's host name
+        /// resolves to is picked up. Nothing contacts ByteShelf until the shelf is first used.
         /// </summary>
         /// <param name="services">The service collection to add the shelf to.</param>
         /// <param name="settings">The shelf, its server and the key to reach it with.</param>

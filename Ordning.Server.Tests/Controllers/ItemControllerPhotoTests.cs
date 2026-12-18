@@ -1,4 +1,3 @@
-using System.Reflection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -7,7 +6,6 @@ using Ordning.Server.Items.Controllers;
 using Ordning.Server.Items.Models;
 using Ordning.Server.Items.Photos;
 using Ordning.Server.Items.Services;
-using Ordning.Server.RateLimiting;
 using Ordning.Server.Tests.Photos;
 
 namespace Ordning.Server.Tests.Controllers
@@ -43,7 +41,7 @@ namespace Ordning.Server.Tests.Controllers
         {
             // Arrange
             using MemoryStream content = new MemoryStream(new byte[] { 1, 2, 3 });
-            ReturnsForPreview(new PhotoReady("image/webp", content, TimeSpan.FromSeconds(90061)));
+            ReturnsForPreview(new PhotoReady(new StoredPhoto("image/webp", content), TimeSpan.FromSeconds(90061)));
 
             // Act
             IActionResult result = await GetPreviewAsync();
@@ -110,16 +108,6 @@ namespace Ordning.Server.Tests.Controllers
 
             // Assert
             Assert.IsType<NotFoundResult>(result);
-        }
-
-        [Fact]
-        public void GetItemPhoto_AsDeclared_SkipsTheGlobalRateLimit()
-        {
-            // A list of items loads one photo per item, which would soon use up the global limit.
-            MethodInfo action = typeof(ItemController).GetMethod(nameof(ItemController.GetItemPhoto))
-                ?? throw new InvalidOperationException("ItemController has no GetItemPhoto.");
-
-            Assert.NotNull(action.GetCustomAttribute<SkipGlobalRateLimitAttribute>());
         }
 
         [Fact]

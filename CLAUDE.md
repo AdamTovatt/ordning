@@ -76,7 +76,7 @@ Ordning.sln
 │   ├── Items/                       # Items domain (photos in Items/Photos, see Photos.md)
 │   ├── Locations/                   # Locations domain
 │   ├── Users/                       # Accounts, sessions, passkeys, user commands (see Users.md)
-│   ├── Middleware/                  # Exception handling middleware
+│   ├── Middleware/                  # Exception handling middleware, and the filter that reads a form before binding
 │   ├── OpenApi/                     # Swagger schema filters
 │   ├── RateLimiting/                # Rate limit policies (see RateLimiting.md)
 │   ├── Migrations/                  # dbup SQL migrations (embedded resources)
@@ -95,7 +95,7 @@ Ordning.sln
         └── types/                  # Generated API types (api.ts)
 ```
 
-Each backend domain follows: **Controllers → Services → Repositories → Models**. Users adds `Commands/` (the user commands) and `Exceptions/` (its refusals).
+Each backend domain follows: **Controllers → Services → Repositories → Models**. Users adds `Commands/` (the user commands) and `Exceptions/` (its refusals); Items adds `Photos/` (storing, signing and sweeping its photos).
 
 All `EasyReasy.*` NuGet packages are in separate repos but we own the source.
 
@@ -160,7 +160,7 @@ If any of these arise, **stop immediately** and ask for guidance before continui
 ## Code Style — TypeScript
 
 - Reusable, small, focused components
-- **Always use UI components from `components/ui/`** (`Button`, `Input`, `PasswordInput`, `Select`, `Textarea`, `Modal`, `ConfirmationModal`, `IconButton`, `Photo`, `PhotoPicker`) — never raw `<button>`, `<input>`, `<img>`, etc. If the needed component doesn't exist, stop and ask
+- **Always use UI components from `components/ui/`** (`Button`, `Input`, `PasswordInput`, `Select`, `Textarea`, `Modal`, `ConfirmationModal`, `IconButton`, `Photo`, `PhotoPicker`, `PhotoPreview`) — never raw `<button>`, `<input>`, `<img>`, etc. If the needed component doesn't exist, stop and ask
 - A titled card on a page is `components/Section`
 - **No hardcoded colors** — define once (CSS variables in `src/styles/`) and reference from there
 - **No duplicate styled elements** — extract to a reusable component
@@ -194,6 +194,8 @@ git push origin v1.0.0
 Deployment is handled by updaemon on the host: it polls this repo's GitHub releases, installs each new one into a versioned directory and restarts the `ordning` systemd service. `Ordning.Server/updaemon.json` ships inside the release zip and only tells updaemon which executable to start; the host, its updaemon config and the service's environment live on the server, documented in `~/ServerSetup.md` on the dev machine.
 
 The service's environment sets every variable in [Environment Variables](#environment-variables) before a release that needs it reaches the host, since the server will not start without one. Run the [user commands](#user-commands) with the same environment, so they reach the service's database.
+
+Every proxy in front of the server allows a request body as large as the server does, or a photo upload is refused before it reaches the server ([Photos.md](Ordning.Server/Items/Photos/Photos.md#writing)).
 
 ## MCP Tools
 

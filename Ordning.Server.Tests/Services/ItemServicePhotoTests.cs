@@ -237,8 +237,8 @@ namespace Ordning.Server.Tests.Services
 
             // Assert
             PhotoReady ready = Assert.IsType<PhotoReady>(result);
-            Assert.Equal("image/webp", ready.ContentType);
-            Assert.Same(webp, ready.Content);
+            Assert.Equal("image/webp", ready.Photo.ContentType);
+            Assert.Same(webp, ready.Photo.Content);
             Assert.Equal(issued.ValidFor, ready.CacheFor);
         }
 

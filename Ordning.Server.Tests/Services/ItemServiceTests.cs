@@ -15,6 +15,7 @@ namespace Ordning.Server.Tests.Services
     {
         private Mock<IItemRepository> MockItemRepository { get; set; } = null!;
         private Mock<ILocationRepository> MockLocationRepository { get; set; } = null!;
+        private Mock<IPhotoUrlSigner> MockPhotoUrlSigner { get; } = new Mock<IPhotoUrlSigner>(MockBehavior.Strict);
         private ItemService Service { get; set; } = null!;
 
         public ItemServiceTests()
@@ -25,7 +26,40 @@ namespace Ordning.Server.Tests.Services
                 MockItemRepository.Object,
                 MockLocationRepository.Object,
                 new Mock<IItemPhotoStore>(MockBehavior.Strict).Object,
-                new Mock<IPhotoUrlSigner>(MockBehavior.Strict).Object);
+                MockPhotoUrlSigner.Object);
+        }
+
+        private static readonly Guid PhotographedItemId = Guid.NewGuid();
+
+        /// <summary>Each way the service reads items, as the item lists and the item's page do.</summary>
+        public static TheoryData<string, Func<IItemService, Task<IEnumerable<Item>>>> ItemReads { get; } = new TheoryData<string, Func<IItemService, Task<IEnumerable<Item>>>>
+        {
+            { "by id", async service => new[] { (await service.GetItemByIdAsync(PhotographedItemId))! } },
+            { "all", service => service.GetAllItemsAsync() },
+            { "by location", service => service.GetItemsByLocationIdAsync("test-location") },
+            { "by search", async service => (await service.SearchItemsAsync("drill", 0, 10)).Results },
+        };
+
+        [Theory]
+        [MemberData(nameof(ItemReads))]
+        public async Task ItemReads_ForAnItemWithAPhoto_ReturnTheUrlsSignedForIt(string read, Func<IItemService, Task<IEnumerable<Item>>> readItems)
+        {
+            // Arrange
+            Guid photoFileId = Guid.NewGuid();
+            ItemDbModel photographed = new ItemDbModel { Id = PhotographedItemId, Name = "Drill", LocationId = "test-location", PhotoFileId = photoFileId };
+            ItemPhoto signed = new ItemPhoto(thumbnailUrl: "/thumbnail-signed-for-it", previewUrl: "/preview-signed-for-it");
+            MockPhotoUrlSigner.Setup(s => s.Issue(PhotographedItemId, photoFileId)).Returns(signed);
+            MockItemRepository.Setup(r => r.GetByIdAsync(PhotographedItemId, null)).ReturnsAsync(photographed);
+            MockItemRepository.Setup(r => r.GetAllAsync(null)).ReturnsAsync(new[] { photographed });
+            MockItemRepository.Setup(r => r.GetByLocationIdAsync("test-location", null)).ReturnsAsync(new[] { photographed });
+            MockItemRepository.Setup(r => r.SearchAsync("drill", 0, 10, null)).ReturnsAsync((new[] { photographed }, 1));
+
+            // Act
+            IEnumerable<Item> items = await readItems(Service);
+
+            // Assert
+            Item item = Assert.Single(items);
+            Assert.True(ReferenceEquals(signed, item.Photo), $"Read {read}, the item came back without the URLs signed for its photo.");
         }
 
         [Fact]

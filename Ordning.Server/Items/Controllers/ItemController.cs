@@ -154,7 +154,7 @@ namespace Ordning.Server.Items.Controllers
         [EnableRateLimiting(RateLimitPolicies.Strict)]
         [Authorize(Roles = UserRole.WriteOrAdmin)]
         [Consumes("multipart/form-data")]
-        [RefuseTooLargeForm]
+        [ReadFormBeforeBinding]
         [ProducesResponseType(typeof(Item), 200)]
         [ProducesResponseType(400)]
         [ProducesResponseType(404)]
@@ -237,7 +237,7 @@ namespace Ordning.Server.Items.Controllers
                 case PhotoReady ready:
                     // The URL names the file, so it changes when the photo does: what it served never goes stale.
                     Response.Headers.CacheControl = $"private, max-age={(long)ready.CacheFor.TotalSeconds}, immutable";
-                    return File(ready.Content, ready.ContentType);
+                    return File(ready.Photo.Content, ready.Photo.ContentType);
 
                 case PhotoNotReady:
                     Response.Headers.RetryAfter = ((long)PhotoNotReady.RetryAfter.TotalSeconds).ToString(CultureInfo.InvariantCulture);

@@ -13,8 +13,8 @@ namespace Ordning.Server.Tests.Middleware
 {
     /// <summary>
     /// Unit tests for the statuses ExceptionHandlingMiddleware answers the account exceptions with, each Users
-    /// refusal by its kind, and which of its 401s tell the browser its session is over; for ByteShelf not
-    /// answering; and for the requests it leaves unanswered: one whose caller went away, and one whose response has
+    /// refusal by its kind, and which of its 401s tell the browser its session is over; for a request body refused
+    /// while it was read; for ByteShelf not answering; and for the requests it leaves unanswered: one whose caller went away, and one whose response has
     /// started.
     /// </summary>
     public class ExceptionHandlingMiddlewareTests
@@ -72,6 +72,18 @@ namespace Ordning.Server.Tests.Middleware
 
             Assert.Equal(StatusCodes.Status502BadGateway, context.Response.StatusCode);
             Assert.Equal("The photo store did not answer. Please try again later.", await ReadMessageAsync(context));
+        }
+
+        [Theory]
+        [InlineData(StatusCodes.Status400BadRequest)]
+        [InlineData(StatusCodes.Status408RequestTimeout)]
+        [InlineData(StatusCodes.Status413PayloadTooLarge)]
+        public async Task InvokeAsync_WhenARequestBodyIsRefused_AnswersTheRefusalsStatusWithItsMessage(int statusCode)
+        {
+            HttpContext context = await AnswerAsync(new BadHttpRequestException("Request body too large.", statusCode));
+
+            Assert.Equal(statusCode, context.Response.StatusCode);
+            Assert.Equal("Request body too large.", await ReadMessageAsync(context));
         }
 
         [Fact]

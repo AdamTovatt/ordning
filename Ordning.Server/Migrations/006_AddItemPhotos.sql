@@ -2,7 +2,8 @@
 ALTER TABLE items ADD COLUMN IF NOT EXISTS photo_file_id UUID NULL;
 
 -- The database's own id, made once, here. The items' photos are stored on the shelf under it, so databases sharing a
--- shelf never see each other's photos, and a backup restored from this database keeps the id and with it its photos.
+-- shelf never see each other's photos. What a restored backup or a copy of the database does with it is in
+-- Items/Photos/Photos.md.
 CREATE TABLE IF NOT EXISTS database_identity (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid()
 );

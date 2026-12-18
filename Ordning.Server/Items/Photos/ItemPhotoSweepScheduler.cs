@@ -6,6 +6,7 @@ namespace Ordning.Server.Items.Photos
     /// Runs <see cref="IItemPhotoSweep"/> every <see cref="SweepInterval"/>, the first one interval after the host starts,
     /// so starting the server never calls ByteShelf. A failed sweep is logged and its files wait for the next one.
     /// </summary>
+    // The base is EasyReasy.Auth's, made for sweeping expired auth rows: it logs a failed photo sweep as "The sweep of expired rows failed".
     public sealed class ItemPhotoSweepScheduler : StoreSweep
     {
         /// <summary>How often it sweeps, and how long after the host starts it first does.</summary>

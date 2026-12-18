@@ -1,4 +1,4 @@
-namespace Ordning.Server.Tests.Photos
+namespace Ordning.Server.Tests.TestUtilities
 {
     /// <summary>
     /// A stream that reads like any other but cannot seek, as a request body read straight from the network cannot.
