@@ -6,7 +6,7 @@ Ordning is an inventory system for organizing items and locations. Locations are
 
 | Component    | Technology                                                 |
 |-------------|-----------------------------------------------------------|
-| Backend     | .NET 8 / ASP.NET Core 8.0 / C#                            |
+| Backend     | .NET 10 / ASP.NET Core 10.0 / C#                          |
 | Frontend    | React 19 + TypeScript + Vite + Tailwind CSS               |
 | Database    | PostgreSQL (dbup migrations, auto-run at startup)         |
 | API Client  | Auto-generated TypeScript types via `openapi-typescript`  |
@@ -56,7 +56,7 @@ cd ordning.client && npm run codegen
 
 ```
 Ordning.sln
-├── Ordning.Server/                  # ASP.NET Core 8.0 API
+├── Ordning.Server/                  # ASP.NET Core 10.0 API
 │   ├── Auth/                        # Auth request validation, password hashing
 │   ├── Database/                    # Migrator, DI config, default admin seeding
 │   ├── Items/                       # Items domain
