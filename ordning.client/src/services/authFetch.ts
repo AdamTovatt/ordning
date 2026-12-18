@@ -1,10 +1,10 @@
 import { refreshSession } from './refresh';
-import { clearSession, getExpiresAt, getToken, LOGIN_PATH, LOGOUT_PATH, REFRESH_PATH } from './session';
+import { clearSession, getExpiresAt, getToken, LOGIN_PATH, LOGOUT_PATH, PASSKEY_CEREMONY_PATH, PASSKEY_SIGN_IN_PATH, REFRESH_PATH } from './session';
 
 // The session's own calls, which carry what they need in their bodies: sent as they are, without the
 // access token, and answered on their own terms, never refreshed and sent again. A sign-in's 401 is a
-// wrong password, never this browser's session.
-const SESSION_PATHS: readonly string[] = [LOGIN_PATH, REFRESH_PATH, LOGOUT_PATH];
+// wrong password or a passkey refused, never this browser's session.
+const SESSION_PATHS: readonly string[] = [LOGIN_PATH, REFRESH_PATH, LOGOUT_PATH, PASSKEY_CEREMONY_PATH, PASSKEY_SIGN_IN_PATH];
 
 /**
  * How the page reaches the server, with its session; the typed client is built on it. It sends the access

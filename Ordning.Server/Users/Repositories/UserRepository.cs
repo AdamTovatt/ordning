@@ -165,42 +165,29 @@ namespace Ordning.Server.Users.Repositories
         }
 
         /// <inheritdoc />
-        public async Task<bool> EndSessionsAsync(Guid userId, DateTimeOffset endedAt, IDbSession? session = null)
+        public async Task<UserSessionState?> GetSessionStateAsync(Guid userId, string? sessionFamilyId, Guid? sessionPasskeyId, IDbSession? session = null)
         {
             return await UseSessionAsync(async (dbSession) =>
             {
-                // Npgsql writes only UTC to a timestamptz.
-                DateTime endedAtUtc = endedAt.UtcDateTime;
-
-                string query = $@"
-                    UPDATE user_account
-                    SET sessions_ended_at = @{nameof(endedAtUtc)}
-                    WHERE id = @{nameof(userId)}";
-
-                int rowsAffected = await dbSession.Connection.ExecuteAsync(
-                    query,
-                    new { userId, endedAtUtc },
-                    transaction: dbSession.Transaction);
-
-                return rowsAffected > 0;
-            }, session);
-        }
-
-        /// <inheritdoc />
-        public async Task<UserSessionState?> GetSessionStateAsync(Guid userId, IDbSession? session = null)
-        {
-            return await UseSessionAsync(async (dbSession) =>
-            {
+                // A family stands while it has tokens and none is invalidated. Invalidation marks every token of
+                // the family and is never undone, so a single invalidated one means it ended; one with no tokens
+                // at all expired and was swept. The passkey must be this account's: one another account holds
+                // names no session of this one.
                 string query = $@"
                     SELECT
-                        roles::text AS {nameof(UserSessionStateDbModel.RolesJson)},
-                        sessions_ended_at AS {nameof(UserSessionStateDbModel.SessionsEndedAt)}
-                    FROM user_account
-                    WHERE id = @{nameof(userId)}";
+                        u.roles::text AS {nameof(UserSessionStateDbModel.RolesJson)},
+                        (@{nameof(sessionFamilyId)}::text IS NOT NULL AND NOT COALESCE((
+                            SELECT bool_and(NOT t.is_invalidated) FROM refresh_token t WHERE t.family_id = @{nameof(sessionFamilyId)}::text), FALSE))
+                            AS {nameof(UserSessionStateDbModel.SessionFamilyEnded)},
+                        (@{nameof(sessionPasskeyId)}::uuid IS NOT NULL AND NOT EXISTS (
+                            SELECT 1 FROM passkey p WHERE p.id = @{nameof(sessionPasskeyId)}::uuid AND p.user_id = u.id))
+                            AS {nameof(UserSessionStateDbModel.SessionPasskeyRemoved)}
+                    FROM user_account u
+                    WHERE u.id = @{nameof(userId)}";
 
                 UserSessionStateDbModel? row = await dbSession.Connection.QuerySingleOrDefaultAsync<UserSessionStateDbModel>(
                     query,
-                    new { userId },
+                    new { userId, sessionFamilyId, sessionPasskeyId },
                     transaction: dbSession.Transaction);
 
                 return row?.ToState();

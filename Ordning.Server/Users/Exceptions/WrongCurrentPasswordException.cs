@@ -1,11 +1,10 @@
 namespace Ordning.Server.Users.Exceptions
 {
     /// <summary>
-    /// A signed-in user gave a password that is not their account's where a change asks for it. Answered 401
-    /// without a bearer challenge: EasyReasy.Auth's sign-in delay counts it as the guess it may be, and the
-    /// browser, seeing no challenge, keeps its session.
+    /// A signed-in user gave a password that is not their account's where a change asks for it: a wrong
+    /// credential, which leaves their session standing.
     /// </summary>
-    public class WrongCurrentPasswordException : Exception
+    public class WrongCurrentPasswordException : UserRefusalException
     {
         /// <summary>
         /// Initializes a new instance of the <see cref="WrongCurrentPasswordException"/> class.
@@ -14,5 +13,8 @@ namespace Ordning.Server.Users.Exceptions
             : base("The current password is not right.")
         {
         }
+
+        /// <inheritdoc />
+        public override UserRefusalKind Kind => UserRefusalKind.WrongCredential;
     }
 }

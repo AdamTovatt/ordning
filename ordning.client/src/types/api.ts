@@ -857,6 +857,346 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/User/me/passkeys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PasskeyList"];
+                        "application/json": components["schemas"]["PasskeyList"];
+                        "text/json": components["schemas"]["PasskeyList"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["AddPasskeyRequest"];
+                    "text/json": components["schemas"]["AddPasskeyRequest"];
+                    "application/*+json": components["schemas"]["AddPasskeyRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["Passkey"];
+                        "application/json": components["schemas"]["Passkey"];
+                        "text/json": components["schemas"]["Passkey"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/User/me/passkeys/ceremony": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["BeginAddingPasskeyRequest"];
+                    "text/json": components["schemas"]["BeginAddingPasskeyRequest"];
+                    "application/*+json": components["schemas"]["BeginAddingPasskeyRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PasskeyRegistrationCeremony"];
+                        "application/json": components["schemas"]["PasskeyRegistrationCeremony"];
+                        "text/json": components["schemas"]["PasskeyRegistrationCeremony"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/User/me/passkeys/{passkeyId}/name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    passkeyId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["RenamePasskeyRequest"];
+                    "text/json": components["schemas"]["RenamePasskeyRequest"];
+                    "application/*+json": components["schemas"]["RenamePasskeyRequest"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/User/me/passkeys/{passkeyId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    passkeyId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/passkey/ceremony": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PasskeySignInCeremony"];
+                        "application/json": components["schemas"]["PasskeySignInCeremony"];
+                        "text/json": components["schemas"]["PasskeySignInCeremony"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/passkey": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PasskeySignInRequest"];
+                    "text/json": components["schemas"]["PasskeySignInRequest"];
+                    "application/*+json": components["schemas"]["PasskeySignInRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AuthResponse"];
+                        "application/json": components["schemas"]["AuthResponse"];
+                        "text/json": components["schemas"]["AuthResponse"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/User": {
         parameters: {
             query?: never;
@@ -1254,10 +1594,20 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AddPasskeyRequest: {
+            ceremonyId: string | null;
+            credential: {
+                [key: string]: unknown;
+            } | null;
+            name: string | null;
+        };
         AuthResponse: {
             token?: string | null;
             expiresAt?: string | null;
             refreshToken?: string | null;
+        };
+        BeginAddingPasskeyRequest: {
+            currentPassword: string | null;
         };
         CreateItemRequest: {
             name?: string | null;
@@ -1350,6 +1700,38 @@ export interface components {
             itemIds?: string[] | null;
             newLocationId?: string | null;
         };
+        Passkey: {
+            /** Format: uuid */
+            id: string;
+            name: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            lastUsedAt?: string | null;
+        };
+        PasskeyList: {
+            passkeys: components["schemas"]["Passkey"][] | null;
+            /** Format: uuid */
+            sessionPasskeyId: string | null;
+        };
+        PasskeyRegistrationCeremony: {
+            ceremonyId: string | null;
+            options: {
+                [key: string]: unknown;
+            } | null;
+        };
+        PasskeySignInCeremony: {
+            ceremonyId: string | null;
+            options: {
+                [key: string]: unknown;
+            } | null;
+        };
+        PasskeySignInRequest: {
+            ceremonyId: string | null;
+            credential: {
+                [key: string]: unknown;
+            } | null;
+        };
         ProblemDetails: {
             type?: string | null;
             title?: string | null;
@@ -1362,6 +1744,9 @@ export interface components {
         };
         RefreshRequest: {
             refreshToken?: string | null;
+        };
+        RenamePasskeyRequest: {
+            name: string | null;
         };
         UpdateItemRequest: {
             name?: string | null;
@@ -1380,15 +1765,20 @@ export interface components {
             newPassword: string | null;
         };
         UpdateRolesRequest: {
-            roles: string[] | null;
+            roles: components["schemas"]["UserRole"][] | null;
         };
         User: {
             /** Format: uuid */
             id: string;
             email: string | null;
             displayName: string | null;
-            roles: string[] | null;
+            roles: components["schemas"]["UserRole"][] | null;
         };
+        /**
+         * @description A role an account can hold: admin manages users, write changes items and locations.
+         * @enum {string}
+         */
+        UserRole: "admin" | "write";
     };
     responses: never;
     parameters: never;
@@ -1397,4 +1787,10 @@ export interface components {
     pathItems: never;
 }
 export type $defs = Record<string, never>;
+type ReadonlyArray<T> = [
+    Exclude<T, undefined>
+] extends [
+    unknown[]
+] ? Readonly<Exclude<T, undefined>> : Readonly<Exclude<T, undefined>[]>;
+export const userRoleValues: ReadonlyArray<components["schemas"]["UserRole"]> = ["admin", "write"];
 export type operations = Record<string, never>;

@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { IconArrowLeft, IconX, IconPlus } from '@tabler/icons-react';
 import { ApiError, apiClient, messageOf, unwrapNoContentResponse, unwrapResponse } from '../services/apiClient';
-import type { components } from '../types/api';
+import { userRoleValues, type components } from '../types/api';
 import { Button, IconButton } from '../components/ui';
 import { Header } from '../components/Header';
 import { IdTag } from '../components/IdTag';
@@ -10,9 +10,7 @@ import toast from 'react-hot-toast';
 
 type User = components['schemas']['User'];
 type UpdateRolesRequest = components['schemas']['UpdateRolesRequest'];
-
-// The server's UserRole names (Ordning.Server/Auth/UserRole.cs).
-const AVAILABLE_ROLES = ['admin', 'write'] as const;
+type UserRole = components['schemas']['UserRole'];
 
 export function UserDetailPage() {
   const navigate = useNavigate();
@@ -43,7 +41,7 @@ export function UserDetailPage() {
   };
 
   /** Sends the user's whole role set; the server refuses to take admin from the last admin. */
-  const saveRoles = async (roles: string[], success: string) => {
+  const saveRoles = async (roles: UserRole[], success: string) => {
     if (!id) return;
 
     setIsUpdating(true);
@@ -94,7 +92,7 @@ export function UserDetailPage() {
   }
 
   const currentRoles = user.roles || [];
-  const availableRolesToAdd = AVAILABLE_ROLES.filter((role) => !currentRoles.includes(role));
+  const availableRolesToAdd = userRoleValues.filter((role) => !currentRoles.includes(role));
 
   return (
     <div className="min-h-screen bg-[var(--elevation-level-1-dark)]">

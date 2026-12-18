@@ -6,6 +6,7 @@ using Ordning.Server.Items.Services;
 using Ordning.Server.Locations.Repositories;
 using Ordning.Server.Locations.Services;
 using Ordning.Server.Middleware;
+using Ordning.Server.OpenApi;
 using Ordning.Server.RateLimiting;
 using Ordning.Server.Users;
 
@@ -28,12 +29,16 @@ namespace Ordning.Server.Hosting
             services.AddControllers();
             // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
             services.AddEndpointsApiExplorer();
-            services.AddSwaggerGen();
+            services.AddSwaggerGen(options =>
+            {
+                options.MapWebAuthnTypes();
+                options.SchemaFilter<UserRoleSchemaFilter>();
+            });
 
             services.Configure<ForwardedHeadersOptions>(options => TrustedProxies.Configure(options, settings.TrustedProxies));
 
             services.AddDatabaseServices(settings.DatabaseConnectionString);
-            services.AddUserServices(settings.JwtSecret);
+            services.AddUserServices(settings.JwtSecret, settings.AppBaseUrl);
             services.AddScoped<ILocationRepository, LocationRepository>();
             services.AddScoped<ILocationService, LocationService>();
             services.AddScoped<IItemRepository, ItemRepository>();

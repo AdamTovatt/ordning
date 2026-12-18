@@ -1,3 +1,4 @@
+using System.Globalization;
 using Ordning.Server.CommandLine;
 using Ordning.Server.Users.Exceptions;
 using Ordning.Server.Users.Models;
@@ -12,6 +13,10 @@ namespace Ordning.Server.Users.Commands
     /// <see cref="PasswordPolicy"/> and the last admin is kept. A new password is read from standard input when
     /// it is redirected, else typed twice at the terminal without echo; never from an argument, which other
     /// users of the machine can read in its process list and which stays in a shell's history.
+    /// <para>
+    /// A reset also lists the account's passkeys and asks whether to remove them: after a suspected leak they
+    /// go, while a routine reset keeps the owner's.
+    /// </para>
     /// </summary>
     public sealed class UserCommand
     {
@@ -34,22 +39,25 @@ namespace Ordning.Server.Users.Commands
         public const string UsageText = """
             Usage, with DATABASE_CONNECTION_STRING set to the server's database:
               Ordning.Server --create-user <email> --name "<display name>" [--roles admin,write]
-              Ordning.Server --reset-password <email>
+              Ordning.Server --reset-password <email>        (also asks whether to remove its passkeys)
               Ordning.Server --set-roles <email> <roles>     (comma-separated; "" clears them)
             A new password is read from standard input when it is redirected, else typed twice at the terminal.
             """;
 
         private readonly IUserService _users;
+        private readonly IPasskeyService _passkeys;
         private readonly ICommandConsole _console;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="UserCommand"/> class.
         /// </summary>
         /// <param name="users">The accounts.</param>
+        /// <param name="passkeys">The accounts' passkeys, which a reset may remove.</param>
         /// <param name="console">The terminal the command talks through.</param>
-        public UserCommand(IUserService users, ICommandConsole console)
+        public UserCommand(IUserService users, IPasskeyService passkeys, ICommandConsole console)
         {
             _users = users;
+            _passkeys = passkeys;
             _console = console;
         }
 
@@ -96,7 +104,7 @@ namespace Ordning.Server.Users.Commands
                     _ => throw new ArgumentOutOfRangeException(nameof(arguments), arguments, "Not a user command."),
                 };
             }
-            catch (Exception refusal) when (refusal is ArgumentException or DuplicateEmailException or LastAdminException)
+            catch (UserRefusalException refusal)
             {
                 return Refuse(refusal.Message);
             }
@@ -141,13 +149,51 @@ namespace Ordning.Server.Users.Commands
                 return Refused;
             }
 
+            // Asked after the password, so a password piped in alone is the first line and the end of input
+            // that follows answers no.
+            bool removePasskeys = AskToRemovePasskeys(await _passkeys.ListAsync(user.Id));
+
             if (!await _users.ResetPasswordAsync(user.Id, password))
             {
                 return Refuse($"{user.Email} has no password login.");
             }
 
             _console.WriteLine($"Set a new password for {user.Email}; every session of theirs has ended.");
+            if (removePasskeys)
+            {
+                int removed = await _passkeys.RemoveAllAsync(user.Id);
+                _console.WriteLine($"Removed {removed} passkey{(removed == 1 ? string.Empty : "s")} of {user.Email}.");
+            }
+
             return Done;
+        }
+
+        /// <summary>
+        /// Lists <paramref name="passkeys"/>, the account's, and asks whether to remove them with the password
+        /// reset: whoever knew the old password could have added one of their own, which a new password does not
+        /// end. True only for a yes; nothing is asked of an account without any.
+        /// </summary>
+        private bool AskToRemovePasskeys(IReadOnlyList<Passkey> passkeys)
+        {
+            if (passkeys.Count == 0)
+            {
+                return false;
+            }
+
+            _console.WriteError("Their passkeys:");
+            foreach (Passkey passkey in passkeys)
+            {
+                string lastUsed = passkey.LastUsedAt is DateTimeOffset at ? $"last used {TimestampOf(at)}" : "never used";
+                _console.WriteError($"  {passkey.Name}: added {TimestampOf(passkey.CreatedAt)}, {lastUsed}");
+            }
+
+            string? answer = _console.ReadLine("Remove them too? Whoever knew the old password could have added one of their own. [y/N]: ");
+            return answer?.Trim().ToUpperInvariant() is "Y" or "YES";
+        }
+
+        private static string TimestampOf(DateTimeOffset at)
+        {
+            return at.UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture);
         }
 
         private async Task<int> SetRolesAsync(SetRolesArguments arguments)

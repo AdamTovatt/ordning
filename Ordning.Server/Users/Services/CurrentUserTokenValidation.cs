@@ -44,7 +44,7 @@ namespace Ordning.Server.Users.Services
             string? subject = identity.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? identity.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
 
             UserSessionCheck check = context.HttpContext.RequestServices.GetRequiredService<UserSessionCheck>();
-            IReadOnlyList<string>? roles = await check.CurrentRolesAsync(subject, identity.Claims);
+            IReadOnlyList<string>? roles = await check.RolesForRequestAsync(subject, identity.Claims);
             if (roles == null)
             {
                 context.Fail("The session no longer stands.");

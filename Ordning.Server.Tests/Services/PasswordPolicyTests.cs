@@ -1,3 +1,4 @@
+using Ordning.Server.Users.Exceptions;
 using Ordning.Server.Users.Services;
 
 namespace Ordning.Server.Tests.Services
@@ -13,7 +14,7 @@ namespace Ordning.Server.Tests.Services
         [InlineData("")]
         public void Validate_WhenShorterThanTheMinimumOrBlank_ThrowsSayingSo(string password)
         {
-            ArgumentException exception = Assert.Throws<ArgumentException>(() => PasswordPolicy.Validate(password));
+            InvalidUserInputException exception = Assert.Throws<InvalidUserInputException>(() => PasswordPolicy.Validate(password));
 
             Assert.Equal("A password must be at least 8 characters long.", exception.Message);
         }
@@ -34,7 +35,7 @@ namespace Ordning.Server.Tests.Services
         [Fact]
         public void Validate_WhenOverTheMostTheHasherTakes_ThrowsSayingSo()
         {
-            ArgumentException exception = Assert.Throws<ArgumentException>(() => PasswordPolicy.Validate(new string('é', (PasswordPolicy.MaximumBytes / 2) + 1)));
+            InvalidUserInputException exception = Assert.Throws<InvalidUserInputException>(() => PasswordPolicy.Validate(new string('é', (PasswordPolicy.MaximumBytes / 2) + 1)));
 
             Assert.Equal("A password must be at most 1024 bytes long in UTF-8.", exception.Message);
         }

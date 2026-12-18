@@ -9,10 +9,13 @@ namespace Ordning.Server.Users.Models
         /// <summary>Gets the roles the account holds now.</summary>
         public required IReadOnlyList<string> Roles { get; init; }
 
+        /// <summary>Gets whether the session's refresh-token family has ended, when one was asked about.</summary>
+        public required bool SessionFamilyEnded { get; init; }
+
         /// <summary>
-        /// Gets when the account's password was last reset with <c>--reset-password</c>, which ends every
-        /// session started before it; null when it never was.
+        /// Gets whether the passkey the session was started with is no longer the account's, when one was
+        /// asked about.
         /// </summary>
-        public required DateTimeOffset? SessionsEndedAt { get; init; }
+        public required bool SessionPasskeyRemoved { get; init; }
     }
 }

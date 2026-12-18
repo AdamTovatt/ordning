@@ -115,19 +115,14 @@ namespace Ordning.Server.Tests.Services
             User ada = await UseUsersAsync(users => users.CreateUserAsync("ada@example.com", "Ada", Password, new[] { UserRole.Write }));
             await StoreSessionAsync(ada.Id, "family-1");
             await StoreSessionAsync(ada.Id, "family-2");
-            DateTimeOffset before = DateTimeOffset.UtcNow;
 
             bool reset = await UseUsersAsync(users => users.ResetPasswordAsync(ada.Id, "a brand new password"));
 
-            DateTimeOffset after = DateTimeOffset.UtcNow;
             Assert.True(reset);
             Assert.Null(await UseUsersAsync(users => users.ValidateCredentialsAsync(ada.Email, Password)));
             Assert.NotNull(await UseUsersAsync(users => users.ValidateCredentialsAsync(ada.Email, "a brand new password")));
-            UserSessionState? state = await AccountRepository.GetSessionStateAsync(ada.Id);
-            Assert.NotNull(state);
-            AssertEndedDuring(state.SessionsEndedAt, before, after);
-            Assert.True((await TokenAsync("family-1"))!.IsInvalidated);
-            Assert.True((await TokenAsync("family-2"))!.IsInvalidated);
+            Assert.True(await FamilyEndedAsync(ada.Id, "family-1"));
+            Assert.True(await FamilyEndedAsync(ada.Id, "family-2"));
         }
 
         [Fact]
@@ -143,11 +138,8 @@ namespace Ordning.Server.Tests.Services
                 return true;
             });
 
-            Assert.False((await TokenAsync("family-1"))!.IsInvalidated);
-            Assert.True((await TokenAsync("family-2"))!.IsInvalidated);
-            UserSessionState? state = await AccountRepository.GetSessionStateAsync(ada.Id);
-            Assert.NotNull(state);
-            Assert.Null(state.SessionsEndedAt);
+            Assert.False(await FamilyEndedAsync(ada.Id, "family-1"));
+            Assert.True(await FamilyEndedAsync(ada.Id, "family-2"));
         }
 
         private async Task<T> UseUsersAsync<T>(Func<IUserService, Task<T>> use)
@@ -157,30 +149,15 @@ namespace Ordning.Server.Tests.Services
 
         private async Task StoreSessionAsync(Guid userId, string familyId)
         {
-            await using (AsyncServiceScope scope = Services.CreateAsyncScope())
-            {
-                await scope.ServiceProvider.GetRequiredService<IRefreshTokenStore>().StoreAsync(new StoredRefreshToken
-                {
-                    TokenHash = familyId + "-hash",
-                    Subject = UserSessions.SubjectOf(userId),
-                    AuthType = EasyReasyAuthTypes.User,
-                    FamilyId = familyId,
-                    CreatedAt = DateTime.UtcNow,
-                    ExpiresAt = DateTime.UtcNow.AddDays(30),
-                    ConsumedAt = null,
-                    IsInvalidated = false,
-                    SerializedClaims = null,
-                    SerializedRoles = null,
-                });
-            }
+            await TokenStore.StoreAsync(RefreshToken(familyId + "-hash", UserSessions.SubjectOf(userId), familyId));
         }
 
-        private async Task<StoredRefreshToken?> TokenAsync(string familyId)
+        // As the session check reads it on a request.
+        private async Task<bool> FamilyEndedAsync(Guid userId, string familyId)
         {
-            await using (AsyncServiceScope scope = Services.CreateAsyncScope())
-            {
-                return await scope.ServiceProvider.GetRequiredService<IRefreshTokenStore>().GetByTokenHashAsync(familyId + "-hash");
-            }
+            UserSessionState? state = await AccountRepository.GetSessionStateAsync(userId, familyId, sessionPasskeyId: null);
+            Assert.NotNull(state);
+            return state.SessionFamilyEnded;
         }
     }
 }

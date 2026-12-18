@@ -1,4 +1,5 @@
 using System.Text;
+using Ordning.Server.Users.Exceptions;
 
 namespace Ordning.Server.Users.Services
 {
@@ -22,17 +23,17 @@ namespace Ordning.Server.Users.Services
         /// Throws when <paramref name="password"/> is not acceptable.
         /// </summary>
         /// <param name="password">The password to check.</param>
-        /// <exception cref="ArgumentException">The password is too short or too long (answered 400).</exception>
+        /// <exception cref="InvalidUserInputException">The password is too short or too long.</exception>
         public static void Validate(string password)
         {
             if (string.IsNullOrWhiteSpace(password) || password.Length < MinimumLength)
             {
-                throw new ArgumentException($"A password must be at least {MinimumLength} characters long.");
+                throw new InvalidUserInputException($"A password must be at least {MinimumLength} characters long.");
             }
 
             if (!FitsTheHasher(password))
             {
-                throw new ArgumentException($"A password must be at most {MaximumBytes} bytes long in UTF-8.");
+                throw new InvalidUserInputException($"A password must be at most {MaximumBytes} bytes long in UTF-8.");
             }
         }
 

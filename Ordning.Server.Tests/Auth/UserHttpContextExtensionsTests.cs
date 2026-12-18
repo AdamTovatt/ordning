@@ -1,11 +1,12 @@
 using System.Security.Claims;
+using EasyReasy.Auth;
 using Microsoft.AspNetCore.Http;
 using Ordning.Server.Auth;
 
 namespace Ordning.Server.Tests.Auth
 {
     /// <summary>
-    /// Unit tests for reading the signed-in user's account id from a request.
+    /// Unit tests for reading the signed-in user's account id and session family from a request.
     /// </summary>
     public class UserHttpContextExtensionsTests
     {
@@ -31,6 +32,23 @@ namespace Ordning.Server.Tests.Auth
             AuthenticatedUserException exception = Assert.Throws<AuthenticatedUserException>(() => RequestBy("not-a-guid").GetUserGuid());
 
             Assert.Equal("Invalid authenticated user id.", exception.Message);
+        }
+
+        [Fact]
+        public void GetSessionFamilyId_WhenTheTokenNamesAFamily_ReturnsIt()
+        {
+            ClaimsIdentity identity = new ClaimsIdentity(new[] { new Claim(EasyReasyClaimTypes.RefreshFamilyId, "family-1") }, "Bearer");
+            HttpContext request = new DefaultHttpContext { User = new ClaimsPrincipal(identity) };
+
+            Assert.Equal("family-1", request.GetSessionFamilyId());
+        }
+
+        [Fact]
+        public void GetSessionFamilyId_WhenTheTokenNamesNone_ThrowsAuthenticatedUserException()
+        {
+            AuthenticatedUserException exception = Assert.Throws<AuthenticatedUserException>(() => RequestBy(Guid.NewGuid().ToString()).GetSessionFamilyId());
+
+            Assert.Equal("Missing session family.", exception.Message);
         }
 
         private static HttpContext RequestBy(string subject)

@@ -18,7 +18,6 @@ namespace Ordning.Server.Users.Services
         private readonly IUserSessionStore _sessionStore;
         private readonly IPasswordHasher _passwordHasher;
         private readonly DecoyPasswordHash _decoyPasswordHash;
-        private readonly TimeProvider _timeProvider;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="UserService"/> class.
@@ -28,21 +27,18 @@ namespace Ordning.Server.Users.Services
         /// <param name="sessionStore">Ends an account's sessions: all of them, or all but the caller's.</param>
         /// <param name="passwordHasher">Hashes and checks passwords.</param>
         /// <param name="decoyPasswordHash">What a sign-in for an email with no password login is checked against.</param>
-        /// <param name="timeProvider">The clock a reset's end of sessions is read from.</param>
         public UserService(
             IUserRepository userRepository,
             IUserLoginRepository userLoginRepository,
             IUserSessionStore sessionStore,
             IPasswordHasher passwordHasher,
-            DecoyPasswordHash decoyPasswordHash,
-            TimeProvider timeProvider)
+            DecoyPasswordHash decoyPasswordHash)
         {
             _userRepository = userRepository;
             _userLoginRepository = userLoginRepository;
             _sessionStore = sessionStore;
             _passwordHasher = passwordHasher;
             _decoyPasswordHash = decoyPasswordHash;
-            _timeProvider = timeProvider;
         }
 
         /// <inheritdoc />
@@ -134,7 +130,7 @@ namespace Ordning.Server.Users.Services
         }
 
         /// <inheritdoc />
-        public async Task UpdatePasswordAsync(Guid userId, string? currentFamilyId, string currentPassword, string newPassword)
+        public async Task UpdatePasswordAsync(Guid userId, string currentFamilyId, string currentPassword, string newPassword)
         {
             PasswordPolicy.Validate(newPassword);
             await CheckCurrentPasswordAsync(userId, currentPassword);
@@ -147,8 +143,7 @@ namespace Ordning.Server.Users.Services
                 throw AuthenticatedUserException.AccountGone();
             }
 
-            // After the new password is in place, so no other session can refresh past it. Their access tokens
-            // last out their hour; only a reset (sessions_ended_at) ends sessions at once.
+            // After the new password is in place, so no session the old one starts meanwhile is left standing.
             await _sessionStore.InvalidateOtherFamiliesAsync(UserSessions.SubjectOf(userId), keepFamilyId: currentFamilyId);
         }
 
@@ -158,18 +153,12 @@ namespace Ordning.Server.Users.Services
             PasswordPolicy.Validate(newPassword);
 
             string passwordHash = _passwordHasher.HashPassword(newPassword);
-            await using (IDbSession session = await _userRepository.CreateSessionWithTransactionAsync())
+            if (!await _userLoginRepository.UpdateCredentialAsync(userId, UserLoginRepository.LocalProvider, passwordHash))
             {
-                if (!await _userLoginRepository.UpdateCredentialAsync(userId, UserLoginRepository.LocalProvider, passwordHash, session))
-                {
-                    return false;
-                }
-
-                await _userRepository.EndSessionsAsync(userId, _timeProvider.GetUtcNow(), session);
-                await session.CommitAsync();
+                return false;
             }
 
-            // After the commit, so no refresh racing the reset can keep a session past it.
+            // After the new password is in place, so no session the old one starts meanwhile is left standing.
             await _sessionStore.InvalidateOtherFamiliesAsync(UserSessions.SubjectOf(userId), keepFamilyId: null);
             return true;
         }

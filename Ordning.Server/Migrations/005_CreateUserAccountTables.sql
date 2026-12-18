@@ -4,14 +4,12 @@
 DROP TABLE auth_user;
 
 -- Who the user is. The widths are UserFields' MaxEmailLength and MaxDisplayNameLength, which refuse
--- longer values before they get here. roles is a JSON array of UserRole's names. sessions_ended_at is
--- set by a password reset: every session started before it is refused at once (UserSessionCheck).
+-- longer values before they get here. roles is a JSON array of UserRole's names.
 CREATE TABLE user_account (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     email VARCHAR(255) NOT NULL,
     display_name VARCHAR(100) NOT NULL,
     roles JSONB NOT NULL DEFAULT '[]'::jsonb,
-    sessions_ended_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -35,7 +33,9 @@ CREATE UNIQUE INDEX idx_user_login_provider_user ON user_login (provider, provid
 CREATE UNIQUE INDEX idx_user_login_user_provider ON user_login (user_id, provider);
 
 -- Refresh tokens with token-family rotation (EasyReasy.Auth): reuse of a consumed token invalidates
--- the whole family. One family per device, so a phone and a laptop are signed in at once.
+-- the whole family. One family per device, so a phone and a laptop are signed in at once. A family is
+-- its session: invalidating it ends the session at its next request (UserSessionCheck), which is how a
+-- sign-out, a password change and a reset end sessions.
 CREATE TABLE refresh_token (
     token_hash VARCHAR(64) PRIMARY KEY,
     subject VARCHAR(255) NOT NULL,
@@ -67,7 +67,7 @@ CREATE TABLE passkey (
     sign_count BIGINT NOT NULL,
     -- Handed back with the credential, so the browser goes straight to the authenticator that holds it.
     transports TEXT[],
-    -- PasskeyCeremonyService's MaxNameLength, which refuses a longer name before it gets here.
+    -- UserFields' MaxPasskeyNameLength, which refuses a longer name before it gets here.
     name VARCHAR(100) NOT NULL,
     created_at TIMESTAMPTZ NOT NULL,
     last_used_at TIMESTAMPTZ

@@ -36,7 +36,7 @@ namespace Ordning.Server.Tests.Services
             SpyHasher.Setup(h => h.HashPassword(It.IsAny<string>())).Returns((string password) => Hasher.HashPassword(password));
             SpyHasher.Setup(h => h.ValidatePassword(It.IsAny<string>(), It.IsAny<string>())).Returns((string password, string hash) => Hasher.ValidatePassword(password, hash));
             MockUsers.Setup(r => r.CreateSessionWithTransactionAsync()).ReturnsAsync(new Mock<IDbSession>().Object);
-            Service = new UserService(MockUsers.Object, MockLogins.Object, MockSessions.Object, SpyHasher.Object, Decoy, TimeProvider.System);
+            Service = new UserService(MockUsers.Object, MockLogins.Object, MockSessions.Object, SpyHasher.Object, Decoy);
         }
 
         [Fact]
@@ -105,7 +105,7 @@ namespace Ordning.Server.Tests.Services
         [MemberData(nameof(RefusedAccounts))]
         public async Task CreateUserAsync_WhenAFieldIsRefused_ThrowsBeforeOpeningATransaction(string email, string displayName, string password, string[] roles)
         {
-            await Assert.ThrowsAsync<ArgumentException>(() => Service.CreateUserAsync(email, displayName, password, roles));
+            await Assert.ThrowsAsync<InvalidUserInputException>(() => Service.CreateUserAsync(email, displayName, password, roles));
 
             MockUsers.Verify(r => r.CreateSessionWithTransactionAsync(), Times.Never);
             SpyHasher.Verify(h => h.HashPassword(It.IsAny<string>()), Times.Never);
@@ -141,7 +141,7 @@ namespace Ordning.Server.Tests.Services
         {
             GivenLogin();
 
-            await Assert.ThrowsAsync<ArgumentException>(() => Service.UpdatePasswordAsync(Account.Id, "family-1", CurrentPassword, "short"));
+            await Assert.ThrowsAsync<InvalidUserInputException>(() => Service.UpdatePasswordAsync(Account.Id, "family-1", CurrentPassword, "short"));
 
             MockLogins.Verify(r => r.UpdateCredentialAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IDbSession?>()), Times.Never);
         }
@@ -175,7 +175,6 @@ namespace Ordning.Server.Tests.Services
             bool result = await Service.ResetPasswordAsync(Account.Id, NewPassword);
 
             Assert.False(result);
-            MockUsers.Verify(r => r.EndSessionsAsync(It.IsAny<Guid>(), It.IsAny<DateTimeOffset>(), It.IsAny<IDbSession?>()), Times.Never);
             MockSessions.Verify(s => s.InvalidateOtherFamiliesAsync(It.IsAny<string>(), It.IsAny<string?>()), Times.Never);
         }
 
@@ -227,7 +226,7 @@ namespace Ordning.Server.Tests.Services
         [Fact]
         public async Task SetRolesAsync_WhenARoleIsUnknown_ThrowsBeforeTouchingTheDatabase()
         {
-            await Assert.ThrowsAsync<ArgumentException>(() => Service.SetRolesAsync(Account.Id, new[] { "owner" }));
+            await Assert.ThrowsAsync<InvalidUserInputException>(() => Service.SetRolesAsync(Account.Id, new[] { "owner" }));
 
             MockUsers.Verify(r => r.CreateSessionWithTransactionAsync(), Times.Never);
         }
