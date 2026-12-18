@@ -1,14 +1,17 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { IconArrowLeft, IconTrash, IconMapPin, IconInfoCircle, IconChevronRight, IconArrowsMove, IconEdit, IconPhotoPlus } from '@tabler/icons-react';
+import { IconArrowLeft, IconTrash, IconMapPin, IconInfoCircle, IconChevronRight, IconArrowsMove, IconEdit, IconPackageExport, IconPhotoPlus } from '@tabler/icons-react';
 import { apiClient, unwrapResponse } from '../services/apiClient';
 import { useItemPhoto } from '../hooks/useItemPhoto';
 import type { components } from '../types/api';
-import { Button, ConfirmationModal, PhotoPicker } from '../components/ui';
+import { Button, ConfirmationModal, ModalActions, PhotoPicker } from '../components/ui';
 import { Header } from '../components/Header';
 import { IdTag } from '../components/IdTag';
 import { ItemPhotoSection } from '../components/ItemPhotoSection';
 import { LocationTree } from '../components/LocationTree';
+import { ItemHistorySection } from '../components/ItemHistorySection';
+import { TakenOutBanner } from '../components/TakenOutBanner';
+import { TakeOutItemModal } from '../components/TakeOutItemModal';
 import { Modal } from '../components/ui/Modal';
 import toast from 'react-hot-toast';
 
@@ -32,6 +35,7 @@ export function ItemDetailPage() {
   const [locationTree, setLocationTree] = useState<LocationTreeNode[]>([]);
   const [isLoadingLocationTree, setIsLoadingLocationTree] = useState<boolean>(false);
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState<boolean>(false);
+  const [isTakeOutModalOpen, setIsTakeOutModalOpen] = useState<boolean>(false);
   const photoActions = useItemPhoto(id, setItem);
 
   useEffect(() => {
@@ -63,10 +67,11 @@ export function ItemDetailPage() {
     }
   }, [isMoveModalOpen]);
 
+  // Also reads the item again after a change, with the page left in place; only the first read shows the
+  // loading screen (isLoading starts true).
   const fetchItem = async () => {
     if (!id) return;
 
-    setIsLoading(true);
     try {
       const responsePromise = apiClient.GET('/api/Item/{id}', {
         params: {
@@ -110,11 +115,6 @@ export function ItemDetailPage() {
   };
 
   const fetchLocationPath = async (currentLocation: Location) => {
-    if (!currentLocation.id) {
-      setLocationPath([]);
-      return;
-    }
-
     setIsLoadingPath(true);
     try {
       const responsePromise = apiClient.GET('/api/Location/{id}/path', {
@@ -126,7 +126,7 @@ export function ItemDetailPage() {
       });
 
       const path = await unwrapResponse<Location[]>(responsePromise);
-      setLocationPath(path || []);
+      setLocationPath(path);
     } catch (error) {
       console.error('Failed to fetch location path:', error);
       setLocationPath([currentLocation]); // At least show the current location
@@ -281,7 +281,7 @@ export function ItemDetailPage() {
           </div>
 
           <h1 className="text-2xl font-semibold text-[var(--color-fg)] mb-2">
-            {item.name || 'Unnamed Item'}
+            {item.name}
           </h1>
 
           {item.description && (
@@ -291,76 +291,70 @@ export function ItemDetailPage() {
           )}
 
           <div className="space-y-6">
+            {item.takeOut && (
+              <TakenOutBanner item={item} takeOut={item.takeOut} onChanged={setItem} onOutdated={fetchItem} />
+            )}
+
             <ItemPhotoSection item={item} photoActions={photoActions} />
 
-            {item.locationId && (
-              <div>
-                <div className="text-sm font-medium text-[var(--color-fg)] opacity-70 mb-2">
-                  Found at:
-                </div>
-                <div 
-                  className="bg-[var(--elevation-level-2-dark)] border border-[var(--color-border)] rounded-md p-4 relative cursor-pointer hover:border-[var(--brand-color-light)] transition-colors"
-                  onClick={() => {
-                    if (location?.id) {
-                      navigate(`/locations/${location.id}`);
-                    } else if (item.locationId) {
-                      navigate(`/locations/${item.locationId}`);
-                    }
-                  }}
-                >
-                  <IconMapPin 
-                    className="absolute top-4 right-4 text-[var(--color-fg)] opacity-40" 
-                    size={20} 
-                  />
-                  {isLoadingLocation ? (
-                    <div className="text-[var(--color-fg)] opacity-60 text-sm">
-                      Loading location...
-                    </div>
-                  ) : location ? (
-                    <div className="space-y-1 pr-6">
-                      <div className="text-[var(--color-fg)] font-medium flex items-center gap-2 flex-wrap">
-                        {location.id && <IdTag id={location.id} />}
-                        <span>{location.name || location.id || 'Unnamed Location'}</span>
-                      </div>
-                      {location.description && (
-                        <div className="text-[var(--color-fg)] opacity-70 text-sm">
-                          {location.description}
-                        </div>
-                      )}
-                      {location.id && (
-                        <div className="text-[var(--color-fg)] opacity-50 text-xs font-mono mt-1">
-                          ID: {location.id}
-                        </div>
-                      )}
-                      {locationPath.length > 1 && (
-                        <div className="pt-2 mt-2 border-t border-[var(--color-border)]">
-                          {isLoadingPath ? (
-                            <div className="text-[var(--color-fg)] opacity-60 text-xs">
-                              Loading path...
-                            </div>
-                          ) : (
-                            <div className="text-[var(--color-fg)] opacity-60 text-xs flex items-center gap-1 flex-wrap">
-                              {locationPath.map((pathLocation, index) => (
-                                <span key={pathLocation.id || index} className="flex items-center gap-1">
-                                  {index > 0 && (
-                                    <IconChevronRight size={12} className="opacity-40" />
-                                  )}
-                                  <span>{pathLocation.name || pathLocation.id || 'Unnamed Location'}</span>
-                                </span>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="text-[var(--color-fg)] opacity-60 text-sm pr-6">
-                      {item.locationId}
-                    </div>
-                  )}
-                </div>
+            <div>
+              <div className="text-sm font-medium text-[var(--color-fg)] opacity-70 mb-2">
+                Usually at:
               </div>
-            )}
+              <div
+                className="bg-[var(--elevation-level-2-dark)] border border-[var(--color-border)] rounded-md p-4 relative cursor-pointer hover:border-[var(--brand-color-light)] transition-colors"
+                onClick={() => navigate(`/locations/${item.locationId}`)}
+              >
+                <IconMapPin
+                  className="absolute top-4 right-4 text-[var(--color-fg)] opacity-40"
+                  size={20}
+                />
+                {isLoadingLocation ? (
+                  <div className="text-[var(--color-fg)] opacity-60 text-sm">
+                    Loading location...
+                  </div>
+                ) : location ? (
+                  <div className="space-y-1 pr-6">
+                    <div className="text-[var(--color-fg)] font-medium flex items-center gap-2 flex-wrap">
+                      <IdTag id={location.id} />
+                      <span>{location.name}</span>
+                    </div>
+                    {location.description && (
+                      <div className="text-[var(--color-fg)] opacity-70 text-sm">
+                        {location.description}
+                      </div>
+                    )}
+                    <div className="text-[var(--color-fg)] opacity-50 text-xs font-mono mt-1">
+                      ID: {location.id}
+                    </div>
+                    {locationPath.length > 1 && (
+                      <div className="pt-2 mt-2 border-t border-[var(--color-border)]">
+                        {isLoadingPath ? (
+                          <div className="text-[var(--color-fg)] opacity-60 text-xs">
+                            Loading path...
+                          </div>
+                        ) : (
+                          <div className="text-[var(--color-fg)] opacity-60 text-xs flex items-center gap-1 flex-wrap">
+                            {locationPath.map((pathLocation, index) => (
+                              <span key={pathLocation.id} className="flex items-center gap-1">
+                                {index > 0 && (
+                                  <IconChevronRight size={12} className="opacity-40" />
+                                )}
+                                <span>{pathLocation.name}</span>
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="text-[var(--color-fg)] opacity-60 text-sm pr-6">
+                    {item.locationId}
+                  </div>
+                )}
+              </div>
+            </div>
 
             <div>
               <div className="text-sm font-medium text-[var(--color-fg)] opacity-70 mb-2">
@@ -372,18 +366,16 @@ export function ItemDetailPage() {
                   size={20} 
                 />
                 <div className="pr-6 space-y-4">
-                  {item.createdAt && (
-                    <div>
-                      <div className="text-sm font-medium text-[var(--color-fg)] opacity-70 mb-1">
-                        Created At
-                      </div>
-                      <div className="text-[var(--color-fg)] opacity-60 text-sm">
-                        {new Date(item.createdAt).toLocaleString()}
-                      </div>
+                  <div>
+                    <div className="text-sm font-medium text-[var(--color-fg)] opacity-70 mb-1">
+                      Created At
                     </div>
-                  )}
+                    <div className="text-[var(--color-fg)] opacity-60 text-sm">
+                      {new Date(item.createdAt).toLocaleString()}
+                    </div>
+                  </div>
 
-                  {item.properties && Object.keys(item.properties).length > 0 && (
+                  {Object.keys(item.properties).length > 0 && (
                     <div>
                       <div className="text-sm font-medium text-[var(--color-fg)] opacity-70 mb-2">
                         Properties
@@ -427,7 +419,19 @@ export function ItemDetailPage() {
               >
                 Move
               </Button>
-              {!item.photo?.previewUrl && (
+              {!item.takeOut && (
+                <Button
+                  type="button"
+                  variant="outlinePrimary"
+                  onClick={() => setIsTakeOutModalOpen(true)}
+                  disabled={isDeleting}
+                  icon={<IconPackageExport size={20} />}
+                  className="w-full md:w-auto"
+                >
+                  Take out
+                </Button>
+              )}
+              {!item.photo && (
                 <PhotoPicker
                   variant="outlinePrimary"
                   onPick={photoActions.save}
@@ -450,6 +454,8 @@ export function ItemDetailPage() {
                 Delete
               </Button>
             </div>
+
+            <ItemHistorySection item={item} />
           </div>
         </div>
       </div>
@@ -465,7 +471,7 @@ export function ItemDetailPage() {
       >
         <div className="space-y-4">
           <div className="text-[var(--color-fg)] opacity-70 text-sm">
-            Select a new location for "{item.name || 'this item'}":
+            Select a new location for "{item.name}":
           </div>
           {isLoadingLocationTree ? (
             <div className="text-center py-8 text-[var(--color-fg)] opacity-70">
@@ -477,12 +483,12 @@ export function ItemDetailPage() {
                 nodes={locationTree}
                 selectedLocationId={selectedMoveLocationId}
                 onSelectLocation={(location) => {
-                  setSelectedMoveLocationId(location?.id || null);
+                  setSelectedMoveLocationId(location.id);
                 }}
               />
             </div>
           )}
-          <div className="flex gap-3 justify-end pt-2">
+          <ModalActions>
             <Button
               type="button"
               variant="secondary"
@@ -503,16 +509,30 @@ export function ItemDetailPage() {
             >
               Move Item
             </Button>
-          </div>
+          </ModalActions>
         </div>
       </Modal>
+
+      <TakeOutItemModal
+        item={item}
+        isOpen={isTakeOutModalOpen}
+        onClose={() => setIsTakeOutModalOpen(false)}
+        onTakenOut={(takenOut) => {
+          setIsTakeOutModalOpen(false);
+          setItem(takenOut);
+        }}
+        onOutdated={() => {
+          setIsTakeOutModalOpen(false);
+          void fetchItem();
+        }}
+      />
 
       <ConfirmationModal
         isOpen={isDeleteConfirmOpen}
         onClose={() => setIsDeleteConfirmOpen(false)}
         onConfirm={handleDelete}
         title="Delete Item"
-        message={`Are you sure you want to delete "${item?.name || 'this item'}"? This action cannot be undone.`}
+        message={`Are you sure you want to delete "${item.name}"? This action cannot be undone.`}
         confirmText="Delete"
         cancelText="Cancel"
         variant="danger"

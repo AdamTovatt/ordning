@@ -52,7 +52,7 @@ namespace Ordning.Server.Tests.Services
 
             await using (IDbSession other = await SessionFactory.CreateSessionWithTransactionAsync())
             {
-                Assert.True(await Rows.Events.AppendTakenOutAsync(itemId, 1, "the other one", Ada, other));
+                await Rows.Events.AppendTakenOutAsync(itemId, 1, "the other one", Ada, other);
 
                 // Reads the item as in, since the other take-out is not committed, then waits on it to append.
                 Task<Item> takeOut = Service.TakeOutItemAsync(itemId, "this one", Ada.Id);
@@ -74,7 +74,7 @@ namespace Ordning.Server.Tests.Services
 
             await using (IDbSession other = await SessionFactory.CreateSessionWithTransactionAsync())
             {
-                Assert.True(await Rows.Events.AppendTakenOutAsync(itemId, 1, "the other one", Ada, other));
+                await Rows.Events.AppendTakenOutAsync(itemId, 1, "the other one", Ada, other);
 
                 Task<Item> takeOut = Service.TakeOutItemAsync(itemId, "this one", Ada.Id);
                 await Rows.UntilAnotherWaitsOnAsync(other);

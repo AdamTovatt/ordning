@@ -94,7 +94,7 @@ export function UserDetailPage() {
     );
   }
 
-  const currentRoles = user.roles || [];
+  const currentRoles = user.roles;
   const availableRolesToAdd = userRoleValues.filter((role) => !currentRoles.includes(role));
 
   return (

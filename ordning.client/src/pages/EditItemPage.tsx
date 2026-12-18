@@ -40,12 +40,12 @@ export function EditItemPage() {
   useEffect(() => {
     if (item) {
       setFormData({
-        name: item.name || '',
+        name: item.name,
         description: item.description || '',
         properties: null,
       });
 
-      if (item.properties && Object.keys(item.properties).length > 0) {
+      if (Object.keys(item.properties).length > 0) {
         const propsArray = Object.entries(item.properties).map(([key, value]) => ({
           key: key,
           value: value,
@@ -127,7 +127,7 @@ export function EditItemPage() {
       })();
 
       const requestData: UpdateItemRequest = {
-        name: formData.name?.trim() || null,
+        name: formData.name?.trim(),
         description: formData.description?.trim() || null,
         properties: propertiesObj,
       };

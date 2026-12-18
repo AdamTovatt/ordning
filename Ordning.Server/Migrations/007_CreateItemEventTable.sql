@@ -69,13 +69,16 @@ FROM (
 ) toggle
 WHERE toggle.kind = 'taken_out';
 
--- Each item's last seq, which the next event is appended after, and the text of every note in its history,
--- which search matches. Only the items with a history have a row. A write's read takes last_seq alone, and
--- PostgreSQL leaves the unused notes out of that plan, so the two jobs share one view at no cost.
-CREATE VIEW item_history_summary AS
-SELECT
-    item_id,
-    MAX(seq) AS last_seq,
-    string_agg(note, ' ' ORDER BY seq) AS notes
+-- Each item's last seq, which a write to its history appends the next event after. Only the items with a
+-- history have a row.
+CREATE VIEW item_last_seq AS
+SELECT item_id, MAX(seq) AS last_seq
 FROM item_event
+GROUP BY item_id;
+
+-- The text of every note in each item's history, which search matches. Only the items with a note have a row.
+CREATE VIEW item_history_notes AS
+SELECT item_id, string_agg(note, ' ' ORDER BY seq) AS notes
+FROM item_event
+WHERE note IS NOT NULL
 GROUP BY item_id;

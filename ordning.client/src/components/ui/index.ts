@@ -5,6 +5,7 @@ export { PasswordInput, type PasswordInputProps } from './PasswordInput';
 export { Select, type SelectProps } from './Select';
 export { Textarea, type TextareaProps } from './Textarea';
 export { Modal, type ModalProps } from './Modal';
+export { ModalActions, type ModalActionsProps } from './ModalActions';
 export { ConfirmationModal, type ConfirmationModalProps } from './ConfirmationModal';
 export { Photo, type PhotoProps } from './Photo';
 export { PhotoPicker, type PhotoPickerProps } from './PhotoPicker';

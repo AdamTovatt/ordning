@@ -2,6 +2,7 @@ using System.Data.Common;
 using Dapper;
 using EasyReasy.Database;
 using Npgsql;
+using Ordning.Server.Items.Exceptions;
 using Ordning.Server.Items.Models;
 using Ordning.Server.Users.Models;
 
@@ -56,34 +57,34 @@ namespace Ordning.Server.Items.Repositories
         }
 
         /// <inheritdoc />
-        public async Task<bool> AppendTakenOutAsync(Guid itemId, int seq, string? note, User actor, IDbSession session)
+        public async Task AppendTakenOutAsync(Guid itemId, int seq, string? note, User actor, IDbSession session)
         {
-            return await AppendAsync(itemId, seq, ItemEventKindNames.TakenOut, note, from: null, to: null, actor, session);
+            await AppendAsync(itemId, seq, ItemEventKindNames.TakenOut, note, from: null, to: null, actor, session);
         }
 
         /// <inheritdoc />
-        public async Task<bool> AppendNoteAsync(Guid itemId, int seq, string note, User actor, IDbSession session)
+        public async Task AppendNoteAsync(Guid itemId, int seq, string note, User actor, IDbSession session)
         {
-            return await AppendAsync(itemId, seq, ItemEventKindNames.Note, note, from: null, to: null, actor, session);
+            await AppendAsync(itemId, seq, ItemEventKindNames.Note, note, from: null, to: null, actor, session);
         }
 
         /// <inheritdoc />
-        public async Task<bool> AppendPutBackAsync(Guid itemId, int seq, User actor, IDbSession session)
+        public async Task AppendPutBackAsync(Guid itemId, int seq, User actor, IDbSession session)
         {
-            return await AppendAsync(itemId, seq, ItemEventKindNames.PutBack, note: null, from: null, to: null, actor, session);
+            await AppendAsync(itemId, seq, ItemEventKindNames.PutBack, note: null, from: null, to: null, actor, session);
         }
 
         /// <inheritdoc />
-        public async Task<bool> AppendMovedAsync(Guid itemId, int seq, ItemEventLocation from, ItemEventLocation to, User actor, IDbSession session)
+        public async Task AppendMovedAsync(Guid itemId, int seq, ItemEventLocation from, ItemEventLocation to, User actor, IDbSession session)
         {
-            return await AppendAsync(itemId, seq, ItemEventKindNames.Moved, note: null, from, to, actor, session);
+            await AppendAsync(itemId, seq, ItemEventKindNames.Moved, note: null, from, to, actor, session);
         }
 
-        private async Task<bool> AppendAsync(Guid itemId, int seq, string kind, string? note, ItemEventLocation? from, ItemEventLocation? to, User actor, IDbSession session)
+        private async Task AppendAsync(Guid itemId, int seq, string kind, string? note, ItemEventLocation? from, ItemEventLocation? to, User actor, IDbSession session)
         {
             try
             {
-                return await UseSessionAsync(async (dbSession) =>
+                await UseSessionAsync(async (dbSession) =>
                 {
                     string? fromLocationId = from?.Id;
                     string? fromLocationName = from?.Name;
@@ -100,15 +101,13 @@ namespace Ordning.Server.Items.Repositories
                         query,
                         new { itemId, seq, kind, note, fromLocationId, fromLocationName, toLocationId, toLocationName, userId, userName },
                         transaction: dbSession.Transaction);
-
-                    return true;
                 }, session);
             }
             catch (PostgresException exception) when (
                 (exception.SqlState == PostgresErrorCodes.UniqueViolation && exception.ConstraintName == ItemSeqConstraint)
                 || (exception.SqlState == PostgresErrorCodes.ForeignKeyViolation && exception.ConstraintName == ItemForeignKey))
             {
-                return false;
+                throw new ItemChangedConcurrentlyException();
             }
         }
     }

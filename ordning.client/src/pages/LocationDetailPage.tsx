@@ -6,7 +6,7 @@ import type { components } from '../types/api';
 import { Button, ConfirmationModal } from '../components/ui';
 import { Header } from '../components/Header';
 import { IdTag } from '../components/IdTag';
-import { ItemCard } from '../components/ItemCard';
+import { ItemListEntry } from '../components/ItemListEntry';
 import toast from 'react-hot-toast';
 
 type Location = components['schemas']['Location'];
@@ -108,14 +108,14 @@ export function LocationDetailPage() {
   };
 
   const handleAddItem = () => {
-    if (location?.id) {
+    if (location) {
       localStorage.setItem('lastSelectedLocationId', location.id);
       navigate('/items/add');
     }
   };
 
   const handleAddLocation = () => {
-    if (location?.id) {
+    if (location) {
       localStorage.setItem('lastSelectedLocationId', location.id);
       navigate('/locations/add');
     }
@@ -222,8 +222,8 @@ export function LocationDetailPage() {
           </div>
 
           <h1 className="text-2xl font-semibold text-[var(--color-fg)] mb-2 flex items-center gap-2 flex-wrap">
-            {location.id && <IdTag id={location.id} />}
-            <span>{location.name || location.id || 'Unnamed Location'}</span>
+            <IdTag id={location.id} />
+            <span>{location.name}</span>
           </h1>
 
           {location.description && (
@@ -250,18 +250,16 @@ export function LocationDetailPage() {
                   ) : parentLocation ? (
                     <div className="space-y-1 pr-6">
                       <div className="text-[var(--color-fg)] font-medium">
-                        {parentLocation.name || parentLocation.id || 'Unnamed Location'}
+                        {parentLocation.name}
                       </div>
                       {parentLocation.description && (
                         <div className="text-[var(--color-fg)] opacity-70 text-sm">
                           {parentLocation.description}
                         </div>
                       )}
-                      {parentLocation.id && (
-                        <div className="text-[var(--color-fg)] opacity-50 text-xs font-mono mt-1">
-                          ID: {parentLocation.id}
-                        </div>
-                      )}
+                      <div className="text-[var(--color-fg)] opacity-50 text-xs font-mono mt-1">
+                        ID: {parentLocation.id}
+                      </div>
                     </div>
                   ) : (
                     <div className="text-[var(--color-fg)] opacity-60 text-sm pr-6">
@@ -303,38 +301,32 @@ export function LocationDetailPage() {
                   size={20} 
                 />
                 <div className="pr-6 space-y-2">
-                  {location.id && (
-                    <div>
-                      <div className="text-sm font-medium text-[var(--color-fg)] opacity-70 mb-1">
-                        Location ID
-                      </div>
-                      <div className="text-[var(--color-fg)] opacity-60 text-sm font-mono">
-                        {location.id}
-                      </div>
+                  <div>
+                    <div className="text-sm font-medium text-[var(--color-fg)] opacity-70 mb-1">
+                      Location ID
                     </div>
-                  )}
+                    <div className="text-[var(--color-fg)] opacity-60 text-sm font-mono">
+                      {location.id}
+                    </div>
+                  </div>
 
-                  {location.createdAt && (
-                    <div>
-                      <div className="text-sm font-medium text-[var(--color-fg)] opacity-70 mb-1">
-                        Created At
-                      </div>
-                      <div className="text-[var(--color-fg)] opacity-60 text-sm">
-                        {new Date(location.createdAt).toLocaleString()}
-                      </div>
+                  <div>
+                    <div className="text-sm font-medium text-[var(--color-fg)] opacity-70 mb-1">
+                      Created At
                     </div>
-                  )}
+                    <div className="text-[var(--color-fg)] opacity-60 text-sm">
+                      {new Date(location.createdAt).toLocaleString()}
+                    </div>
+                  </div>
 
-                  {location.updatedAt && (
-                    <div>
-                      <div className="text-sm font-medium text-[var(--color-fg)] opacity-70 mb-1">
-                        Updated At
-                      </div>
-                      <div className="text-[var(--color-fg)] opacity-60 text-sm">
-                        {new Date(location.updatedAt).toLocaleString()}
-                      </div>
+                  <div>
+                    <div className="text-sm font-medium text-[var(--color-fg)] opacity-70 mb-1">
+                      Updated At
                     </div>
-                  )}
+                    <div className="text-[var(--color-fg)] opacity-60 text-sm">
+                      {new Date(location.updatedAt).toLocaleString()}
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -355,7 +347,7 @@ export function LocationDetailPage() {
                 ) : (
                   <div className="space-y-1">
                     {items.map((item) => (
-                      <ItemCard key={item.id} item={item} placement="panel" />
+                      <ItemListEntry key={item.id} item={item} surface="card" />
                     ))}
                   </div>
                 )}
@@ -393,7 +385,7 @@ export function LocationDetailPage() {
         onClose={() => setIsDeleteConfirmOpen(false)}
         onConfirm={handleDelete}
         title="Delete Location"
-        message={`Are you sure you want to delete "${location?.name || location?.id || 'this location'}"? This action cannot be undone.`}
+        message={`Are you sure you want to delete "${location.name}"? This action cannot be undone.`}
         confirmText="Delete"
         cancelText="Cancel"
         variant="danger"

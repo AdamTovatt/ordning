@@ -2007,38 +2007,38 @@ export interface components {
             note?: string | null;
         };
         AddPasskeyRequest: {
-            ceremonyId: string | null;
+            ceremonyId: string;
             credential: {
                 [key: string]: unknown;
-            } | null;
-            name: string | null;
+            };
+            name: string;
         };
         AuthResponse: {
-            token?: string | null;
-            expiresAt?: string | null;
+            token?: string;
+            expiresAt?: string;
             refreshToken?: string | null;
         };
         BeginAddingPasskeyRequest: {
-            currentPassword: string | null;
+            currentPassword: string;
         };
         CreateItemRequest: {
-            name?: string | null;
+            name?: string;
             description?: string | null;
-            locationId?: string | null;
+            locationId?: string;
             properties?: {
                 [key: string]: string;
             } | null;
         };
         CreateLocationRequest: {
-            id?: string | null;
-            name?: string | null;
+            id?: string;
+            name?: string;
             description?: string | null;
             parentLocationId?: string | null;
         };
         CreateUserRequest: {
-            email: string | null;
-            displayName: string | null;
-            password: string | null;
+            email: string;
+            displayName: string;
+            password: string;
         };
         HttpValidationProblemDetails: {
             type?: string | null;
@@ -2049,20 +2049,20 @@ export interface components {
             instance?: string | null;
             errors?: {
                 [key: string]: string[];
-            } | null;
+            };
         } & {
             [key: string]: unknown;
         };
         Item: {
             /** Format: uuid */
             id: string;
-            name: string | null;
+            name: string;
             description: string | null;
-            locationId: string | null;
+            locationId: string;
             properties: {
                 [key: string]: string;
-            } | null;
-            photo?: components["schemas"]["ItemPhoto"] | null;
+            };
+            photo: components["schemas"]["ItemPhoto"] | null;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -2077,26 +2077,26 @@ export interface components {
             kind: components["schemas"]["ItemEventKind"];
             note: string | null;
             move: components["schemas"]["ItemEventMove"] | null;
-            userName: string | null;
+            userName: string;
             /** Format: date-time */
             occurredAt: string;
         };
         /** @enum {string} */
         ItemEventKind: "taken_out" | "note" | "put_back" | "moved";
         ItemEventLocation: {
-            id: string | null;
-            name: string | null;
+            id: string;
+            name: string;
         };
         ItemEventMove: {
-            from: components["schemas"]["ItemEventLocation"] | null;
-            to: components["schemas"]["ItemEventLocation"] | null;
+            from: components["schemas"]["ItemEventLocation"];
+            to: components["schemas"]["ItemEventLocation"];
         };
         ItemPhoto: {
-            thumbnailUrl?: string | null;
-            previewUrl?: string | null;
+            thumbnailUrl: string;
+            previewUrl: string;
         };
         ItemSearchResponse: {
-            results?: components["schemas"]["Item"][] | null;
+            results?: components["schemas"]["Item"][];
             /** Format: int32 */
             totalCount?: number;
             /** Format: int32 */
@@ -2111,17 +2111,17 @@ export interface components {
             note: string | null;
         };
         Location: {
-            id?: string | null;
-            name?: string | null;
-            description?: string | null;
-            parentLocationId?: string | null;
+            id: string;
+            name: string;
+            description: string | null;
+            parentLocationId: string | null;
             /** Format: date-time */
-            createdAt?: string;
+            createdAt: string;
             /** Format: date-time */
-            updatedAt?: string;
+            updatedAt: string;
         };
         LocationSearchResponse: {
-            results?: components["schemas"]["Location"][] | null;
+            results?: components["schemas"]["Location"][];
             /** Format: int32 */
             totalCount?: number;
             /** Format: int32 */
@@ -2131,51 +2131,51 @@ export interface components {
             hasMore?: boolean;
         };
         LocationTreeNode: {
-            location?: components["schemas"]["Location"] | null;
-            children?: components["schemas"]["LocationTreeNode"][] | null;
+            location: components["schemas"]["Location"];
+            children: components["schemas"]["LocationTreeNode"][];
         };
         LoginAuthRequest: {
-            username?: string | null;
-            password?: string | null;
+            username?: string;
+            password?: string;
         };
         LogoutRequest: {
-            refreshToken?: string | null;
+            refreshToken?: string;
         };
         MoveItemsRequest: {
-            itemIds?: string[] | null;
-            newLocationId?: string | null;
+            itemIds?: string[];
+            newLocationId?: string;
         };
         Passkey: {
             /** Format: uuid */
             id: string;
-            name: string | null;
+            name: string;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
             lastUsedAt?: string | null;
         };
         PasskeyList: {
-            passkeys: components["schemas"]["Passkey"][] | null;
+            passkeys: components["schemas"]["Passkey"][];
             /** Format: uuid */
             sessionPasskeyId: string | null;
         };
         PasskeyRegistrationCeremony: {
-            ceremonyId: string | null;
+            ceremonyId: string;
             options: {
                 [key: string]: unknown;
-            } | null;
+            };
         };
         PasskeySignInCeremony: {
-            ceremonyId: string | null;
+            ceremonyId: string;
             options: {
                 [key: string]: unknown;
-            } | null;
+            };
         };
         PasskeySignInRequest: {
-            ceremonyId: string | null;
+            ceremonyId: string;
             credential: {
                 [key: string]: unknown;
-            } | null;
+            };
         };
         ProblemDetails: {
             type?: string | null;
@@ -2188,39 +2188,39 @@ export interface components {
             [key: string]: unknown;
         };
         RefreshRequest: {
-            refreshToken?: string | null;
+            refreshToken?: string;
         };
         RenamePasskeyRequest: {
-            name: string | null;
+            name: string;
         };
         TakeOutItemRequest: {
             note?: string | null;
         };
         UpdateItemRequest: {
-            name?: string | null;
+            name?: string;
             description?: string | null;
             properties?: {
                 [key: string]: string;
             } | null;
         };
         UpdateLocationRequest: {
-            name?: string | null;
+            name?: string;
             description?: string | null;
             parentLocationId?: string | null;
         };
         UpdatePasswordRequest: {
-            currentPassword: string | null;
-            newPassword: string | null;
+            currentPassword: string;
+            newPassword: string;
         };
         UpdateRolesRequest: {
-            roles: components["schemas"]["UserRole"][] | null;
+            roles: components["schemas"]["UserRole"][];
         };
         User: {
             /** Format: uuid */
             id: string;
-            email: string | null;
-            displayName: string | null;
-            roles: components["schemas"]["UserRole"][] | null;
+            email: string;
+            displayName: string;
+            roles: components["schemas"]["UserRole"][];
         };
         /**
          * @description A role an account can hold: admin manages users, write changes items and locations.

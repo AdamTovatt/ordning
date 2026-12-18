@@ -27,6 +27,7 @@ namespace Ordning.Server.Tests.Middleware
             { new UserNotFoundException(), HttpStatusCode.NotFound },
             { new PasskeyNotFoundException(), HttpStatusCode.NotFound },
             { new DuplicateEmailException("ada@example.com"), HttpStatusCode.Conflict },
+            { new DuplicatePasskeyException(), HttpStatusCode.Conflict },
             { new LastAdminException(), HttpStatusCode.Conflict },
             { new InvalidItemInputException("A note is required."), HttpStatusCode.BadRequest },
             { new ItemNotFoundException(Guid.NewGuid()), HttpStatusCode.NotFound },
@@ -37,7 +38,7 @@ namespace Ordning.Server.Tests.Middleware
 
         [Theory]
         [MemberData(nameof(Refusals))]
-        public async Task InvokeAsync_WhenTheServicesRefuse_AnswersTheStatusOfTheKindWithTheMessage(RefusalException refusal, HttpStatusCode expected)
+        public async Task InvokeAsync_WhenARefusalIsThrown_AnswersTheStatusOfTheKindWithTheMessage(RefusalException refusal, HttpStatusCode expected)
         {
             HttpContext context = await AnswerAsync(refusal);
 

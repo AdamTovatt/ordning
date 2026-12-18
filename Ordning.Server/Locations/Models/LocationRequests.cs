@@ -84,13 +84,13 @@ namespace Ordning.Server.Locations.Models
     public class LocationTreeNode
     {
         /// <summary>
-        /// Gets or sets the location data.
+        /// Gets the location data.
         /// </summary>
-        public Location Location { get; set; } = null!;
+        public required Location Location { get; init; }
 
         /// <summary>
         /// Gets or sets the child location nodes.
         /// </summary>
-        public List<LocationTreeNode> Children { get; set; } = new List<LocationTreeNode>();
+        public required List<LocationTreeNode> Children { get; set; }
     }
 }

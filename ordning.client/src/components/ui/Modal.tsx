@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect } from 'react';
+import { type ReactNode, useEffect, useId } from 'react';
 import { IconX } from '@tabler/icons-react';
 import { IconButton } from './IconButton';
 
@@ -11,15 +11,19 @@ export interface ModalProps {
 }
 
 export function Modal({ isOpen, onClose, title, children, className = '' }: ModalProps) {
+  const titleId = useId();
+
+  // Only an open dialog touches the page's scrolling, and gives back what it found when it closes, so a
+  // dialog that closes as another opens never unlocks the page under the one left open.
   useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = '';
+    if (!isOpen) {
+      return;
     }
 
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     return () => {
-      document.body.style.overflow = '';
+      document.body.style.overflow = overflow;
     };
   }, [isOpen]);
 
@@ -43,6 +47,9 @@ export function Modal({ isOpen, onClose, title, children, className = '' }: Moda
         onClick={onClose}
       />
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={title ? titleId : undefined}
         className={`
           relative z-10
           w-full max-w-lg max-h-[90vh]
@@ -58,7 +65,7 @@ export function Modal({ isOpen, onClose, title, children, className = '' }: Moda
       >
         {title && (
           <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--color-border)]">
-            <h2 className="text-xl font-semibold text-[var(--color-fg)]">{title}</h2>
+            <h2 id={titleId} className="text-xl font-semibold text-[var(--color-fg)]">{title}</h2>
             <IconButton onClick={onClose} variant="ghost" size="sm">
               <IconX size={20} />
             </IconButton>

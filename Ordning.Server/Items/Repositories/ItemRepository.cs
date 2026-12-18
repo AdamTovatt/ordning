@@ -30,7 +30,7 @@ namespace Ordning.Server.Items.Repositories
             (SELECT take_out.note FROM item_take_out take_out WHERE take_out.item_id = items.id) AS TakeOutNote";
 
         // Each item's search document, by weight: its name, description, properties, and the notes in its history
-        // from the item_history_summary view; and the items whose document matches the query's three forms.
+        // from the item_history_notes view; and the items whose document matches the query's three forms.
         private const string SearchMatches = @"
             WITH documents AS (
                 SELECT
@@ -38,9 +38,9 @@ namespace Ordning.Server.Items.Repositories
                     setweight(to_tsvector('english', items.name), 'A') ||
                     setweight(to_tsvector('english', COALESCE(items.description, '')), 'B') ||
                     setweight(to_tsvector('english', COALESCE(items.properties::text, '')), 'C') ||
-                    setweight(to_tsvector('english', COALESCE(summary.notes, '')), 'D') AS document
+                    setweight(to_tsvector('english', COALESCE(history_notes.notes, '')), 'D') AS document
                 FROM items
-                LEFT JOIN item_history_summary summary ON summary.item_id = items.id
+                LEFT JOIN item_history_notes history_notes ON history_notes.item_id = items.id
             ),
             matches AS (
                 SELECT id, document
@@ -103,7 +103,7 @@ namespace Ordning.Server.Items.Repositories
                 string query = $@"
                     SELECT
                         {ItemColumns},
-                        COALESCE((SELECT summary.last_seq FROM item_history_summary summary WHERE summary.item_id = items.id), 0) AS LastSeq
+                        COALESCE((SELECT last_seq.last_seq FROM item_last_seq last_seq WHERE last_seq.item_id = items.id), 0) AS LastSeq
                     FROM items
                     WHERE items.id = ANY(@{nameof(idsArray)})
                     ORDER BY items.id";

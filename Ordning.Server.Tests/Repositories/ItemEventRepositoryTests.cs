@@ -1,6 +1,7 @@
 using Dapper;
 using EasyReasy.Database;
 using Npgsql;
+using Ordning.Server.Items.Exceptions;
 using Ordning.Server.Items.Models;
 using Ordning.Server.Items.Repositories;
 using Ordning.Server.Items.Services;
@@ -44,10 +45,10 @@ namespace Ordning.Server.Tests.Repositories
                 ItemEventLocation from = new ItemEventLocation { Id = shelf, Name = "Shelf" };
                 ItemEventLocation to = new ItemEventLocation { Id = "garage-that-was", Name = "Old garage" };
 
-                Assert.True(await Rows.Events.AppendTakenOutAsync(item.Id, 1, "Lent to Bea", ada, session));
-                Assert.True(await Rows.Events.AppendNoteAsync(item.Id, 2, "Bea has it", bea, session));
-                Assert.True(await Rows.Events.AppendMovedAsync(item.Id, 3, from, to, ada, session));
-                Assert.True(await Rows.Events.AppendPutBackAsync(item.Id, 4, bea, session));
+                await Rows.Events.AppendTakenOutAsync(item.Id, 1, "Lent to Bea", ada, session);
+                await Rows.Events.AppendNoteAsync(item.Id, 2, "Bea has it", bea, session);
+                await Rows.Events.AppendMovedAsync(item.Id, 3, from, to, ada, session);
+                await Rows.Events.AppendPutBackAsync(item.Id, 4, bea, session);
 
                 IReadOnlyList<ItemEvent> history = (await Rows.Events.GetHistoryAsync(item.Id, session)).Select(row => row.ToDomainEvent()).ToList();
 
@@ -93,7 +94,7 @@ namespace Ordning.Server.Tests.Repositories
         }
 
         [Fact]
-        public async Task AppendPutBackAsync_WhenTheSeqIsTaken_AnswersFalse()
+        public async Task AppendPutBackAsync_WhenTheSeqIsTaken_ThrowsChangedConcurrently()
         {
             await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
@@ -101,12 +102,12 @@ namespace Ordning.Server.Tests.Repositories
                 User ada = await Rows.ActorAsync("Ada", session);
                 await Rows.Events.AppendTakenOutAsync(item.Id, 1, null, ada, session);
 
-                Assert.False(await Rows.Events.AppendPutBackAsync(item.Id, 1, ada, session));
+                await Assert.ThrowsAsync<ItemChangedConcurrentlyException>(() => Rows.Events.AppendPutBackAsync(item.Id, 1, ada, session));
             }
         }
 
         [Fact]
-        public async Task AppendTakenOutAsync_WhenAnotherTransactionAppendedAtTheSeqUncommitted_WaitsForItsCommitThenAnswersFalse()
+        public async Task AppendTakenOutAsync_WhenAnotherTransactionAppendedAtTheSeqUncommitted_WaitsForItsCommitThenThrowsChangedConcurrently()
         {
             Guid itemId = await Rows.CommittedItemAsync();
             User ada = await Rows.ActorAsync("Ada", session: null);
@@ -118,13 +119,13 @@ namespace Ordning.Server.Tests.Repositories
                 ItemForWriteDbModel secondRead = Assert.Single(await Rows.Items.GetForWriteAsync(new[] { itemId }, second));
                 Assert.Equal(firstRead.NextSeq, secondRead.NextSeq);
 
-                Assert.True(await Rows.Events.AppendTakenOutAsync(itemId, firstRead.NextSeq, "first", ada, first));
-                Task<bool> secondAppend = Rows.Events.AppendTakenOutAsync(itemId, secondRead.NextSeq, "second", ada, second);
+                await Rows.Events.AppendTakenOutAsync(itemId, firstRead.NextSeq, "first", ada, first);
+                Task secondAppend = Rows.Events.AppendTakenOutAsync(itemId, secondRead.NextSeq, "second", ada, second);
                 await Rows.UntilAnotherWaitsOnAsync(first);
                 Assert.False(secondAppend.IsCompleted);
                 await first.CommitAsync();
 
-                Assert.False(await secondAppend);
+                await Assert.ThrowsAsync<ItemChangedConcurrentlyException>(() => secondAppend);
             }
 
             ItemEventDbModel only = Assert.Single(await Rows.Events.GetHistoryAsync(itemId));
@@ -132,13 +133,13 @@ namespace Ordning.Server.Tests.Repositories
         }
 
         [Fact]
-        public async Task AppendTakenOutAsync_WhenTheItemIsGone_AnswersFalse()
+        public async Task AppendTakenOutAsync_WhenTheItemIsGone_ThrowsChangedConcurrently()
         {
             await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 User ada = await Rows.ActorAsync("Ada", session);
 
-                Assert.False(await Rows.Events.AppendTakenOutAsync(Guid.NewGuid(), 1, null, ada, session));
+                await Assert.ThrowsAsync<ItemChangedConcurrentlyException>(() => Rows.Events.AppendTakenOutAsync(Guid.NewGuid(), 1, null, ada, session));
             }
         }
 
@@ -150,7 +151,7 @@ namespace Ordning.Server.Tests.Repositories
                 ItemDbModel item = await Rows.ItemAsync(await Rows.LocationAsync("Shelf", session), "Hammer", session);
                 User nobody = new User { Id = Guid.NewGuid(), Email = "nobody@example.com", DisplayName = "Nobody", Roles = Array.Empty<string>() };
 
-                // Only a lost race answers false; an account that is gone is the caller's to find first.
+                // Only a lost race is refused; an account that is gone is the caller's to find first.
                 PostgresException exception = await Assert.ThrowsAsync<PostgresException>(() => Rows.Events.AppendTakenOutAsync(item.Id, 1, null, nobody, session));
                 Assert.Equal("fk_item_event_user", exception.ConstraintName);
             }
@@ -166,7 +167,7 @@ namespace Ordning.Server.Tests.Repositories
                 string longest = new string('n', ItemNote.MaxLength);
                 await Rows.Events.AppendTakenOutAsync(item.Id, 1, null, ada, session);
 
-                Assert.True(await Rows.Events.AppendNoteAsync(item.Id, 2, longest, ada, session));
+                await Rows.Events.AppendNoteAsync(item.Id, 2, longest, ada, session);
 
                 Assert.Equal(longest, (await Rows.Events.GetHistoryAsync(item.Id, session))[0].Note);
             }

@@ -77,9 +77,7 @@ namespace Ordning.Server.Tests.TestUtilities
         /// <returns>The account.</returns>
         public async Task<User> ActorAsync(string displayName, IDbSession? session)
         {
-            User? created = await _accounts.CreateAsync($"{Guid.NewGuid()}@example.com", displayName, Array.Empty<string>(), session);
-            Assert.NotNull(created);
-            return created;
+            return await _accounts.CreateAsync($"{Guid.NewGuid()}@example.com", displayName, Array.Empty<string>(), session);
         }
 
         /// <summary>

@@ -4,10 +4,11 @@ import { ApiError } from './apiClient';
 import { removeItemPhoto, setItemPhoto } from './itemPhotos';
 import { saveSession } from './session';
 import { assertNoStrayRequests, fakeServer, firstSession, json } from '../test/fakeServer';
+import { anItem } from '../test/items';
 
 const ITEM_ID = '9f3c1a52-0d7e-4b8a-9c1d-2e5f6a7b8c9d';
 const PHOTO_PATH = `/api/Item/${ITEM_ID}/photo`;
-const ITEM = { id: ITEM_ID, name: 'Drill', locationId: 'shelf-a', properties: {}, photo: null };
+const ITEM = anItem({ id: ITEM_ID });
 
 describe('itemPhotos', () => {
   beforeEach(() => {

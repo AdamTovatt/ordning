@@ -27,6 +27,7 @@ namespace Ordning.Server.Tests.OpenApi
 
         [Theory]
         [InlineData("Item", "takeOut", "ItemTakeOut")]
+        [InlineData("Item", "photo", "ItemPhoto")]
         [InlineData("ItemEvent", "move", "ItemEventMove")]
         public void GetSwagger_MarksAPropertyOfAClassTypeThatMayBeNullAsNullable(string schema, string property, string referenced)
         {
@@ -36,6 +37,36 @@ namespace Ordning.Server.Tests.OpenApi
             OpenApiSchema value = document.Components.Schemas[schema].Properties[property];
             Assert.True(value.Nullable);
             Assert.Equal(referenced, Assert.Single(value.AllOf).Reference.Id);
+            Assert.Contains(property, document.Components.Schemas[schema].Required);
+        }
+
+        [Theory]
+        [InlineData("ItemEventMove", "from")]
+        [InlineData("ItemEventMove", "to")]
+        [InlineData("LocationTreeNode", "location")]
+        [InlineData("Item", "name")]
+        [InlineData("ItemEvent", "userName")]
+        public void GetSwagger_MarksAPropertyThatIsNeverNullAsNotNullable(string schema, string property)
+        {
+            OpenApiDocument document = App.Services.GetRequiredService<ISwaggerProvider>().GetSwagger("v1");
+
+            // As its C# annotation says, so the client's generated type holds no null it would have to handle.
+            Assert.False(document.Components.Schemas[schema].Properties[property].Nullable);
+        }
+
+        [Theory]
+        [InlineData("Location", "id")]
+        [InlineData("Location", "name")]
+        [InlineData("Location", "description")]
+        [InlineData("LocationTreeNode", "location")]
+        [InlineData("LocationTreeNode", "children")]
+        [InlineData("ItemPhoto", "thumbnailUrl")]
+        [InlineData("ItemPhoto", "previewUrl")]
+        public void GetSwagger_ListsAPropertyOfARequiredMemberAsRequired(string schema, string property)
+        {
+            OpenApiDocument document = App.Services.GetRequiredService<ISwaggerProvider>().GetSwagger("v1");
+
+            // So the client's generated type has it always, not as an optional "?:" its pages must fall back from.
             Assert.Contains(property, document.Components.Schemas[schema].Required);
         }
 

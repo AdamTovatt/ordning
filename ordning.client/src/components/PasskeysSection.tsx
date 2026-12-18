@@ -171,7 +171,7 @@ function AddPasskeyModal({ onClose, onAdded }: { onClose: () => void; onAdded: (
 }
 
 function RenamePasskeyModal({ passkey, onClose, onRenamed }: { passkey: Passkey; onClose: () => void; onRenamed: () => void }) {
-  const [name, setName] = useState(passkey.name ?? '');
+  const [name, setName] = useState(passkey.name);
   const [error, setError] = useState<string | undefined>(undefined);
   const [isSaving, setIsSaving] = useState(false);
 

@@ -7,7 +7,7 @@ namespace Ordning.Server.Items.Repositories
     public class ItemForWriteDbModel : ItemDbModel
     {
         /// <summary>
-        /// Gets or sets the seq of the item's last event, from the <c>item_history_summary</c> view; 0 when it
+        /// Gets or sets the seq of the item's last event, from the <c>item_last_seq</c> view; 0 when it
         /// has none.
         /// </summary>
         public int LastSeq { get; set; }

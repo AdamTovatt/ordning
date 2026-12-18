@@ -105,10 +105,6 @@ export async function removePasskey(passkeyId: string): Promise<void> {
 }
 
 function ceremonyOf<TOptions>(answer: CeremonyAnswer): Ceremony<TOptions> {
-  if (!answer.ceremonyId || !answer.options) {
-    throw new Error('The server answered no ceremony.');
-  }
-
   // EasyReasy.Auth writes WebAuthn's own JSON, which the API document describes as an open object.
   return { ceremonyId: answer.ceremonyId, options: answer.options as unknown as TOptions };
 }

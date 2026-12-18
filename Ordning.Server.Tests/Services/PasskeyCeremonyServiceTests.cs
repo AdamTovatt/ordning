@@ -11,8 +11,9 @@ using Ordning.Server.Users.Services;
 namespace Ordning.Server.Tests.Services
 {
     /// <summary>
-    /// Unit tests for what PasskeyCeremonyService does when its repository refuses, with EasyReasy.Auth's real
-    /// options and verification. The ceremonies end to end are tested in PasskeyEndpointsTests.
+    /// Unit tests for what PasskeyCeremonyService refuses before it stores a passkey, with EasyReasy.Auth's real
+    /// options and verification. The ceremonies end to end are tested in PasskeyEndpointsTests, and a passkey
+    /// stored already in PasskeyRepositoryTests.
     /// </summary>
     public class PasskeyCeremonyServiceTests
     {
@@ -39,22 +40,6 @@ namespace Ordning.Server.Tests.Services
                 new UserSessions(Mock.Of<IRefreshTokenService>(), Mock.Of<IJwtTokenService>()),
                 TimeProvider.System,
                 NullLogger<PasskeyCeremonyService>.Instance);
-        }
-
-        [Fact]
-        public async Task AddAsync_WhenThePasskeyIsStoredAlready_ThrowsDuplicatePasskeyException()
-        {
-            // The software authenticator makes one passkey and will not make it twice, so the clash is the
-            // repository's to report, as its unique index does.
-            MockPasskeys.Setup(r => r.InsertAsync(It.IsAny<StoredPasskey>(), It.IsAny<IDbSession?>())).ReturnsAsync(false);
-            PasskeyRegistrationCeremony ceremony = await Service.BeginAddingAsync(Account.Id, Password);
-            using (WebAuthnTestAuthenticator authenticator = WebAuthnTestAuthenticator.Create())
-            {
-                WebAuthnTestRegistration registration = authenticator.Register(ceremony.Options, Origin);
-
-                await Assert.ThrowsAsync<DuplicatePasskeyException>(
-                    () => Service.AddAsync(Account.Id, ceremony.CeremonyId, registration.Response, "Laptop"));
-            }
         }
 
         [Fact]

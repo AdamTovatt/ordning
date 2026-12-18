@@ -50,6 +50,7 @@ html[data-theme="light"] {
     --color-border: var(--elevation-level-3-light);
     --color-error: var(--light-danger-color);
     --color-success: var(--light-success-color);
+    --color-warning: var(--light-warning-color);
 }
 
 html[data-theme="dark"] {
@@ -58,6 +59,7 @@ html[data-theme="dark"] {
     --color-border: var(--elevation-level-3-dark);
     --color-error: var(--dark-danger-color);
     --color-success: var(--dark-success-color);
+    --color-warning: var(--dark-warning-color);
 }
 
 /* Default to dark theme */
@@ -67,4 +69,5 @@ html {
     --color-border: var(--elevation-level-3-dark);
     --color-error: var(--dark-danger-color);
     --color-success: var(--dark-success-color);
+    --color-warning: var(--dark-warning-color);
 }

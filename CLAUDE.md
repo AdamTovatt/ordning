@@ -53,6 +53,8 @@ cd ordning.client && npm run codegen
 ```
 `npm run codegen` reads `http://localhost:5196/swagger/v1/swagger.json`.
 
+A generated property follows its C# declaration: it may be null only where the C# type is nullable (`string?`, `ItemTakeOut?`), and the client always has it only where the C# property is `required`; any other property is optional (`name?: string`). So a DTO the client reads declares its properties `required`, as `Item` does.
+
 ### User commands
 Accounts are made and their passwords reset on the server's machine, never seeded. What each command does and its exit status are in [Users.md](Ordning.Server/Users/Users.md#the-user-commands).
 ```bash
@@ -92,7 +94,7 @@ Ordning.sln
         ├── pages/                  # Page components
         ├── services/               # API client, session, refresh and passkey clients
         ├── styles/                 # Global styles / CSS variables
-        ├── test/                   # Test doubles for Vitest (fake server, fake WebAuthn)
+        ├── test/                   # Test doubles and data for Vitest (fake server, fake WebAuthn, items)
         └── types/                  # Generated API types (api.ts)
 ```
 
@@ -108,7 +110,7 @@ All `EasyReasy.*` NuGet packages are in separate repos but we own the source.
 - **SOLID principles**: Dependency inversion, low coupling, one public type per file
 - **Test coverage**: Aim for full unit test coverage with proper dependency injection. Integration tests run against PostgreSQL in `Ordning.Server.Tests`.
 - **Convention-first**: Look at how similar features are implemented before building new ones
-- **Refusals**: What a service's rules refuse (a value they do not allow, an id that names nothing, a clash with what is stored) it throws as an exception deriving from `Refusals/RefusalException`, kept in the domain's `Exceptions/`. Its `Kind` sets the HTTP status in `ExceptionHandlingMiddleware`; a controller does not catch it.
+- **Refusals**: What a service's rules refuse (a value they do not allow, an id that names nothing, a clash with what is stored) it throws as an exception deriving from `Refusals/RefusalException`, kept in the domain's `Exceptions/`. Its `Kind` sets the HTTP status in `ExceptionHandlingMiddleware`; a controller does not catch it. A clash only the database catches (a unique index, a row gone) the repository throws as the refusal itself, not as a value to check: PostgreSQL has then ended the transaction, so nothing may carry on in it.
 
 ### Database
 
@@ -162,8 +164,8 @@ If any of these arise, **stop immediately** and ask for guidance before continui
 ## Code Style — TypeScript
 
 - Reusable, small, focused components
-- **Always use UI components from `components/ui/`** (`Button`, `Input`, `PasswordInput`, `Select`, `Textarea`, `Modal`, `ConfirmationModal`, `IconButton`, `Photo`, `PhotoPicker`, `PhotoPreview`) — never raw `<button>`, `<input>`, `<img>`, etc. If the needed component doesn't exist, stop and ask
-- A titled card on a page is `components/Section`
+- **Always use UI components from `components/ui/`** (`Button`, `Input`, `PasswordInput`, `Select`, `Textarea`, `Modal`, `ModalActions`, `ConfirmationModal`, `IconButton`, `Photo`, `PhotoPicker`, `PhotoPreview`) — never raw `<button>`, `<input>`, `<img>`, etc. If the needed component doesn't exist, stop and ask
+- A titled card on a page is `components/Section`; an item in a list is `components/ItemListEntry`; a panel that needs attention, in the warning colour, is `components/WarningPanel`
 - **No hardcoded colors** — define once (CSS variables in `src/styles/`) and reference from there
 - **No duplicate styled elements** — extract to a reusable component
 - Mobile-friendly UI is a core requirement (see spec.md)

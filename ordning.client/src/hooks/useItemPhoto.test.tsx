@@ -7,17 +7,12 @@ import toast, { Toaster } from 'react-hot-toast';
 import { useItemPhoto, type UnsavedPhotoState } from './useItemPhoto';
 import { saveSession } from '../services/session';
 import { assertNoStrayRequests, fakeServer, firstSession, json } from '../test/fakeServer';
+import { anItem } from '../test/items';
 
 const ITEM_ID = '9f3c1a52-0d7e-4b8a-9c1d-2e5f6a7b8c9d';
 const PHOTO_PATH = `/api/Item/${ITEM_ID}/photo`;
-const ITEM_WITH_PHOTO = {
-  id: ITEM_ID,
-  name: 'Drill',
-  locationId: 'shelf-a',
-  properties: {},
-  photo: { thumbnailUrl: '/thumbnail', previewUrl: '/preview' },
-};
-const ITEM_WITHOUT_PHOTO = { ...ITEM_WITH_PHOTO, photo: null };
+const ITEM_WITH_PHOTO = anItem({ id: ITEM_ID, photo: { thumbnailUrl: '/thumbnail', previewUrl: '/preview' } });
+const ITEM_WITHOUT_PHOTO = anItem({ id: ITEM_ID });
 const STORE_DOWN = 'The photo store did not answer. Please try again later.';
 
 describe('useItemPhoto', () => {

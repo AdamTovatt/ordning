@@ -12,6 +12,14 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * Whether the server refused because what the page shows is out of date: it changed meanwhile (409) or is
+ * gone (404). The page reads it again rather than let the same request be refused again.
+ */
+export function isOutdatedRefusal(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 409 || error.status === 404);
+}
+
 /** The message to show for a failure: its own when it has one (an `ApiError` carries the server's), else `fallback`. */
 export function messageOf(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
