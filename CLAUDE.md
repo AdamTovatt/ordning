@@ -35,6 +35,7 @@ cd ordning.client
 npm install        # Install dependencies
 npm run build      # Type-check + build
 npm run lint       # Run ESLint
+npm test           # Run the Vitest tests
 npm run dev        # Vite dev server (normally started automatically by the backend via SpaProxy)
 npm run codegen    # Regenerate API types from backend Swagger
 ```
@@ -52,17 +53,30 @@ cd ordning.client && npm run codegen
 ```
 `npm run codegen` reads `http://localhost:5196/swagger/v1/swagger.json`.
 
+### User commands
+Accounts are made and their passwords reset on the server's machine, never seeded. What each command does and its exit status are in [Users.md](Ordning.Server/Users/Users.md#the-user-commands).
+```bash
+Ordning.Server --create-user <email> --name "<display name>" [--roles admin,write]
+Ordning.Server --reset-password <email>
+Ordning.Server --set-roles <email> <roles>     # comma-separated; "" clears them
+```
+- **Locally**: `dotnet run --project Ordning.Server -- <command>`, which takes the database from the launch profile.
+- **On the host**: the installed `Ordning.Server`, with the service's environment ([Publishing](#publishing)).
+
 ## Solution Structure
 
 ```
 Ordning.sln
 ├── Ordning.Server/                  # ASP.NET Core 10.0 API
-│   ├── Auth/                        # Auth request validation, password hashing
-│   ├── Database/                    # Migrator, DI config, default admin seeding
+│   ├── Auth/                        # Roles (UserRole) and what a request's token says (user, roles, session)
+│   ├── CommandLine/                 # Arguments and the terminal, for the user commands
+│   ├── Database/                    # Migrator, DI config
+│   ├── Hosting/                     # Web host settings, services and pipeline; APP_BASE_URL, trusted proxies
 │   ├── Items/                       # Items domain
 │   ├── Locations/                   # Locations domain
-│   ├── Users/                       # Users domain
+│   ├── Users/                       # Accounts, sessions, passkeys, user commands (see Users.md)
 │   ├── Middleware/                  # Exception handling middleware
+│   ├── OpenApi/                     # Swagger schema filters
 │   ├── RateLimiting/                # Rate limit policies (see RateLimiting.md)
 │   ├── Migrations/                  # dbup SQL migrations (embedded resources)
 │   └── Properties/                  # Launch settings
@@ -71,13 +85,16 @@ Ordning.sln
     └── src/
         ├── components/              # UI components (reusable library in ui/)
         ├── contexts/               # React contexts (AuthContext)
+        ├── hooks/                  # React hooks
+        ├── lib/                    # Plain helpers (password rules, WebAuthn support)
         ├── pages/                  # Page components
-        ├── services/               # API and auth service clients
+        ├── services/               # API client, session, refresh and passkey clients
         ├── styles/                 # Global styles / CSS variables
+        ├── test/                   # Test doubles for Vitest (fake server, fake WebAuthn)
         └── types/                  # Generated API types (api.ts)
 ```
 
-Each backend domain follows: **Controllers → Services → Repositories → Models**.
+Each backend domain follows: **Controllers → Services → Repositories → Models**. Users adds `Commands/` (the user commands) and `Exceptions/` (its refusals).
 
 All `EasyReasy.*` NuGet packages are in separate repos but we own the source.
 
@@ -97,16 +114,20 @@ All `EasyReasy.*` NuGet packages are in separate repos but we own the source.
 
 ### Auth
 
-- JWT-based via EasyReasy.Auth (`AddEasyReasyAuth`, issuer `ordning`). Username/password login is enabled; API keys are not.
-- `DefaultAdminUserInitializer` (hosted service) seeds a default admin user on startup.
-- Passwords hashed via `IPasswordHasher` / `SecurePasswordHasher`.
+The full account and session rules are in [Users.md](Ordning.Server/Users/Users.md).
+
+- JWT-based via EasyReasy.Auth (`AddEasyReasyAuth`, issuer `ordning`). Sign-in is by email, with a password (`/api/auth/login`) or a passkey (`/api/auth/passkey`); `/api/auth/refresh` renews a session and `/api/auth/logout` ends it. No API keys.
+- **One session rule**: `Users/Services/UserSessionCheck`, on every request and every refresh. What makes a session stand or end belongs there.
+- **Roles**: use the `Auth/UserRole` constants, in `[Authorize(Roles = …)]` too. Roles change only through `UserService.SetRolesAsync`.
+- **Passwords** go through `PasswordPolicy`, hashed via `IPasswordHasher` / `SecurePasswordHasher`.
+- **Client**: `services/session.ts` alone owns the tokens.
 
 ### Key Libraries
 
 | Library                       | Purpose                                       |
 |------------------------------|-----------------------------------------------|
 | EasyReasy.EnvironmentVariables | Strongly-typed env vars, validated at startup |
-| EasyReasy.Auth               | Authentication primitives (JWT)               |
+| EasyReasy.Auth               | JWT, rotating refresh tokens, passkeys (WebAuthn) |
 | EasyReasy.Database / .Npgsql | Database session/connection layer over Npgsql |
 | Dapper                       | Query mapping extension methods               |
 | dbup                         | Database migration runner                     |
@@ -138,7 +159,8 @@ If any of these arise, **stop immediately** and ask for guidance before continui
 ## Code Style — TypeScript
 
 - Reusable, small, focused components
-- **Always use UI components from `components/ui/`** (`Button`, `Input`, `Select`, `Textarea`, `Modal`, `ConfirmationModal`, `IconButton`) — never raw `<button>`, `<input>`, etc. If the needed component doesn't exist, stop and ask
+- **Always use UI components from `components/ui/`** (`Button`, `Input`, `PasswordInput`, `Select`, `Textarea`, `Modal`, `ConfirmationModal`, `IconButton`) — never raw `<button>`, `<input>`, etc. If the needed component doesn't exist, stop and ask
+- A titled card on a page is `components/Section`
 - **No hardcoded colors** — define once (CSS variables in `src/styles/`) and reference from there
 - **No duplicate styled elements** — extract to a reusable component
 - Mobile-friendly UI is a core requirement (see spec.md)
@@ -146,9 +168,16 @@ If any of these arise, **stop immediately** and ask for guidance before continui
 
 ## Environment Variables
 
-Defined in `Ordning.Server/EnvironmentVariables.cs` with strong typing via EasyReasy.EnvironmentVariables (validated at startup). All env vars must go through this file. Current vars: `JWT_SECRET`, `DATABASE_CONNECTION_STRING`.
+Defined in `Ordning.Server/EnvironmentVariables.cs` with strong typing via EasyReasy.EnvironmentVariables. All env vars must go through this file. The web host refuses to start unless every one is set and readable; the user commands read only `DATABASE_CONNECTION_STRING`.
 
-Local dev config: copy `Ordning.Server/Properties/launchSettings_git.json` → `launchSettings.json`.
+| Variable | What it is |
+|----------|------------|
+| `JWT_SECRET` | The secret access tokens are signed with; at least 32 characters |
+| `DATABASE_CONNECTION_STRING` | The PostgreSQL connection string |
+| `TRUSTED_PROXY_ADDRESSES` | Comma-separated IP addresses of every proxy hop in front of Kestrel, loopback included. Only they may name the client in `X-Forwarded-For`, whose address the sign-in delay counts by, and so do the rate limits for a caller who is not signed in (`Hosting/TrustedProxies`) |
+| `APP_BASE_URL` | The public https origin, named by a domain; every passkey is bound to its host (`Hosting/AppBaseUrl`) |
+
+Local dev config: copy `Ordning.Server/Properties/launchSettings_git.json` → `launchSettings.json`. It sets all four, with `APP_BASE_URL` at the SpaProxy origin `https://localhost:55903`.
 
 ## Publishing
 
@@ -158,6 +187,10 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 Deployment is handled by updaemon on the host: it polls this repo's GitHub releases, installs each new one into a versioned directory and restarts the `ordning` systemd service. `Ordning.Server/updaemon.json` ships inside the release zip and only tells updaemon which executable to start; the host, its updaemon config and the service's environment live on the server, documented in `~/ServerSetup.md` on the dev machine.
+
+The service's environment sets every variable in [Environment Variables](#environment-variables) before a release that needs it reaches the host, since the server will not start without one. Run the [user commands](#user-commands) with the same environment, so they reach the service's database.
+
+Before releasing to a database from before migration 005, read [Upgrading from `auth_user`](Ordning.Server/Users/Users.md#upgrading-from-auth_user).
 
 ## MCP Tools
 
