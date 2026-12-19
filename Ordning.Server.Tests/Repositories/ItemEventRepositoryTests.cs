@@ -115,8 +115,8 @@ namespace Ordning.Server.Tests.Repositories
             await using (IDbSession first = await SessionFactory.CreateSessionWithTransactionAsync())
             await using (IDbSession second = await SessionFactory.CreateSessionWithTransactionAsync())
             {
-                ItemForWriteDbModel firstRead = Assert.Single(await Rows.Items.GetForWriteAsync(new[] { itemId }, first));
-                ItemForWriteDbModel secondRead = Assert.Single(await Rows.Items.GetForWriteAsync(new[] { itemId }, second));
+                ItemDbModel firstRead = Assert.Single(await Rows.Items.GetForWriteAsync(new[] { itemId }, first));
+                ItemDbModel secondRead = Assert.Single(await Rows.Items.GetForWriteAsync(new[] { itemId }, second));
                 Assert.Equal(firstRead.NextSeq, secondRead.NextSeq);
 
                 await Rows.Events.AppendTakenOutAsync(itemId, firstRead.NextSeq, "first", ada, first);

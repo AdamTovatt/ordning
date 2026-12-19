@@ -13,9 +13,11 @@ const ITEM_PATH = `/api/Item/${inItem.id}`;
 const HISTORY_PATH = `${ITEM_PATH}/history`;
 const shelf = { id: 'garage-shelf', name: 'Garage shelf', description: null, parentLocationId: null, createdAt: '2026-11-01T10:00:00Z', updatedAt: '2026-11-01T10:00:00Z' };
 
+// The item as the server answers it at each step of its history: each write moves its lastSeq on by one.
 const takenOutAt = '2026-12-18T09:30:00Z';
-const outItem = anItem({ takeOut: { takenOutAt, note: 'Lent to Bea' } });
+const outItem = anItem({ takeOut: { takenOutAt, note: 'Lent to Bea' }, lastSeq: 1 });
 const takenOut = anEvent(1, 'taken_out', { note: 'Lent to Bea', occurredAt: takenOutAt });
+const backItem = anItem({ lastSeq: 2 });
 
 describe('ItemDetailPage', () => {
   beforeEach(() => {
@@ -84,7 +86,7 @@ describe('ItemDetailPage', () => {
   it('shows since when a taken-out item is out and its note, and puts it back', async () => {
     const seen = renderPage({
       [ITEM_PATH]: [json(200, outItem)],
-      [`${ITEM_PATH}/put-back`]: [json(200, inItem)],
+      [`${ITEM_PATH}/put-back`]: [json(200, backItem)],
       [HISTORY_PATH]: [json(200, [takenOut]), json(200, [anEvent(2, 'put_back'), takenOut])],
     });
 
@@ -96,12 +98,14 @@ describe('ItemDetailPage', () => {
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Taken out' })).toBeNull());
     expect(screen.getByRole('button', { name: 'Take out' })).toBeTruthy();
     await waitFor(() => expect(historyEntries()).toHaveLength(2));
-    expect(seen.filter((request) => request.method === 'POST').map((request) => request.url)).toEqual([`${ITEM_PATH}/put-back`]);
+    expect(seen.filter((request) => request.method === 'POST').map((request) => [request.url, JSON.parse(request.body)])).toEqual([
+      [`${ITEM_PATH}/put-back`, { expectedSeq: 1 }],
+    ]);
     expect(historyReads(seen)).toBe(2);
   });
 
   it('gives a taken-out item a new note, which then shows as its current one', async () => {
-    const noted = anItem({ takeOut: { takenOutAt, note: 'Bea has it until Friday' } });
+    const noted = anItem({ takeOut: { takenOutAt, note: 'Bea has it until Friday' }, lastSeq: 2 });
     const seen = renderPage({
       [ITEM_PATH]: [json(200, outItem)],
       [`${ITEM_PATH}/notes`]: [json(200, noted)],
@@ -116,14 +120,14 @@ describe('ItemDetailPage', () => {
     await waitFor(() => expect(within(screen.getByRole('region', { name: 'Taken out' })).queryByText('Lent to Bea')).toBeNull());
     expect(within(screen.getByRole('region', { name: 'Taken out' })).getByText('Bea has it until Friday')).toBeTruthy();
     expect(screen.queryByLabelText('Note')).toBeNull();
-    expect(seen.filter((request) => request.method === 'POST').map((request) => JSON.parse(request.body))).toEqual([{ note: 'Bea has it until Friday' }]);
+    expect(seen.filter((request) => request.method === 'POST').map((request) => JSON.parse(request.body))).toEqual([{ note: 'Bea has it until Friday', expectedSeq: 1 }]);
     await waitFor(() => expect(historyEntries()).toHaveLength(2));
   });
 
   it('reads the item again when the server refuses to put it back because someone else already did', async () => {
     const seen = renderPage({
-      [ITEM_PATH]: [json(200, outItem), json(200, inItem)],
-      [`${ITEM_PATH}/put-back`]: [json(409, { message: 'This item is not taken out.' })],
+      [ITEM_PATH]: [json(200, outItem), json(200, backItem)],
+      [`${ITEM_PATH}/put-back`]: [json(409, { message: 'Someone else changed this item since you last saw it. Check it and try again.' })],
       [HISTORY_PATH]: [json(200, [takenOut]), json(200, [anEvent(2, 'put_back', { userName: 'Bea' }), takenOut])],
     });
 
@@ -167,8 +171,8 @@ describe('ItemDetailPage', () => {
 
   it('closes the new note and reads the item again when the server says it was put back meanwhile', async () => {
     const seen = renderPage({
-      [ITEM_PATH]: [json(200, outItem), json(200, inItem)],
-      [`${ITEM_PATH}/notes`]: [json(409, { message: 'This item is not taken out.' })],
+      [ITEM_PATH]: [json(200, outItem), json(200, backItem)],
+      [`${ITEM_PATH}/notes`]: [json(409, { message: 'Someone else changed this item since you last saw it. Check it and try again.' })],
       [HISTORY_PATH]: [json(200, [takenOut])],
     });
 
@@ -179,6 +183,60 @@ describe('ItemDetailPage', () => {
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Taken out' })).toBeNull());
     expect(screen.queryByLabelText('Note')).toBeNull();
     expect(seen.filter((request) => request.url === ITEM_PATH)).toHaveLength(2);
+  });
+
+  it('keeps a note being written for when Take out is opened again, when the item changed meanwhile but is still in', async () => {
+    renderPage({
+      [ITEM_PATH]: [json(200, inItem), json(200, anItem({ lastSeq: 2 }))],
+      [`${ITEM_PATH}/take-out`]: [json(409, { message: 'Someone else changed this item since you last saw it. Check it and try again.' })],
+      [HISTORY_PATH]: [json(200, []), json(200, [anEvent(2, 'put_back', { userName: 'Bea' }), anEvent(1, 'taken_out', { userName: 'Bea' })])],
+    });
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Take out' }));
+    await userEvent.type(screen.getByLabelText('Why is it being taken out?'), 'Lent to Cy');
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Take out item' })).getByRole('button', { name: 'Take out' }));
+
+    await waitFor(() => expect(historyEntries()).toHaveLength(2));
+    expect(screen.queryByRole('dialog', { name: 'Take out item' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Take out' }));
+    expect((screen.getByLabelText('Why is it being taken out?') as HTMLTextAreaElement).value).toBe('Lent to Cy');
+  });
+
+  it('lets a note being written go when someone else took the item out meanwhile, as it was for taking it out from here', async () => {
+    renderPage({
+      [ITEM_PATH]: [json(200, inItem), json(200, outItem)],
+      [`${ITEM_PATH}/take-out`]: [json(409, { message: 'Someone else changed this item since you last saw it. Check it and try again.' })],
+      [`${ITEM_PATH}/put-back`]: [json(200, backItem)],
+      [HISTORY_PATH]: [json(200, []), json(200, [takenOut]), json(200, [anEvent(2, 'put_back'), takenOut])],
+    });
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Take out' }));
+    await userEvent.type(screen.getByLabelText('Why is it being taken out?'), 'Lent to Cy');
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Take out item' })).getByRole('button', { name: 'Take out' }));
+    await userEvent.click(within(await screen.findByRole('region', { name: 'Taken out' })).getByRole('button', { name: 'Put back' }));
+
+    await waitFor(() => expect(historyEntries()).toHaveLength(2));
+    await userEvent.click(screen.getByRole('button', { name: 'Take out' }));
+    expect((screen.getByLabelText('Why is it being taken out?') as HTMLTextAreaElement).value).toBe('');
+  });
+
+  it('keeps a new note being written for when it is opened again, when someone else gave the item a note meanwhile', async () => {
+    renderPage({
+      [ITEM_PATH]: [json(200, outItem), json(200, anItem({ takeOut: { takenOutAt, note: 'Bea has it' }, lastSeq: 2 }))],
+      [`${ITEM_PATH}/notes`]: [json(409, { message: 'Someone else changed this item since you last saw it. Check it and try again.' })],
+      [HISTORY_PATH]: [json(200, [takenOut]), json(200, [anEvent(2, 'note', { note: 'Bea has it', userName: 'Bea' }), takenOut])],
+    });
+
+    await userEvent.click(within(await screen.findByRole('region', { name: 'Taken out' })).getByRole('button', { name: 'New note' }));
+    await userEvent.type(screen.getByLabelText('Note'), 'Back on Friday');
+    await userEvent.click(screen.getByRole('button', { name: 'Add note' }));
+
+    await waitFor(() => expect(historyEntries()).toHaveLength(2));
+    expect(screen.queryByLabelText('Note')).toBeNull();
+    const banner = screen.getByRole('region', { name: 'Taken out' });
+    expect(within(banner).getByText('Bea has it')).toBeTruthy();
+    await userEvent.click(within(banner).getByRole('button', { name: 'New note' }));
+    expect((screen.getByLabelText('Note') as HTMLTextAreaElement).value).toBe('Back on Friday');
   });
 
   it('says so when the history cannot be loaded', async () => {

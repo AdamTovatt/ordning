@@ -33,21 +33,24 @@ namespace Ordning.Server.Tests.Endpoints
             string token = await SignInWriterAsync();
             Guid itemId = await Rows.CommittedItemAsync();
 
-            using (JsonDocument takenOut = await ReadJsonAsync(await SendAsync(HttpMethod.Post, $"/api/Item/{itemId}/take-out", token, new { note = "Lent to Bea" })))
+            using (JsonDocument takenOut = await ReadJsonAsync(await SendAsync(HttpMethod.Post, $"/api/Item/{itemId}/take-out", token, new { note = "Lent to Bea", expectedSeq = 0 })))
             {
                 JsonElement takeOut = takenOut.RootElement.GetProperty("takeOut");
                 Assert.Equal("Lent to Bea", takeOut.GetProperty("note").GetString());
                 Assert.True(takeOut.GetProperty("takenOutAt").TryGetDateTimeOffset(out _));
+                Assert.Equal(1, takenOut.RootElement.GetProperty("lastSeq").GetInt32());
             }
 
-            using (JsonDocument noted = await ReadJsonAsync(await SendAsync(HttpMethod.Post, $"/api/Item/{itemId}/notes", token, new { note = "Bea has it" })))
+            using (JsonDocument noted = await ReadJsonAsync(await SendAsync(HttpMethod.Post, $"/api/Item/{itemId}/notes", token, new { note = "Bea has it", expectedSeq = 1 })))
             {
                 Assert.Equal("Bea has it", noted.RootElement.GetProperty("takeOut").GetProperty("note").GetString());
+                Assert.Equal(2, noted.RootElement.GetProperty("lastSeq").GetInt32());
             }
 
-            using (JsonDocument putBack = await ReadJsonAsync(await SendAsync(HttpMethod.Post, $"/api/Item/{itemId}/put-back", token)))
+            using (JsonDocument putBack = await ReadJsonAsync(await SendAsync(HttpMethod.Post, $"/api/Item/{itemId}/put-back", token, new { expectedSeq = 2 })))
             {
                 Assert.Equal(JsonValueKind.Null, putBack.RootElement.GetProperty("takeOut").ValueKind);
+                Assert.Equal(3, putBack.RootElement.GetProperty("lastSeq").GetInt32());
             }
 
             using (JsonDocument history = await ReadJsonAsync(await SendAsync(HttpMethod.Get, $"/api/Item/{itemId}/history", token)))
@@ -70,23 +73,55 @@ namespace Ordning.Server.Tests.Endpoints
             using (JsonDocument item = await ReadJsonAsync(await SendAsync(HttpMethod.Get, $"/api/Item/{itemId}", token)))
             {
                 Assert.Equal(JsonValueKind.Null, item.RootElement.GetProperty("takeOut").ValueKind);
+                Assert.Equal(0, item.RootElement.GetProperty("lastSeq").GetInt32());
             }
 
             Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Delete, $"/api/Item/{itemId}", token)).StatusCode);
         }
 
         [Fact]
-        public async Task TakeOut_WithNoBody_TakesTheItemOutWithoutANote()
+        public async Task TakeOut_WithNoNote_TakesTheItemOutWithoutOne()
         {
             string token = await SignInWriterAsync();
             Guid itemId = await Rows.CommittedItemAsync();
 
-            using (JsonDocument takenOut = await ReadJsonAsync(await SendAsync(HttpMethod.Post, $"/api/Item/{itemId}/take-out", token)))
+            using (JsonDocument takenOut = await ReadJsonAsync(await SendAsync(HttpMethod.Post, $"/api/Item/{itemId}/take-out", token, new { expectedSeq = 0 })))
             {
                 JsonElement takeOut = takenOut.RootElement.GetProperty("takeOut");
                 Assert.True(takeOut.GetProperty("takenOutAt").TryGetDateTimeOffset(out _));
                 Assert.Equal(JsonValueKind.Null, takeOut.GetProperty("note").ValueKind);
             }
+        }
+
+        [Theory]
+        [InlineData("take-out")]
+        [InlineData("notes")]
+        [InlineData("put-back")]
+        public async Task HistoryWrites_WithoutTheSeqTheyExpect_Answer400AndAppendNothing(string action)
+        {
+            string token = await SignInWriterAsync();
+            Guid itemId = await Rows.CommittedItemAsync();
+
+            HttpResponseMessage response = await SendAsync(HttpMethod.Post, $"/api/Item/{itemId}/{action}", token, new { note = "a note" });
+
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.Empty(await Rows.Events.GetHistoryAsync(itemId));
+        }
+
+        [Fact]
+        public async Task PutBack_WithAnOlderSeq_Answers409WithTheReasonAndLeavesTheItemOut()
+        {
+            string token = await SignInWriterAsync();
+            Guid itemId = await Rows.CommittedItemAsync();
+            await SendAsync(HttpMethod.Post, $"/api/Item/{itemId}/take-out", token, new { expectedSeq = 0 });
+            await SendAsync(HttpMethod.Post, $"/api/Item/{itemId}/put-back", token, new { expectedSeq = 1 });
+            await SendAsync(HttpMethod.Post, $"/api/Item/{itemId}/take-out", token, new { expectedSeq = 2 });
+
+            HttpResponseMessage response = await SendAsync(HttpMethod.Post, $"/api/Item/{itemId}/put-back", token, new { expectedSeq = 1 });
+
+            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+            Assert.Equal("Someone else changed this item since you last saw it. Check it and try again.", await ReadMessageAsync(response));
+            Assert.Equal(3, (await Rows.Events.GetHistoryAsync(itemId)).Count);
         }
 
         [Theory]
@@ -110,7 +145,7 @@ namespace Ordning.Server.Tests.Endpoints
             string shelf = await Rows.CommittedLocationAsync("Shelf");
             string garage = await Rows.CommittedLocationAsync("Garage");
             Guid itemId = await Rows.CommittedItemAsync(shelf);
-            Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Post, $"/api/Item/{itemId}/take-out", token, new { })).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Post, $"/api/Item/{itemId}/take-out", token, new { expectedSeq = 0 })).StatusCode);
 
             HttpResponseMessage moved = await SendAsync(HttpMethod.Post, "/api/Item/move", token, new { itemIds = new[] { itemId }, newLocationId = garage });
 
@@ -137,9 +172,9 @@ namespace Ordning.Server.Tests.Endpoints
         {
             string token = await SignInWriterAsync();
             Guid itemId = await Rows.CommittedItemAsync();
-            await SendAsync(HttpMethod.Post, $"/api/Item/{itemId}/take-out", token, new { });
+            await SendAsync(HttpMethod.Post, $"/api/Item/{itemId}/take-out", token, new { expectedSeq = 0 });
 
-            HttpResponseMessage response = await SendAsync(HttpMethod.Post, $"/api/Item/{itemId}/take-out", token, new { note = "again" });
+            HttpResponseMessage response = await SendAsync(HttpMethod.Post, $"/api/Item/{itemId}/take-out", token, new { note = "again", expectedSeq = 1 });
 
             Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
             Assert.Equal("This item is already taken out.", await ReadMessageAsync(response));
@@ -154,7 +189,7 @@ namespace Ordning.Server.Tests.Endpoints
             string token = await SignInWriterAsync();
             Guid itemId = await Rows.CommittedItemAsync();
 
-            HttpResponseMessage response = await SendAsync(HttpMethod.Post, $"/api/Item/{itemId}/{action}", token, new { note = "a note" });
+            HttpResponseMessage response = await SendAsync(HttpMethod.Post, $"/api/Item/{itemId}/{action}", token, new { note = "a note", expectedSeq = 0 });
 
             Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
             Assert.Equal("This item is not taken out.", await ReadMessageAsync(response));
@@ -166,9 +201,9 @@ namespace Ordning.Server.Tests.Endpoints
         {
             string token = await SignInWriterAsync();
             Guid itemId = await Rows.CommittedItemAsync();
-            await SendAsync(HttpMethod.Post, $"/api/Item/{itemId}/take-out", token, new { });
+            await SendAsync(HttpMethod.Post, $"/api/Item/{itemId}/take-out", token, new { expectedSeq = 0 });
 
-            HttpResponseMessage response = await SendAsync(HttpMethod.Post, $"/api/Item/{itemId}/notes", token, new { note = "   " });
+            HttpResponseMessage response = await SendAsync(HttpMethod.Post, $"/api/Item/{itemId}/notes", token, new { note = "   ", expectedSeq = 1 });
 
             Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
             Assert.Equal("A note is required.", await ReadMessageAsync(response));
@@ -183,7 +218,7 @@ namespace Ordning.Server.Tests.Endpoints
         {
             string token = await SignInWriterAsync();
 
-            HttpResponseMessage response = await SendAsync(new HttpMethod(method), $"/api/Item/{Guid.NewGuid()}/{action}", token, method == "POST" ? new { note = "a note" } : null);
+            HttpResponseMessage response = await SendAsync(new HttpMethod(method), $"/api/Item/{Guid.NewGuid()}/{action}", token, method == "POST" ? new { note = "a note", expectedSeq = 0 } : null);
 
             Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         }
@@ -211,7 +246,7 @@ namespace Ordning.Server.Tests.Endpoints
             AuthResponse reader = await SignInAsync("reader@example.com");
             Guid itemId = await Rows.CommittedItemAsync();
 
-            HttpResponseMessage response = await SendAsync(HttpMethod.Post, $"/api/Item/{itemId}/{action}", reader.Token, new { note = "a note" });
+            HttpResponseMessage response = await SendAsync(HttpMethod.Post, $"/api/Item/{itemId}/{action}", reader.Token, new { note = "a note", expectedSeq = 0 });
 
             Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
             Assert.Empty(await Rows.Events.GetHistoryAsync(itemId));
@@ -224,7 +259,7 @@ namespace Ordning.Server.Tests.Endpoints
             await CreateAccountAsync("reader@example.com", Array.Empty<string>());
             AuthResponse reader = await SignInAsync("reader@example.com");
             Guid itemId = await Rows.CommittedItemAsync();
-            await SendAsync(HttpMethod.Post, $"/api/Item/{itemId}/take-out", writer, new { note = "Lent to Bea" });
+            await SendAsync(HttpMethod.Post, $"/api/Item/{itemId}/take-out", writer, new { note = "Lent to Bea", expectedSeq = 0 });
 
             using (JsonDocument history = await ReadJsonAsync(await SendAsync(HttpMethod.Get, $"/api/Item/{itemId}/history", reader.Token)))
             {

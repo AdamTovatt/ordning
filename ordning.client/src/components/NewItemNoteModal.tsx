@@ -1,56 +1,43 @@
 import { useState, type FormEvent } from 'react';
-import toast from 'react-hot-toast';
-import { apiClient, isOutdatedRefusal, messageOf, unwrapResponse } from '../services/apiClient';
+import type { ItemTakeOutActions } from '../hooks/useItemTakeOut';
 import type { components } from '../types/api';
 import { Button, Modal, ModalActions, Textarea } from './ui';
 
 type Item = components['schemas']['Item'];
 
 /**
- * Gives a taken-out item a new note, which becomes its current one. `onNoted` gets the item as it is after;
- * `onOutdated` is called when the server refuses because the item changed or is gone, for the page to read it
- * again.
+ * Gives a taken-out item a new note, which becomes its current one. It closes once the note is added, or refused
+ * because the item changed, keeping the note for when it is opened again; any other failure keeps it open with the
+ * note to send again.
  */
-export function NewItemNoteModal({ item, isOpen, onClose, onNoted, onOutdated }: {
+export function NewItemNoteModal({ item, isOpen, onClose, takeOutActions }: {
   item: Item;
   isOpen: boolean;
   onClose: () => void;
-  onNoted: (item: Item) => void;
-  onOutdated: () => void;
+  takeOutActions: ItemTakeOutActions;
 }) {
   const [note, setNote] = useState<string>('');
-  const [isSaving, setIsSaving] = useState<boolean>(false);
+  const { isAddingNote } = takeOutActions;
 
-  const close = () => {
+  const discard = () => {
     setNote('');
     onClose();
   };
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    setIsSaving(true);
-    try {
-      const noted = await unwrapResponse<Item>(apiClient.POST('/api/Item/{id}/notes', {
-        params: { path: { id: item.id } },
-        body: { note },
-      }));
-      toast.success('Note added');
+    const outcome = await takeOutActions.addNote(item, note);
+    if (outcome === 'done') {
       setNote('');
-      onNoted(noted);
-    } catch (error) {
-      console.error('Failed to add note:', error);
-      toast.error(messageOf(error, 'Failed to add note'));
-      if (isOutdatedRefusal(error)) {
-        setNote('');
-        onOutdated();
-      }
-    } finally {
-      setIsSaving(false);
+    }
+
+    if (outcome !== 'failed') {
+      onClose();
     }
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={close} title="New note">
+    <Modal isOpen={isOpen} onClose={discard} title="New note">
       <form onSubmit={handleSubmit} className="space-y-4">
         <Textarea
           label="Note"
@@ -60,10 +47,10 @@ export function NewItemNoteModal({ item, isOpen, onClose, onNoted, onOutdated }:
           autoFocus
         />
         <ModalActions>
-          <Button type="button" variant="secondary" onClick={close} disabled={isSaving}>
+          <Button type="button" variant="secondary" onClick={discard} disabled={isAddingNote}>
             Cancel
           </Button>
-          <Button type="submit" variant="primary" loading={isSaving} disabled={note.trim() === ''}>
+          <Button type="submit" variant="primary" loading={isAddingNote} disabled={note.trim() === ''}>
             Add note
           </Button>
         </ModalActions>

@@ -1692,7 +1692,7 @@ namespace Ordning.Server.Tests.Repositories
                     ids[index] = (await Rows.ItemAsync(shelf, $"Item {index}", session)).Id;
                 }
 
-                IReadOnlyList<ItemForWriteDbModel> result = await Repository.GetForWriteAsync(ids.Reverse(), session);
+                IReadOnlyList<ItemDbModel> result = await Repository.GetForWriteAsync(ids.Reverse(), session);
 
                 Assert.Equal(ids.OrderBy(id => id), result.Select(row => row.Id));
             }
@@ -1708,11 +1708,27 @@ namespace Ordning.Server.Tests.Repositories
                 ItemDbModel drill = await Rows.ItemAsync(shelf, "Drill", session);
                 await AppendAsync(hammer.Id, new[] { "taken_out:", "note:a", "put_back" }, session);
 
-                IReadOnlyList<ItemForWriteDbModel> result = await Repository.GetForWriteAsync(new[] { hammer.Id, drill.Id, Guid.NewGuid() }, session);
+                IReadOnlyList<ItemDbModel> result = await Repository.GetForWriteAsync(new[] { hammer.Id, drill.Id, Guid.NewGuid() }, session);
 
                 Assert.Equal(2, result.Count);
                 Assert.Equal(3, result.Single(row => row.Id == hammer.Id).LastSeq);
                 Assert.Equal(0, result.Single(row => row.Id == drill.Id).LastSeq);
+            }
+        }
+
+        [Fact]
+        public async Task GetByIdAsync_WhenTheItemHasHistory_AnswersItsLastSeq()
+        {
+            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            {
+                string shelf = await Rows.LocationAsync("Shelf", session);
+                ItemDbModel hammer = await Rows.ItemAsync(shelf, "Hammer", session);
+                ItemDbModel drill = await Rows.ItemAsync(shelf, "Drill", session);
+                await AppendAsync(hammer.Id, new[] { "taken_out:", "note:a" }, session);
+
+                // The client sends it back as the seq it expects, so every read answers it, not only a write's.
+                Assert.Equal(2, (await Repository.GetByIdAsync(hammer.Id, session))?.LastSeq);
+                Assert.Equal(0, (await Repository.GetByIdAsync(drill.Id, session))?.LastSeq);
             }
         }
 

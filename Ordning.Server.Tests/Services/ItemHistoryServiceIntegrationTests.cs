@@ -13,29 +13,31 @@ using Ordning.Server.Users.Repositories;
 namespace Ordning.Server.Tests.Services
 {
     /// <summary>
-    /// Integration tests for ItemService against the database, whose transactions it commits: a write that loses
-    /// the race for an item's history, and what the history makes of the item afterwards.
+    /// Integration tests for ItemHistoryService against the database, whose transactions it commits: a write that
+    /// loses the race for an item's history, one from a caller that saw an older history, and what the history
+    /// makes of the item afterwards.
     /// </summary>
     [Collection(UserAccountsCollection.Name)]
-    public class ItemServiceIntegrationTests : UserAccountTestBase
+    public class ItemHistoryServiceIntegrationTests : UserAccountTestBase
     {
         private ItemHistoryRows Rows { get; set; } = null!;
-        private ItemService Service { get; set; } = null!;
+        private ItemHistoryService Service { get; set; } = null!;
         private User Ada { get; set; } = null!;
 
         public override async Task InitializeAsync()
         {
             await base.InitializeAsync();
             Rows = new ItemHistoryRows(TestDatabaseManager.DataSource, SessionFactory);
-            Service = new ItemService(
+            LocationRepository locations = new LocationRepository(TestDatabaseManager.DataSource, SessionFactory);
+            Service = new ItemHistoryService(
                 Rows.Items,
                 Rows.Events,
-                new LocationRepository(TestDatabaseManager.DataSource, SessionFactory),
                 new UserRepository(TestDatabaseManager.DataSource, SessionFactory),
-                SessionFactory,
-                // The items here have no photos, so nothing stores or signs one.
-                new Mock<IItemPhotoStore>(MockBehavior.Strict).Object,
-                new Mock<IPhotoUrlSigner>(MockBehavior.Strict).Object);
+                locations,
+                new ItemPlacement(locations),
+                // The items here have no photos, so nothing signs one.
+                new ItemMapper(new Mock<IPhotoUrlSigner>(MockBehavior.Strict).Object),
+                SessionFactory);
             Ada = await Rows.ActorAsync("Ada", session: null);
         }
 
@@ -55,7 +57,7 @@ namespace Ordning.Server.Tests.Services
                 await Rows.Events.AppendTakenOutAsync(itemId, 1, "the other one", Ada, other);
 
                 // Reads the item as in, since the other take-out is not committed, then waits on it to append.
-                Task<Item> takeOut = Service.TakeOutItemAsync(itemId, "this one", Ada.Id);
+                Task<Item> takeOut = Service.TakeOutItemAsync(itemId, "this one", expectedSeq: 0, Ada.Id);
                 await Rows.UntilAnotherWaitsOnAsync(other);
                 Assert.False(takeOut.IsCompleted);
                 await other.CommitAsync();
@@ -76,7 +78,7 @@ namespace Ordning.Server.Tests.Services
             {
                 await Rows.Events.AppendTakenOutAsync(itemId, 1, "the other one", Ada, other);
 
-                Task<Item> takeOut = Service.TakeOutItemAsync(itemId, "this one", Ada.Id);
+                Task<Item> takeOut = Service.TakeOutItemAsync(itemId, "this one", expectedSeq: 0, Ada.Id);
                 await Rows.UntilAnotherWaitsOnAsync(other);
                 await other.RollbackAsync();
 
@@ -94,11 +96,11 @@ namespace Ordning.Server.Tests.Services
             string garage = await Rows.CommittedLocationAsync("Garage");
             Guid itemId = await Rows.CommittedItemAsync(shelf);
 
-            Item takenOut = await Service.TakeOutItemAsync(itemId, "Lent to Bea", Ada.Id);
-            Item noted = await Service.AddNoteAsync(itemId, "Bea has it until Friday", Ada.Id);
+            Item takenOut = await Service.TakeOutItemAsync(itemId, "Lent to Bea", expectedSeq: 0, Ada.Id);
+            Item noted = await Service.AddNoteAsync(itemId, "Bea has it until Friday", takenOut.LastSeq, Ada.Id);
             int moved = await Service.MoveItemsAsync(new[] { itemId }, garage, Ada.Id);
-            Item afterMove = await Service.GetItemByIdAsync(itemId);
-            Item putBack = await Service.PutBackItemAsync(itemId, Ada.Id);
+            ItemDbModel afterMove = await Rows.Items.GetByIdAsync(itemId) ?? throw new InvalidOperationException("The item is gone.");
+            Item putBack = await Service.PutBackItemAsync(itemId, afterMove.LastSeq, Ada.Id);
 
             Assert.Equal("Lent to Bea", takenOut.TakeOut?.Note);
             Assert.Equal(shelf, takenOut.LocationId);
@@ -106,9 +108,10 @@ namespace Ordning.Server.Tests.Services
             Assert.Equal(takenOut.TakeOut?.TakenOutAt, noted.TakeOut?.TakenOutAt);
             Assert.Equal(1, moved);
             Assert.Equal(garage, afterMove.LocationId);
-            Assert.Equal("Bea has it until Friday", afterMove.TakeOut?.Note);
+            Assert.Equal("Bea has it until Friday", afterMove.TakeOutNote);
             Assert.Null(putBack.TakeOut);
             Assert.Equal(garage, putBack.LocationId);
+            Assert.Equal(4, putBack.LastSeq);
 
             IReadOnlyList<ItemEvent> history = await Service.GetItemHistoryAsync(itemId);
             Assert.Equal(new[] { ItemEventKind.PutBack, ItemEventKind.Moved, ItemEventKind.Note, ItemEventKind.TakenOut }, history.Select(itemEvent => itemEvent.Kind));
@@ -129,8 +132,25 @@ namespace Ordning.Server.Tests.Services
 
             await Assert.ThrowsAsync<ItemNotFoundException>(() => Service.MoveItemsAsync(new[] { itemId, Guid.NewGuid() }, garage, Ada.Id));
 
-            Assert.Equal(shelf, (await Service.GetItemByIdAsync(itemId)).LocationId);
+            Assert.Equal(shelf, (await Rows.Items.GetByIdAsync(itemId))?.LocationId);
             Assert.Empty(await Rows.Events.GetHistoryAsync(itemId));
+        }
+
+        [Fact]
+        public async Task PutBackItemAsync_FromAPageThatSawAnEarlierTakeOut_IsRefusedAndLeavesTheLaterOneOut()
+        {
+            Guid itemId = await Rows.CommittedItemAsync();
+            User cy = await Rows.ActorAsync("Cy", session: null);
+            Item seenByAda = await Service.TakeOutItemAsync(itemId, "Lent to Bea", expectedSeq: 0, Ada.Id);
+            Item back = await Service.PutBackItemAsync(itemId, seenByAda.LastSeq, cy.Id);
+            await Service.TakeOutItemAsync(itemId, "Cy took it camping", back.LastSeq, cy.Id);
+
+            // Ada's page still shows Bea's take-out; the item is out again, so the put-back alone would go through.
+            await Assert.ThrowsAsync<ItemChangedConcurrentlyException>(() => Service.PutBackItemAsync(itemId, seenByAda.LastSeq, Ada.Id));
+
+            ItemDbModel item = await Rows.Items.GetByIdAsync(itemId) ?? throw new InvalidOperationException("The item is gone.");
+            Assert.Equal("Cy took it camping", item.TakeOutNote);
+            Assert.Equal(3, item.LastSeq);
         }
     }
 }

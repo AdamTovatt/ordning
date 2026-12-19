@@ -9,5 +9,10 @@ namespace Ordning.Server.Items.Models
         /// Gets or sets the note, which becomes the item's current one.
         /// </summary>
         public string? Note { get; set; }
+
+        /// <summary>
+        /// Gets or sets the item's <see cref="Item.LastSeq"/> as the caller last saw it.
+        /// </summary>
+        public required int ExpectedSeq { get; set; }
     }
 }

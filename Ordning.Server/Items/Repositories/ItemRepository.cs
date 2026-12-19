@@ -13,10 +13,11 @@ namespace Ordning.Server.Items.Repositories
     /// </summary>
     public class ItemRepository : RepositoryBase, IItemRepository
     {
-        // An item's columns as every query here reads them, its take-out state included: one list, since Dapper
-        // leaves a property at its default when its column is missing. It names the table "items" unaliased, so it
-        // serves a SELECT from items, an INSERT's RETURNING and the join back after search alike. The take-out
-        // state comes from the item_take_out view, never from item_event itself.
+        // An item's columns as every query here reads them, its take-out state and last seq included: one list,
+        // since Dapper leaves a property at its default when its column is missing. It names the table "items"
+        // unaliased, so it serves a SELECT from items, an INSERT's RETURNING and the join back after search alike.
+        // The take-out state and the last seq come from the item_take_out and item_last_seq views, never from
+        // item_event itself.
         private const string ItemColumns = @"
             items.id AS Id,
             items.name AS Name,
@@ -27,7 +28,8 @@ namespace Ordning.Server.Items.Repositories
             items.created_at AS CreatedAt,
             items.updated_at AS UpdatedAt,
             (SELECT take_out.taken_out_at FROM item_take_out take_out WHERE take_out.item_id = items.id) AS TakenOutAt,
-            (SELECT take_out.note FROM item_take_out take_out WHERE take_out.item_id = items.id) AS TakeOutNote";
+            (SELECT take_out.note FROM item_take_out take_out WHERE take_out.item_id = items.id) AS TakeOutNote,
+            COALESCE((SELECT last_seq.last_seq FROM item_last_seq last_seq WHERE last_seq.item_id = items.id), 0) AS LastSeq";
 
         // Each item's search document, by weight: its name, description, properties, and the notes in its history
         // from the item_history_notes view; and the items whose document matches the query's three forms.
@@ -85,13 +87,12 @@ namespace Ordning.Server.Items.Repositories
         }
 
         /// <summary>
-        /// Gets items as a write to their histories reads them: each with its take-out state and the seq of its
-        /// last event, in one statement.
+        /// Gets the items a write to their histories appends to, in id order.
         /// </summary>
         /// <param name="ids">The items' ids.</param>
         /// <param name="session">The write's session, with its transaction.</param>
         /// <returns>The items that exist, by id.</returns>
-        public async Task<IReadOnlyList<ItemForWriteDbModel>> GetForWriteAsync(IEnumerable<Guid> ids, IDbSession session)
+        public async Task<IReadOnlyList<ItemDbModel>> GetForWriteAsync(IEnumerable<Guid> ids, IDbSession session)
         {
             return await UseSessionAsync(async (dbSession) =>
             {
@@ -101,19 +102,17 @@ namespace Ordning.Server.Items.Repositories
                 // same last seq, the second to append hits uq_item_event_item_seq. By id, so two writes to the same
                 // items append, and wait on each other, in the same order, and never deadlock.
                 string query = $@"
-                    SELECT
-                        {ItemColumns},
-                        COALESCE((SELECT last_seq.last_seq FROM item_last_seq last_seq WHERE last_seq.item_id = items.id), 0) AS LastSeq
+                    SELECT {ItemColumns}
                     FROM items
                     WHERE items.id = ANY(@{nameof(idsArray)})
                     ORDER BY items.id";
 
-                IEnumerable<ItemForWriteDbModel> result = await dbSession.Connection.QueryAsync<ItemForWriteDbModel>(
+                IEnumerable<ItemDbModel> result = await dbSession.Connection.QueryAsync<ItemDbModel>(
                     query,
                     new { idsArray },
                     transaction: dbSession.Transaction);
 
-                return (IReadOnlyList<ItemForWriteDbModel>)result.ToList();
+                return (IReadOnlyList<ItemDbModel>)result.ToList();
             }, session);
         }
 
@@ -197,7 +196,7 @@ namespace Ordning.Server.Items.Repositories
             }
             catch (PostgresException ex) when (ex.SqlState == "23503")
             {
-                // As in MoveItemsAsync: a location deleted from under ItemService's check in the same transaction.
+                // As in MoveItemsAsync: a location deleted from under ItemPlacement's check in the same transaction.
                 string constraintName = ex.ConstraintName ?? string.Empty;
                 if (constraintName.Contains("fk_items_location"))
                 {
@@ -391,8 +390,8 @@ namespace Ordning.Server.Items.Repositories
             }
             catch (PostgresException ex) when (ex.SqlState == "23503")
             {
-                // ItemService checks the location inside the same transaction, so this is a location deleted from
-                // under that check: answered 400, as Locations' own constraint violations are.
+                // ItemHistoryService checks the location (ItemPlacement) inside the same transaction, so this is a
+                // location deleted from under that check: answered 400, as Locations' own constraint violations are.
                 string constraintName = ex.ConstraintName ?? string.Empty;
                 if (constraintName.Contains("fk_items_location"))
                 {

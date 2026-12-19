@@ -92,7 +92,7 @@ Ordning.sln
         ├── hooks/                  # React hooks
         ├── lib/                    # Plain helpers (password rules, WebAuthn support)
         ├── pages/                  # Page components
-        ├── services/               # API client, session, refresh and passkey clients
+        ├── services/               # API client, item photo and history requests, session, refresh and passkey clients
         ├── styles/                 # Global styles / CSS variables
         ├── test/                   # Test doubles and data for Vitest (fake server, fake WebAuthn, items)
         └── types/                  # Generated API types (api.ts)

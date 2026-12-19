@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { IconArrowLeft, IconTrash, IconMapPin, IconInfoCircle, IconChevronRight, IconArrowsMove, IconEdit, IconPackageExport, IconPhotoPlus } from '@tabler/icons-react';
 import { apiClient, unwrapResponse } from '../services/apiClient';
+import { useItemTakeOut } from '../hooks/useItemTakeOut';
 import { useItemPhoto } from '../hooks/useItemPhoto';
 import type { components } from '../types/api';
 import { Button, ConfirmationModal, ModalActions, PhotoPicker } from '../components/ui';
@@ -36,7 +37,34 @@ export function ItemDetailPage() {
   const [isLoadingLocationTree, setIsLoadingLocationTree] = useState<boolean>(false);
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState<boolean>(false);
   const [isTakeOutModalOpen, setIsTakeOutModalOpen] = useState<boolean>(false);
+
+  // Also reads the item again after a change, with the page left in place; only the first read shows the
+  // loading screen (isLoading starts true).
+  const fetchItem = async () => {
+    if (!id) return;
+
+    try {
+      const responsePromise = apiClient.GET('/api/Item/{id}', {
+        params: {
+          path: {
+            id: id,
+          },
+        },
+      });
+
+      const data = await unwrapResponse<Item>(responsePromise);
+      setItem(data);
+    } catch (error) {
+      console.error('Failed to fetch item:', error);
+      toast.error('Failed to load item');
+      navigate('/dashboard');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   const photoActions = useItemPhoto(id, setItem);
+  const takeOutActions = useItemTakeOut(setItem, fetchItem);
 
   useEffect(() => {
     if (id) {
@@ -66,31 +94,6 @@ export function ItemDetailPage() {
       fetchLocationTree();
     }
   }, [isMoveModalOpen]);
-
-  // Also reads the item again after a change, with the page left in place; only the first read shows the
-  // loading screen (isLoading starts true).
-  const fetchItem = async () => {
-    if (!id) return;
-
-    try {
-      const responsePromise = apiClient.GET('/api/Item/{id}', {
-        params: {
-          path: {
-            id: id,
-          },
-        },
-      });
-
-      const data = await unwrapResponse<Item>(responsePromise);
-      setItem(data);
-    } catch (error) {
-      console.error('Failed to fetch item:', error);
-      toast.error('Failed to load item');
-      navigate('/dashboard');
-    } finally {
-      setIsLoading(false);
-    }
-  };
 
   const fetchLocation = async (locationId: string) => {
     setIsLoadingLocation(true);
@@ -292,7 +295,7 @@ export function ItemDetailPage() {
 
           <div className="space-y-6">
             {item.takeOut && (
-              <TakenOutBanner item={item} takeOut={item.takeOut} onChanged={setItem} onOutdated={fetchItem} />
+              <TakenOutBanner item={item} takeOut={item.takeOut} takeOutActions={takeOutActions} />
             )}
 
             <ItemPhotoSection item={item} photoActions={photoActions} />
@@ -513,19 +516,15 @@ export function ItemDetailPage() {
         </div>
       </Modal>
 
-      <TakeOutItemModal
-        item={item}
-        isOpen={isTakeOutModalOpen}
-        onClose={() => setIsTakeOutModalOpen(false)}
-        onTakenOut={(takenOut) => {
-          setIsTakeOutModalOpen(false);
-          setItem(takenOut);
-        }}
-        onOutdated={() => {
-          setIsTakeOutModalOpen(false);
-          void fetchItem();
-        }}
-      />
+      {/* While the item is in, as the note being written applies only to taking it out from there. */}
+      {!item.takeOut && (
+        <TakeOutItemModal
+          item={item}
+          isOpen={isTakeOutModalOpen}
+          onClose={() => setIsTakeOutModalOpen(false)}
+          takeOutActions={takeOutActions}
+        />
+      )}
 
       <ConfirmationModal
         isOpen={isDeleteConfirmOpen}

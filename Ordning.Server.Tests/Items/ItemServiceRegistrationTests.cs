@@ -40,6 +40,7 @@ namespace Ordning.Server.Tests.Items
 
             // Assert
             Assert.IsType<ItemService>(scope.ServiceProvider.GetRequiredService<IItemService>());
+            Assert.IsType<ItemHistoryService>(scope.ServiceProvider.GetRequiredService<IItemHistoryService>());
             Assert.IsType<ItemEventRepository>(scope.ServiceProvider.GetRequiredService<IItemEventRepository>());
             Assert.IsType<PhotoUrlSigner>(provider.GetRequiredService<IPhotoUrlSigner>());
             Assert.IsType<ByteShelfItemPhotoStore>(scope.ServiceProvider.GetRequiredService<IItemPhotoStore>());

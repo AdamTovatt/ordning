@@ -3,8 +3,9 @@ using Ordning.Server.Refusals;
 namespace Ordning.Server.Items.Exceptions
 {
     /// <summary>
-    /// Another write to the item's history, or its deletion, got there first, so what this write was decided on
-    /// is no longer what is stored.
+    /// Another write to the item's history, or its deletion, came after what this write was decided on: after the
+    /// caller last saw the item, or between the server's read and its append. What the write meant to change is
+    /// then no longer what is stored.
     /// </summary>
     public class ItemChangedConcurrentlyException : RefusalException
     {
@@ -12,7 +13,7 @@ namespace Ordning.Server.Items.Exceptions
         /// Initializes a new instance of the <see cref="ItemChangedConcurrentlyException"/> class.
         /// </summary>
         public ItemChangedConcurrentlyException()
-            : base("Someone else changed this item at the same time. Reload it and try again.")
+            : base("Someone else changed this item since you last saw it. Check it and try again.")
         {
         }
 

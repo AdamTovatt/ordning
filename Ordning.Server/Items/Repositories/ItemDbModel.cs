@@ -60,6 +60,16 @@ namespace Ordning.Server.Items.Repositories
         public string? TakeOutNote { get; set; }
 
         /// <summary>
+        /// Gets or sets the seq of the item's last event, from the <c>item_last_seq</c> view; 0 when it has none.
+        /// </summary>
+        public int LastSeq { get; set; }
+
+        /// <summary>
+        /// Gets the seq the item's next event is appended at.
+        /// </summary>
+        public int NextSeq => LastSeq + 1;
+
+        /// <summary>
         /// Converts the database model to a domain Item model.
         /// </summary>
         /// <param name="photo">The URLs issued for the item's photo, or null when it has none.</param>
@@ -93,6 +103,7 @@ namespace Ordning.Server.Items.Repositories
                 TakeOut = TakenOutAt is DateTimeOffset takenOutAt
                     ? new ItemTakeOut { TakenOutAt = takenOutAt, Note = TakeOutNote }
                     : null,
+                LastSeq = LastSeq,
             };
         }
     }

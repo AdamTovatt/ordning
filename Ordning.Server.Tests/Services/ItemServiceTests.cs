@@ -1,49 +1,31 @@
 using EasyReasy.Database;
 using Moq;
-using Ordning.Server.Auth;
 using Ordning.Server.Items.Exceptions;
 using Ordning.Server.Items.Models;
 using Ordning.Server.Items.Photos;
 using Ordning.Server.Items.Repositories;
 using Ordning.Server.Items.Services;
-using Ordning.Server.Locations.Repositories;
-using Ordning.Server.Users.Models;
-using Ordning.Server.Users.Repositories;
+using Ordning.Server.Tests.TestUtilities;
 
 namespace Ordning.Server.Tests.Services
 {
     /// <summary>
-    /// Unit tests for ItemService. The take-out state its writes are decided on, and the race they guard against,
-    /// are tested against the database in ItemServiceIntegrationTests and ItemRepositoryTests.
+    /// Unit tests for ItemService's reads, creating, changing, deleting and searching. Its photos are in
+    /// ItemServicePhotoTests, and the items' histories in ItemHistoryServiceTests.
     /// </summary>
-    public class ItemServiceTests
+    public class ItemServiceTests : ItemServiceTestBase
     {
-        private const string Shelf = "shelf";
-        private const string Garage = "garage";
-
-        private static readonly DateTimeOffset Created = new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
-        private static readonly DateTimeOffset TakenOut = new DateTimeOffset(2026, 12, 18, 12, 0, 0, TimeSpan.Zero);
         private static readonly Guid PhotographedItemId = Guid.NewGuid();
 
-        private Mock<IItemRepository> MockItems { get; } = new Mock<IItemRepository>();
-        private Mock<IItemEventRepository> MockEvents { get; } = new Mock<IItemEventRepository>();
-        private Mock<ILocationRepository> MockLocations { get; } = new Mock<ILocationRepository>();
-        private Mock<IUserRepository> MockUsers { get; } = new Mock<IUserRepository>();
-        private Mock<IDbSessionFactory> MockSessionFactory { get; } = new Mock<IDbSessionFactory>();
-        private Mock<IDbSession> MockSession { get; } = new Mock<IDbSession>();
         private Mock<IPhotoUrlSigner> MockPhotoUrlSigner { get; } = new Mock<IPhotoUrlSigner>(MockBehavior.Strict);
         private ItemService Service { get; }
-        private User Actor { get; } = new User { Id = Guid.NewGuid(), Email = "ada@example.com", DisplayName = "Ada", Roles = new[] { UserRole.Write } };
 
         public ItemServiceTests()
         {
-            MockSessionFactory.Setup(f => f.CreateSessionWithTransactionAsync()).ReturnsAsync(MockSession.Object);
-            MockUsers.Setup(r => r.GetByIdAsync(Actor.Id, MockSession.Object)).ReturnsAsync(Actor);
             Service = new ItemService(
                 MockItems.Object,
-                MockEvents.Object,
-                MockLocations.Object,
-                MockUsers.Object,
+                new ItemPlacement(MockLocations.Object),
+                new ItemMapper(MockPhotoUrlSigner.Object),
                 MockSessionFactory.Object,
                 new Mock<IItemPhotoStore>(MockBehavior.Strict).Object,
                 MockPhotoUrlSigner.Object);
@@ -87,6 +69,7 @@ namespace Ordning.Server.Tests.Services
             ItemDbModel row = Row(Guid.NewGuid(), Shelf);
             row.Description = "A claw hammer";
             row.PropertiesJson = "{\"weight\":\"500g\"}";
+            row.LastSeq = 4;
             MockItems.Setup(r => r.GetByIdAsync(row.Id, null)).ReturnsAsync(row);
 
             Item result = await Service.GetItemByIdAsync(row.Id);
@@ -98,6 +81,7 @@ namespace Ordning.Server.Tests.Services
             Assert.Equal("500g", result.Properties["weight"]);
             Assert.Equal(Created, result.CreatedAt);
             Assert.Null(result.TakeOut);
+            Assert.Equal(4, result.LastSeq);
         }
 
         [Fact]
@@ -154,23 +138,13 @@ namespace Ordning.Server.Tests.Services
         }
 
         [Fact]
-        public async Task CreateItemAsync_WhenTheLocationDoesNotExist_RefusesAndCreatesNothing()
+        public async Task CreateItemAsync_WhenTheLocationCannotTakeItems_RefusesAndCreatesNothing()
         {
-            InvalidItemInputException refusal = await Assert.ThrowsAsync<InvalidItemInputException>(() => Service.CreateItemAsync("Hammer", "nowhere"));
-
-            Assert.Equal("Location with ID 'nowhere' does not exist.", refusal.Message);
-            VerifyNothingCreated();
-            VerifyNotCommitted();
-        }
-
-        [Fact]
-        public async Task CreateItemAsync_WhenTheLocationHasChildLocations_RefusesAndCreatesNothing()
-        {
+            // Which locations take items is ItemPlacement's, tested in ItemPlacementTests.
             GivenLocation(Garage, "Garage", hasChildren: true);
 
-            InvalidItemInputException refusal = await Assert.ThrowsAsync<InvalidItemInputException>(() => Service.CreateItemAsync("Hammer", Garage));
+            await Assert.ThrowsAsync<InvalidItemInputException>(() => Service.CreateItemAsync("Hammer", Garage));
 
-            Assert.Contains("has child locations", refusal.Message);
             VerifyNothingCreated();
             VerifyNotCommitted();
         }
@@ -224,309 +198,6 @@ namespace Ordning.Server.Tests.Services
         }
 
         [Fact]
-        public async Task MoveItemsAsync_WhenItemsMove_RecordsEachMoveWithBothLocationsAsNamedNowInOneTransaction()
-        {
-            GivenLocation(Shelf, "Top shelf");
-            GivenLocation(Garage, "Garage");
-            ItemForWriteDbModel hammer = WriteRow(Shelf, lastSeq: 0);
-            ItemForWriteDbModel drill = WriteRow(Shelf, lastSeq: 3, takenOutAt: TakenOut);
-            GivenForWrite(hammer, drill);
-
-            int moved = await Service.MoveItemsAsync(new[] { hammer.Id, drill.Id }, Garage, Actor.Id);
-
-            Assert.Equal(2, moved);
-            VerifyMovedEvent(hammer.Id, seq: 1);
-            VerifyMovedEvent(drill.Id, seq: 4);
-            MockItems.Verify(r => r.MoveItemsAsync(It.Is<IEnumerable<Guid>>(ids => ids.ToHashSet().SetEquals(new[] { hammer.Id, drill.Id })), Garage, MockSession.Object), Times.Once);
-            VerifyCommitted();
-        }
-
-        [Fact]
-        public async Task MoveItemsAsync_WhenAnItemIsAlreadyThere_LeavesItAsItIsAndDoesNotCountIt()
-        {
-            GivenLocation(Shelf, "Shelf");
-            GivenLocation(Garage, "Garage");
-            ItemForWriteDbModel hammer = WriteRow(Shelf, lastSeq: 0);
-            ItemForWriteDbModel drill = WriteRow(Garage, lastSeq: 0);
-            GivenForWrite(hammer, drill);
-
-            int moved = await Service.MoveItemsAsync(new[] { hammer.Id, drill.Id }, Garage, Actor.Id);
-
-            Assert.Equal(1, moved);
-            MockEvents.Verify(r => r.AppendMovedAsync(drill.Id, It.IsAny<int>(), It.IsAny<ItemEventLocation>(), It.IsAny<ItemEventLocation>(), It.IsAny<User>(), It.IsAny<IDbSession>()), Times.Never);
-            MockItems.Verify(r => r.MoveItemsAsync(It.Is<IEnumerable<Guid>>(ids => ids.SequenceEqual(new[] { hammer.Id })), Garage, MockSession.Object), Times.Once);
-        }
-
-        [Fact]
-        public async Task MoveItemsAsync_WhenAnItemIsGivenTwice_MovesItOnce()
-        {
-            GivenLocation(Shelf, "Shelf");
-            GivenLocation(Garage, "Garage");
-            ItemForWriteDbModel hammer = WriteRow(Shelf, lastSeq: 0);
-            GivenForWrite(hammer);
-
-            int moved = await Service.MoveItemsAsync(new[] { hammer.Id, hammer.Id }, Garage, Actor.Id);
-
-            Assert.Equal(1, moved);
-        }
-
-        [Fact]
-        public async Task MoveItemsAsync_WhenNoItemIsGiven_RefusesWithoutOpeningATransaction()
-        {
-            InvalidItemInputException refusal = await Assert.ThrowsAsync<InvalidItemInputException>(() => Service.MoveItemsAsync(Array.Empty<Guid>(), Garage, Actor.Id));
-
-            Assert.Equal("At least one item ID must be provided.", refusal.Message);
-            MockSessionFactory.Verify(f => f.CreateSessionWithTransactionAsync(), Times.Never);
-        }
-
-        [Fact]
-        public async Task MoveItemsAsync_WhenTheLocationDoesNotExist_RefusesAndMovesNothing()
-        {
-            InvalidItemInputException refusal = await Assert.ThrowsAsync<InvalidItemInputException>(() => Service.MoveItemsAsync(new[] { Guid.NewGuid() }, "nowhere", Actor.Id));
-
-            Assert.Equal("Location with ID 'nowhere' does not exist.", refusal.Message);
-            VerifyNothingMoved();
-        }
-
-        [Fact]
-        public async Task MoveItemsAsync_WhenTheLocationHasChildLocations_RefusesAndMovesNothing()
-        {
-            GivenLocation(Garage, "Garage", hasChildren: true);
-
-            InvalidItemInputException refusal = await Assert.ThrowsAsync<InvalidItemInputException>(() => Service.MoveItemsAsync(new[] { Guid.NewGuid() }, Garage, Actor.Id));
-
-            Assert.Contains("has child locations", refusal.Message);
-            VerifyNothingMoved();
-        }
-
-        [Fact]
-        public async Task MoveItemsAsync_WhenAnItemDoesNotExist_ThrowsItemNotFoundNamingItAndMovesNothing()
-        {
-            GivenLocation(Garage, "Garage");
-            ItemForWriteDbModel hammer = WriteRow(Shelf, lastSeq: 0);
-            Guid missing = Guid.NewGuid();
-            GivenForWrite(hammer);
-
-            ItemNotFoundException refusal = await Assert.ThrowsAsync<ItemNotFoundException>(() => Service.MoveItemsAsync(new[] { hammer.Id, missing }, Garage, Actor.Id));
-
-            Assert.Contains(missing.ToString(), refusal.Message);
-            VerifyNothingMoved();
-        }
-
-        [Fact]
-        public async Task MoveItemsAsync_WhenAnItemsLocationIsGoneSinceItWasRead_ThrowsChangedConcurrentlyAndMovesNothing()
-        {
-            // Its location cannot be deleted while the item is in it, so the item was moved away meanwhile.
-            GivenLocation(Garage, "Garage");
-            MockLocations.Setup(r => r.GetByIdAsync(Shelf, MockSession.Object)).ReturnsAsync((LocationDbModel?)null);
-            ItemForWriteDbModel hammer = WriteRow(Shelf, lastSeq: 0);
-            GivenForWrite(hammer);
-
-            await Assert.ThrowsAsync<ItemChangedConcurrentlyException>(() => Service.MoveItemsAsync(new[] { hammer.Id }, Garage, Actor.Id));
-
-            MockEvents.Verify(r => r.AppendMovedAsync(It.IsAny<Guid>(), It.IsAny<int>(), It.IsAny<ItemEventLocation>(), It.IsAny<ItemEventLocation>(), It.IsAny<User>(), It.IsAny<IDbSession>()), Times.Never);
-            VerifyNothingMoved();
-        }
-
-        [Fact]
-        public async Task MoveItemsAsync_WhenAnotherWriteAppendedFirst_ThrowsChangedConcurrentlyAndCommitsNothing()
-        {
-            GivenLocation(Shelf, "Shelf");
-            GivenLocation(Garage, "Garage");
-            ItemForWriteDbModel hammer = WriteRow(Shelf, lastSeq: 0);
-            GivenForWrite(hammer);
-            MockEvents
-                .Setup(r => r.AppendMovedAsync(hammer.Id, 1, It.IsAny<ItemEventLocation>(), It.IsAny<ItemEventLocation>(), Actor, MockSession.Object))
-                .ThrowsAsync(new ItemChangedConcurrentlyException());
-
-            await Assert.ThrowsAsync<ItemChangedConcurrentlyException>(() => Service.MoveItemsAsync(new[] { hammer.Id }, Garage, Actor.Id));
-
-            VerifyNothingMoved();
-        }
-
-        [Fact]
-        public async Task MoveItemsAsync_WhenTheAccountIsGone_ThrowsAccountGone()
-        {
-            GivenLocation(Garage, "Garage");
-
-            await Assert.ThrowsAsync<AuthenticatedUserException>(() => Service.MoveItemsAsync(new[] { Guid.NewGuid() }, Garage, Guid.NewGuid()));
-
-            VerifyNothingMoved();
-        }
-
-        [Fact]
-        public async Task TakeOutItemAsync_WhenTheItemIsIn_AppendsAtTheNextSeqWithTheNoteTrimmedAndAnswersTheItemAsStored()
-        {
-            ItemForWriteDbModel hammer = WriteRow(Shelf, lastSeq: 2);
-            GivenForWrite(hammer);
-            MockItems.Setup(r => r.GetByIdAsync(hammer.Id, MockSession.Object)).ReturnsAsync(Row(hammer.Id, Shelf, takenOutAt: TakenOut, takeOutNote: "Lent to Bea"));
-
-            Item result = await Service.TakeOutItemAsync(hammer.Id, "  Lent to Bea ", Actor.Id);
-
-            Assert.Equal("Lent to Bea", result.TakeOut?.Note);
-            MockEvents.Verify(r => r.AppendTakenOutAsync(hammer.Id, 3, "Lent to Bea", Actor, MockSession.Object), Times.Once);
-            VerifyCommitted();
-        }
-
-        [Theory]
-        [InlineData(null)]
-        [InlineData("   ")]
-        public async Task TakeOutItemAsync_WithNoNote_AppendsATakeOutWithoutOne(string? note)
-        {
-            ItemForWriteDbModel hammer = WriteRow(Shelf, lastSeq: 0);
-            GivenForWrite(hammer);
-            MockItems.Setup(r => r.GetByIdAsync(hammer.Id, MockSession.Object)).ReturnsAsync(Row(hammer.Id, Shelf, takenOutAt: TakenOut));
-
-            await Service.TakeOutItemAsync(hammer.Id, note, Actor.Id);
-
-            MockEvents.Verify(r => r.AppendTakenOutAsync(hammer.Id, 1, null, Actor, MockSession.Object), Times.Once);
-        }
-
-        [Fact]
-        public async Task TakeOutItemAsync_WhenTheItemIsOutAlready_RefusesAndAppendsNothing()
-        {
-            ItemForWriteDbModel hammer = WriteRow(Shelf, lastSeq: 1, takenOutAt: TakenOut);
-            GivenForWrite(hammer);
-
-            await Assert.ThrowsAsync<ItemAlreadyTakenOutException>(() => Service.TakeOutItemAsync(hammer.Id, null, Actor.Id));
-
-            VerifyNothingAppended();
-            VerifyNotCommitted();
-        }
-
-        [Fact]
-        public async Task TakeOutItemAsync_WhenTheNoteIsTooLong_RefusesWithoutOpeningATransaction()
-        {
-            await Assert.ThrowsAsync<InvalidItemInputException>(() => Service.TakeOutItemAsync(Guid.NewGuid(), new string('a', ItemNote.MaxLength + 1), Actor.Id));
-
-            MockSessionFactory.Verify(f => f.CreateSessionWithTransactionAsync(), Times.Never);
-        }
-
-        [Fact]
-        public async Task TakeOutItemAsync_WhenTheItemDoesNotExist_ThrowsItemNotFound()
-        {
-            GivenForWrite();
-
-            await Assert.ThrowsAsync<ItemNotFoundException>(() => Service.TakeOutItemAsync(Guid.NewGuid(), null, Actor.Id));
-
-            VerifyNothingAppended();
-        }
-
-        [Fact]
-        public async Task TakeOutItemAsync_WhenAnotherWriteAppendedFirst_ThrowsChangedConcurrentlyAndCommitsNothing()
-        {
-            ItemForWriteDbModel hammer = WriteRow(Shelf, lastSeq: 0);
-            GivenForWrite(hammer);
-            MockEvents.Setup(r => r.AppendTakenOutAsync(hammer.Id, 1, null, Actor, MockSession.Object)).ThrowsAsync(new ItemChangedConcurrentlyException());
-
-            await Assert.ThrowsAsync<ItemChangedConcurrentlyException>(() => Service.TakeOutItemAsync(hammer.Id, null, Actor.Id));
-
-            VerifyNotCommitted();
-        }
-
-        [Fact]
-        public async Task TakeOutItemAsync_WhenTheAccountIsGone_ThrowsAccountGone()
-        {
-            await Assert.ThrowsAsync<AuthenticatedUserException>(() => Service.TakeOutItemAsync(Guid.NewGuid(), null, Guid.NewGuid()));
-
-            VerifyNothingAppended();
-        }
-
-        [Fact]
-        public async Task AddNoteAsync_WhenTheItemIsOut_AppendsTheNoteAtTheNextSeq()
-        {
-            ItemForWriteDbModel hammer = WriteRow(Shelf, lastSeq: 4, takenOutAt: TakenOut);
-            GivenForWrite(hammer);
-            MockItems.Setup(r => r.GetByIdAsync(hammer.Id, MockSession.Object)).ReturnsAsync(Row(hammer.Id, Shelf, takenOutAt: TakenOut, takeOutNote: "Bea has it"));
-
-            Item result = await Service.AddNoteAsync(hammer.Id, "Bea has it", Actor.Id);
-
-            Assert.Equal("Bea has it", result.TakeOut?.Note);
-            MockEvents.Verify(r => r.AppendNoteAsync(hammer.Id, 5, "Bea has it", Actor, MockSession.Object), Times.Once);
-            VerifyCommitted();
-        }
-
-        [Fact]
-        public async Task AddNoteAsync_WhenTheItemIsNotOut_RefusesAndAppendsNothing()
-        {
-            ItemForWriteDbModel hammer = WriteRow(Shelf, lastSeq: 2);
-            GivenForWrite(hammer);
-
-            await Assert.ThrowsAsync<ItemNotTakenOutException>(() => Service.AddNoteAsync(hammer.Id, "Bea has it", Actor.Id));
-
-            VerifyNothingAppended();
-        }
-
-        [Theory]
-        [InlineData(null)]
-        [InlineData("  ")]
-        public async Task AddNoteAsync_WithNoNote_RefusesWithoutOpeningATransaction(string? note)
-        {
-            InvalidItemInputException refusal = await Assert.ThrowsAsync<InvalidItemInputException>(() => Service.AddNoteAsync(Guid.NewGuid(), note, Actor.Id));
-
-            Assert.Equal("A note is required.", refusal.Message);
-            MockSessionFactory.Verify(f => f.CreateSessionWithTransactionAsync(), Times.Never);
-        }
-
-        [Fact]
-        public async Task PutBackItemAsync_WhenTheItemIsOut_AppendsAPutBackAtTheNextSeq()
-        {
-            ItemForWriteDbModel hammer = WriteRow(Shelf, lastSeq: 2, takenOutAt: TakenOut);
-            GivenForWrite(hammer);
-            MockItems.Setup(r => r.GetByIdAsync(hammer.Id, MockSession.Object)).ReturnsAsync(Row(hammer.Id, Shelf));
-
-            Item result = await Service.PutBackItemAsync(hammer.Id, Actor.Id);
-
-            Assert.Null(result.TakeOut);
-            MockEvents.Verify(r => r.AppendPutBackAsync(hammer.Id, 3, Actor, MockSession.Object), Times.Once);
-            VerifyCommitted();
-        }
-
-        [Fact]
-        public async Task PutBackItemAsync_WhenTheItemIsNotOut_RefusesAndAppendsNothing()
-        {
-            ItemForWriteDbModel hammer = WriteRow(Shelf, lastSeq: 0);
-            GivenForWrite(hammer);
-
-            await Assert.ThrowsAsync<ItemNotTakenOutException>(() => Service.PutBackItemAsync(hammer.Id, Actor.Id));
-
-            VerifyNothingAppended();
-            VerifyNotCommitted();
-        }
-
-        [Fact]
-        public async Task GetItemHistoryAsync_WhenTheItemHasHistory_AnswersItsEventsInTheRepositorysOrder()
-        {
-            Guid id = Guid.NewGuid();
-            MockItems.Setup(r => r.ExistsAsync(id, null)).ReturnsAsync(true);
-            MockEvents.Setup(r => r.GetHistoryAsync(id, null)).ReturnsAsync(new[]
-            {
-                EventRow(2, ItemEventKindNames.Moved, fromLocationId: Shelf, fromLocationName: "Shelf", toLocationId: Garage, toLocationName: "Garage"),
-                EventRow(1, ItemEventKindNames.TakenOut, note: "Lent to Bea"),
-            });
-
-            IReadOnlyList<ItemEvent> history = await Service.GetItemHistoryAsync(id);
-
-            Assert.Equal(new[] { 2, 1 }, history.Select(itemEvent => itemEvent.Seq));
-            Assert.Equal(ItemEventKind.Moved, history[0].Kind);
-            Assert.Equal("Shelf", history[0].Move?.From.Name);
-            Assert.Equal(Garage, history[0].Move?.To.Id);
-            Assert.Equal(ItemEventKind.TakenOut, history[1].Kind);
-            Assert.Equal("Lent to Bea", history[1].Note);
-            Assert.Null(history[1].Move);
-            Assert.Equal("Ada", history[1].UserName);
-        }
-
-        [Fact]
-        public async Task GetItemHistoryAsync_WhenTheItemDoesNotExist_ThrowsItemNotFound()
-        {
-            Guid id = Guid.NewGuid();
-            MockItems.Setup(r => r.ExistsAsync(id, null)).ReturnsAsync(false);
-
-            await Assert.ThrowsAsync<ItemNotFoundException>(() => Service.GetItemHistoryAsync(id));
-        }
-
-        [Fact]
         public async Task SearchItemsAsync_WithATerm_AnswersTheRepositorysPageAndTotal()
         {
             MockItems.Setup(r => r.SearchAsync("hammer", 0, 20, null)).ReturnsAsync((new[] { Row(Guid.NewGuid(), Shelf), Row(Guid.NewGuid(), Shelf) }, 7));
@@ -564,101 +235,9 @@ namespace Ordning.Server.Tests.Services
             MockItems.Verify(r => r.SearchAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<IDbSession?>()), Times.Never);
         }
 
-        private static ItemDbModel Row(Guid id, string locationId, DateTimeOffset? takenOutAt = null, string? takeOutNote = null)
-        {
-            return new ItemDbModel
-            {
-                Id = id,
-                Name = "Hammer",
-                LocationId = locationId,
-                PropertiesJson = "{}",
-                CreatedAt = Created,
-                UpdatedAt = Created,
-                TakenOutAt = takenOutAt,
-                TakeOutNote = takeOutNote,
-            };
-        }
-
-        private static ItemForWriteDbModel WriteRow(string locationId, int lastSeq, DateTimeOffset? takenOutAt = null)
-        {
-            return new ItemForWriteDbModel
-            {
-                Id = Guid.NewGuid(),
-                Name = "Hammer",
-                LocationId = locationId,
-                PropertiesJson = "{}",
-                CreatedAt = Created,
-                UpdatedAt = Created,
-                TakenOutAt = takenOutAt,
-                LastSeq = lastSeq,
-            };
-        }
-
-        private static ItemEventDbModel EventRow(int seq, string kind, string? note = null, string? fromLocationId = null, string? fromLocationName = null, string? toLocationId = null, string? toLocationName = null)
-        {
-            return new ItemEventDbModel
-            {
-                Id = Guid.NewGuid(),
-                Seq = seq,
-                Kind = kind,
-                Note = note,
-                FromLocationId = fromLocationId,
-                FromLocationName = fromLocationName,
-                ToLocationId = toLocationId,
-                ToLocationName = toLocationName,
-                UserName = "Ada",
-                OccurredAt = TakenOut,
-            };
-        }
-
-        private void GivenLocation(string id, string name, bool hasChildren = false)
-        {
-            MockLocations.Setup(r => r.GetByIdAsync(id, MockSession.Object)).ReturnsAsync(new LocationDbModel { Id = id, Name = name });
-            MockLocations.Setup(r => r.HasChildrenAsync(id, MockSession.Object)).ReturnsAsync(hasChildren);
-        }
-
-        private void GivenForWrite(params ItemForWriteDbModel[] rows)
-        {
-            MockItems.Setup(r => r.GetForWriteAsync(It.IsAny<IEnumerable<Guid>>(), MockSession.Object)).ReturnsAsync(rows);
-        }
-
-        private void VerifyMovedEvent(Guid itemId, int seq)
-        {
-            MockEvents.Verify(r => r.AppendMovedAsync(
-                itemId,
-                seq,
-                It.Is<ItemEventLocation>(from => from.Id == Shelf && from.Name == "Top shelf"),
-                It.Is<ItemEventLocation>(to => to.Id == Garage && to.Name == "Garage"),
-                Actor,
-                MockSession.Object), Times.Once);
-        }
-
         private void VerifyNothingCreated()
         {
             MockItems.Verify(r => r.CreateAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<Dictionary<string, string>?>(), It.IsAny<IDbSession?>()), Times.Never);
-        }
-
-        private void VerifyNothingMoved()
-        {
-            MockItems.Verify(r => r.MoveItemsAsync(It.IsAny<IEnumerable<Guid>>(), It.IsAny<string>(), It.IsAny<IDbSession?>()), Times.Never);
-            VerifyNotCommitted();
-        }
-
-        private void VerifyNothingAppended()
-        {
-            MockEvents.Verify(r => r.AppendTakenOutAsync(It.IsAny<Guid>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<User>(), It.IsAny<IDbSession>()), Times.Never);
-            MockEvents.Verify(r => r.AppendNoteAsync(It.IsAny<Guid>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<User>(), It.IsAny<IDbSession>()), Times.Never);
-            MockEvents.Verify(r => r.AppendPutBackAsync(It.IsAny<Guid>(), It.IsAny<int>(), It.IsAny<User>(), It.IsAny<IDbSession>()), Times.Never);
-        }
-
-        private void VerifyCommitted()
-        {
-            MockSession.Verify(s => s.CommitAsync(It.IsAny<CancellationToken>()), Times.Once);
-        }
-
-        private void VerifyNotCommitted()
-        {
-            MockSession.Verify(s => s.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
         }
     }
 }
