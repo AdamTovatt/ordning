@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import type { ItemTakeOutActions } from '../hooks/useItemTakeOut';
+import { useNoteDraft } from '../hooks/useNoteDraft';
 import type { components } from '../types/api';
 import { Button, ConfirmationModal, Modal, ModalActions, Textarea } from './ui';
 
@@ -7,9 +8,7 @@ type Item = components['schemas']['Item'];
 
 /**
  * Takes an item out, asking why. Left without a note, it asks once more before taking the item out, since the
- * note is what tells whoever looks for the item next where it went. It closes once the take-out is done, or refused
- * because the item changed, keeping the note for when it is opened again; any other failure keeps it open with the
- * note to send again.
+ * note is what tells whoever looks for the item next where it went. What becomes of the note is `useNoteDraft`'s.
  */
 export function TakeOutItemModal({ item, isOpen, onClose, takeOutActions }: {
   item: Item;
@@ -17,26 +16,14 @@ export function TakeOutItemModal({ item, isOpen, onClose, takeOutActions }: {
   onClose: () => void;
   takeOutActions: ItemTakeOutActions;
 }) {
-  const [note, setNote] = useState<string>('');
   const [isAskingWithoutNote, setIsAskingWithoutNote] = useState<boolean>(false);
   const { isTakingOut } = takeOutActions;
-
-  const discard = () => {
-    setNote('');
-    setIsAskingWithoutNote(false);
-    onClose();
-  };
+  const { note, setNote, discard, settle } = useNoteDraft(onClose, isTakingOut);
 
   const takeOut = async () => {
     const outcome = await takeOutActions.takeOut(item, note.trim() === '' ? null : note);
     setIsAskingWithoutNote(false);
-    if (outcome === 'done') {
-      setNote('');
-    }
-
-    if (outcome !== 'failed') {
-      onClose();
-    }
+    settle(outcome);
   };
 
   const handleSubmit = (event: FormEvent) => {

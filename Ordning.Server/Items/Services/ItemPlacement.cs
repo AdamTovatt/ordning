@@ -31,7 +31,7 @@ namespace Ordning.Server.Items.Services
         public async Task<LocationDbModel> RequireCanHoldItemsAsync(string locationId, IDbSession session)
         {
             LocationDbModel location = await _locationRepository.GetByIdAsync(locationId, session)
-                ?? throw new InvalidItemInputException($"Location with ID '{locationId}' does not exist.");
+                ?? throw InvalidItemInputException.LocationMissing(locationId);
 
             if (await _locationRepository.HasChildrenAsync(locationId, session))
             {

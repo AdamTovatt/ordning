@@ -66,6 +66,9 @@ namespace Ordning.Server.Tests.OpenApi
         [InlineData("PutBackItemRequest", "expectedSeq")]
         [InlineData("ItemPhoto", "thumbnailUrl")]
         [InlineData("ItemPhoto", "previewUrl")]
+        [InlineData("ItemSearchResponse", "results")]
+        [InlineData("LocationSearchResponse", "hasMore")]
+        [InlineData("Passkey", "lastUsedAt")]
         public void GetSwagger_ListsAPropertyOfARequiredMemberAsRequired(string schema, string property)
         {
             OpenApiDocument document = App.Services.GetRequiredService<ISwaggerProvider>().GetSwagger("v1");

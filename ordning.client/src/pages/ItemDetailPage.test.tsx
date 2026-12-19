@@ -12,6 +12,7 @@ const inItem = anItem();
 const ITEM_PATH = `/api/Item/${inItem.id}`;
 const HISTORY_PATH = `${ITEM_PATH}/history`;
 const shelf = { id: 'garage-shelf', name: 'Garage shelf', description: null, parentLocationId: null, createdAt: '2026-11-01T10:00:00Z', updatedAt: '2026-11-01T10:00:00Z' };
+const attic = { ...shelf, id: 'attic', name: 'Attic' };
 
 // The item as the server answers it at each step of its history: each write moves its lastSeq on by one.
 const takenOutAt = '2026-12-18T09:30:00Z';
@@ -42,6 +43,7 @@ describe('ItemDetailPage', () => {
       <MemoryRouter initialEntries={[`/items/${inItem.id}`]}>
         <Routes>
           <Route path="/items/:id" element={<ItemDetailPage />} />
+          <Route path="/locations/:id" element={<div>The location's page</div>} />
         </Routes>
       </MemoryRouter>,
     );
@@ -59,10 +61,60 @@ describe('ItemDetailPage', () => {
   it('shows an item that is in at its usual location, with Take out beside Move', async () => {
     renderPage({ [ITEM_PATH]: [json(200, inItem)], [HISTORY_PATH]: [json(200, [])] });
 
-    expect(await screen.findByText('Usually at:')).toBeTruthy();
+    expect(await screen.findByRole('region', { name: 'Usually at' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Take out' })).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'Taken out' })).toBeNull();
     expect(await within(screen.getByRole('region', { name: 'History' })).findByText('Not taken out or moved yet')).toBeTruthy();
+  });
+
+  it("opens the item's usual location from its card, by keyboard too", async () => {
+    renderPage({ [ITEM_PATH]: [json(200, inItem)], [HISTORY_PATH]: [json(200, [])] });
+
+    const card = within(await screen.findByRole('region', { name: 'Usually at' })).getByRole('button');
+    await within(card).findByText('Garage shelf');
+    card.focus();
+    await userEvent.keyboard('{Enter}');
+
+    expect(await screen.findByText("The location's page")).toBeTruthy();
+  });
+
+  it('reads the item again when a move is refused because the item changed meanwhile', async () => {
+    const seen = renderPage({
+      [ITEM_PATH]: [json(200, inItem), json(200, outItem)],
+      ['/api/Location/tree']: [json(200, [{ location: attic, children: [] }])],
+      ['/api/Item/move']: [json(409, { message: 'Someone else changed this item since you last saw it. Check it and try again.' })],
+      [HISTORY_PATH]: [json(200, []), json(200, [takenOut])],
+    });
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Move' }));
+    await userEvent.click(await screen.findByText('Attic'));
+    await userEvent.click(screen.getByRole('button', { name: 'Move Item' }));
+
+    expect(await screen.findByRole('region', { name: 'Taken out' })).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: 'Move Item' })).toBeNull();
+    expect(seen.filter((request) => request.url === ITEM_PATH)).toHaveLength(2);
+    await waitFor(() => expect(historyEntries()).toHaveLength(1));
+  });
+
+  it('keeps the move open while it is sent, even when asked to close', async () => {
+    let answer: ((response: Response) => void) | undefined;
+    renderPage({
+      [ITEM_PATH]: [json(200, inItem)],
+      ['/api/Location/tree']: [json(200, [{ location: attic, children: [] }])],
+      ['/api/Item/move']: [() => new Promise<Response>((resolve) => { answer = resolve; })],
+      [HISTORY_PATH]: [json(200, [])],
+    });
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Move' }));
+    await userEvent.click(await screen.findByText('Attic'));
+    await userEvent.click(screen.getByRole('button', { name: 'Move Item' }));
+    await waitFor(() => expect(answer).toBeDefined());
+    await userEvent.keyboard('{Escape}');
+
+    expect(screen.getByRole('dialog', { name: 'Move Item' })).toBeTruthy();
+    answer?.(json(500, { message: 'An error occurred while processing your request.' }));
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Move Item' }) as HTMLButtonElement).disabled).toBe(false));
+    expect(screen.getByRole('dialog', { name: 'Move Item' })).toBeTruthy();
   });
 
   it('takes the item out with a note, then shows it out and reads the history again', async () => {
@@ -165,6 +217,26 @@ describe('ItemDetailPage', () => {
     await userEvent.type(screen.getByLabelText('Note'), 'Bea has it until Friday');
     await userEvent.click(screen.getByRole('button', { name: 'Add note' }));
 
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Add note' }) as HTMLButtonElement).disabled).toBe(false));
+    expect((screen.getByLabelText('Note') as HTMLTextAreaElement).value).toBe('Bea has it until Friday');
+  });
+
+  it('keeps a new note open while it saves, even when asked to close, so a failure leaves it to send again', async () => {
+    let answer: ((response: Response) => void) | undefined;
+    renderPage({
+      [ITEM_PATH]: [json(200, outItem)],
+      [`${ITEM_PATH}/notes`]: [() => new Promise<Response>((resolve) => { answer = resolve; })],
+      [HISTORY_PATH]: [json(200, [takenOut])],
+    });
+
+    await userEvent.click(within(await screen.findByRole('region', { name: 'Taken out' })).getByRole('button', { name: 'New note' }));
+    await userEvent.type(screen.getByLabelText('Note'), 'Bea has it until Friday');
+    await userEvent.click(screen.getByRole('button', { name: 'Add note' }));
+    await waitFor(() => expect(answer).toBeDefined());
+    await userEvent.keyboard('{Escape}');
+
+    expect(screen.getByRole('dialog', { name: 'New note' })).toBeTruthy();
+    answer?.(json(400, { message: 'A note can be at most 1000 characters long.' }));
     await waitFor(() => expect((screen.getByRole('button', { name: 'Add note' }) as HTMLButtonElement).disabled).toBe(false));
     expect((screen.getByLabelText('Note') as HTMLTextAreaElement).value).toBe('Bea has it until Friday');
   });

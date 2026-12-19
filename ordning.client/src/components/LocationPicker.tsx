@@ -48,7 +48,7 @@ export function LocationPicker({ selectedLocationId, onSelectLocation, allowNone
       });
 
       const data = await unwrapResponse<LocationSearchResponse>(responsePromise);
-      setSearchResults(data.results || []);
+      setSearchResults(data.results);
     } catch (error) {
       console.error('Search failed:', error);
       toast.error('Failed to search locations');

@@ -1,5 +1,3 @@
-using System.Diagnostics;
-using Dapper;
 using EasyReasy.Auth;
 using EasyReasy.Database;
 using Microsoft.Extensions.DependencyInjection;
@@ -107,13 +105,7 @@ namespace Ordning.Server.Tests.Services
                 demoteAda = Task.Run(() => UseUsersAsync(users => users.SetRolesAsync(ada.Id, new[] { UserRole.Write })));
                 demoteBea = Task.Run(() => UseUsersAsync(users => users.SetRolesAsync(bea.Id, new[] { UserRole.Write })));
 
-                Stopwatch waited = Stopwatch.StartNew();
-                while (await BackendsWaitingOnALockAsync() < 2)
-                {
-                    Assert.False(demoteAda.IsCompleted || demoteBea.IsCompleted, "A change finished while the admins' lock was held.");
-                    Assert.True(waited.Elapsed < TimeSpan.FromSeconds(10), "The two changes never both waited on the admins' lock.");
-                    await Task.Delay(TimeSpan.FromMilliseconds(20));
-                }
+                await LockWaits.UntilWaitingOnAsync(holder, SessionFactory, waiters: 2);
 
                 Assert.False(demoteAda.IsCompleted);
                 Assert.False(demoteBea.IsCompleted);
@@ -172,16 +164,6 @@ namespace Ordning.Server.Tests.Services
         private async Task StoreSessionAsync(Guid userId, string familyId)
         {
             await TokenStore.StoreAsync(RefreshToken(familyId + "-hash", UserSessions.SubjectOf(userId), familyId));
-        }
-
-        // Of this test database's connections only, since other databases on the server have their own.
-        private async Task<int> BackendsWaitingOnALockAsync()
-        {
-            await using (IDbSession session = await SessionFactory.CreateSessionAsync())
-            {
-                return await session.Connection.QuerySingleAsync<int>(
-                    "SELECT COUNT(*)::int FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'");
-            }
         }
     }
 }

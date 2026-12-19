@@ -58,7 +58,7 @@ namespace Ordning.Server.Tests.Services
 
                 // Reads the item as in, since the other take-out is not committed, then waits on it to append.
                 Task<Item> takeOut = Service.TakeOutItemAsync(itemId, "this one", expectedSeq: 0, Ada.Id);
-                await Rows.UntilAnotherWaitsOnAsync(other);
+                await LockWaits.UntilWaitingOnAsync(other, SessionFactory);
                 Assert.False(takeOut.IsCompleted);
                 await other.CommitAsync();
 
@@ -79,7 +79,7 @@ namespace Ordning.Server.Tests.Services
                 await Rows.Events.AppendTakenOutAsync(itemId, 1, "the other one", Ada, other);
 
                 Task<Item> takeOut = Service.TakeOutItemAsync(itemId, "this one", expectedSeq: 0, Ada.Id);
-                await Rows.UntilAnotherWaitsOnAsync(other);
+                await LockWaits.UntilWaitingOnAsync(other, SessionFactory);
                 await other.RollbackAsync();
 
                 Assert.Equal("this one", (await takeOut).TakeOut?.Note);
@@ -87,6 +87,32 @@ namespace Ordning.Server.Tests.Services
 
             ItemEventDbModel only = Assert.Single(await Rows.Events.GetHistoryAsync(itemId));
             Assert.Equal("this one", only.Note);
+        }
+
+        [Fact]
+        public async Task MoveItemsAsync_WhenATakeOutCommitsWhileItWaits_ReadsTheItemAgainAndMovesItAfterTheTakeOut()
+        {
+            string shelf = await Rows.CommittedLocationAsync("Shelf");
+            string garage = await Rows.CommittedLocationAsync("Garage");
+            Guid itemId = await Rows.CommittedItemAsync(shelf);
+
+            await using (IDbSession other = await SessionFactory.CreateSessionWithTransactionAsync())
+            {
+                await Rows.Events.AppendTakenOutAsync(itemId, 1, "Lent to Bea", Ada, other);
+
+                // Reads the item with no history, since the take-out is not committed, then waits on it to append.
+                Task<int> move = Service.MoveItemsAsync(new[] { itemId }, garage, Ada.Id);
+                await LockWaits.UntilWaitingOnAsync(other, SessionFactory);
+                await other.CommitAsync();
+
+                Assert.Equal(1, await move);
+            }
+
+            IReadOnlyList<ItemEventDbModel> history = await Rows.Events.GetHistoryAsync(itemId);
+            Assert.Equal(new[] { ItemEventKindNames.Moved, ItemEventKindNames.TakenOut }, history.Select(itemEvent => itemEvent.Kind));
+            ItemDbModel moved = await Rows.Items.GetByIdAsync(itemId) ?? throw new InvalidOperationException("The item is gone.");
+            Assert.Equal(garage, moved.LocationId);
+            Assert.Equal("Lent to Bea", moved.TakeOutNote);
         }
 
         [Fact]

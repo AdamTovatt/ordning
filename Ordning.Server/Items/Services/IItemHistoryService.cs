@@ -21,7 +21,7 @@ namespace Ordning.Server.Items.Services
         /// <returns>The number of items that were moved.</returns>
         /// <exception cref="InvalidItemInputException">No item is given, or the location does not exist or has child locations.</exception>
         /// <exception cref="ItemNotFoundException">One of the items does not exist.</exception>
-        /// <exception cref="ItemChangedConcurrentlyException">Another write to one of the items got there first.</exception>
+        /// <exception cref="ItemChangedConcurrentlyException">Another write to one of the items got there first, and again when the move tried once more.</exception>
         /// <exception cref="AuthenticatedUserException">The account no longer exists.</exception>
         Task<int> MoveItemsAsync(IEnumerable<Guid> itemIds, string newLocationId, Guid actorId);
 

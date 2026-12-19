@@ -5,20 +5,19 @@ import { apiClient, unwrapResponse } from '../services/apiClient';
 import { useItemTakeOut } from '../hooks/useItemTakeOut';
 import { useItemPhoto } from '../hooks/useItemPhoto';
 import type { components } from '../types/api';
-import { Button, ConfirmationModal, ModalActions, PhotoPicker } from '../components/ui';
+import { Button, ConfirmationModal, PhotoPicker } from '../components/ui';
 import { Header } from '../components/Header';
 import { IdTag } from '../components/IdTag';
 import { ItemPhotoSection } from '../components/ItemPhotoSection';
-import { LocationTree } from '../components/LocationTree';
 import { ItemHistorySection } from '../components/ItemHistorySection';
+import { MoveItemModal } from '../components/MoveItemModal';
+import { Section } from '../components/Section';
 import { TakenOutBanner } from '../components/TakenOutBanner';
 import { TakeOutItemModal } from '../components/TakeOutItemModal';
-import { Modal } from '../components/ui/Modal';
 import toast from 'react-hot-toast';
 
 type Item = components['schemas']['Item'];
 type Location = components['schemas']['Location'];
-type LocationTreeNode = components['schemas']['LocationTreeNode'];
 
 export function ItemDetailPage() {
   const navigate = useNavigate();
@@ -31,10 +30,6 @@ export function ItemDetailPage() {
   const [isLoadingPath, setIsLoadingPath] = useState<boolean>(false);
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
   const [isMoveModalOpen, setIsMoveModalOpen] = useState<boolean>(false);
-  const [selectedMoveLocationId, setSelectedMoveLocationId] = useState<string | null>(null);
-  const [isMoving, setIsMoving] = useState<boolean>(false);
-  const [locationTree, setLocationTree] = useState<LocationTreeNode[]>([]);
-  const [isLoadingLocationTree, setIsLoadingLocationTree] = useState<boolean>(false);
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState<boolean>(false);
   const [isTakeOutModalOpen, setIsTakeOutModalOpen] = useState<boolean>(false);
 
@@ -89,12 +84,6 @@ export function ItemDetailPage() {
     }
   }, [location]);
 
-  useEffect(() => {
-    if (isMoveModalOpen) {
-      fetchLocationTree();
-    }
-  }, [isMoveModalOpen]);
-
   const fetchLocation = async (locationId: string) => {
     setIsLoadingLocation(true);
     try {
@@ -135,21 +124,6 @@ export function ItemDetailPage() {
       setLocationPath([currentLocation]); // At least show the current location
     } finally {
       setIsLoadingPath(false);
-    }
-  };
-
-  const fetchLocationTree = async () => {
-    setIsLoadingLocationTree(true);
-    try {
-      const responsePromise = apiClient.GET('/api/Location/tree');
-      const data = await unwrapResponse<LocationTreeNode[]>(responsePromise);
-      setLocationTree(data || []);
-    } catch (error) {
-      console.error('Failed to fetch location tree:', error);
-      toast.error('Failed to load locations');
-      setLocationTree([]);
-    } finally {
-      setIsLoadingLocationTree(false);
     }
   };
 
@@ -204,36 +178,6 @@ export function ItemDetailPage() {
       }
     } finally {
       setIsDeleting(false);
-    }
-  };
-
-  const handleMove = async () => {
-    if (!id || !item || !selectedMoveLocationId) return;
-
-    setIsMoving(true);
-    try {
-      const responsePromise = apiClient.POST('/api/Item/move', {
-        body: {
-          itemIds: [id],
-          newLocationId: selectedMoveLocationId,
-        },
-      });
-
-      await unwrapResponse<number>(responsePromise);
-      toast.success('Item moved successfully');
-      setIsMoveModalOpen(false);
-      setSelectedMoveLocationId(null);
-      // Refresh the item to show the new location
-      await fetchItem();
-    } catch (error) {
-      console.error('Failed to move item:', error);
-      if (error instanceof Error) {
-        toast.error(error.message || 'Failed to move item');
-      } else {
-        toast.error('Failed to move item');
-      }
-    } finally {
-      setIsMoving(false);
     }
   };
 
@@ -300,106 +244,89 @@ export function ItemDetailPage() {
 
             <ItemPhotoSection item={item} photoActions={photoActions} />
 
-            <div>
-              <div className="text-sm font-medium text-[var(--color-fg)] opacity-70 mb-2">
-                Usually at:
-              </div>
-              <div
-                className="bg-[var(--elevation-level-2-dark)] border border-[var(--color-border)] rounded-md p-4 relative cursor-pointer hover:border-[var(--brand-color-light)] transition-colors"
-                onClick={() => navigate(`/locations/${item.locationId}`)}
-              >
-                <IconMapPin
-                  className="absolute top-4 right-4 text-[var(--color-fg)] opacity-40"
-                  size={20}
-                />
-                {isLoadingLocation ? (
-                  <div className="text-[var(--color-fg)] opacity-60 text-sm">
-                    Loading location...
+            <Section
+              title="Usually at"
+              icon={<IconMapPin size={20} />}
+              onClick={() => navigate(`/locations/${item.locationId}`)}
+            >
+              {isLoadingLocation ? (
+                <div className="text-[var(--color-fg)] opacity-60 text-sm">
+                  Loading location...
+                </div>
+              ) : location ? (
+                <div className="space-y-1">
+                  <div className="text-[var(--color-fg)] font-medium flex items-center gap-2 flex-wrap">
+                    <IdTag id={location.id} />
+                    <span>{location.name}</span>
                   </div>
-                ) : location ? (
-                  <div className="space-y-1 pr-6">
-                    <div className="text-[var(--color-fg)] font-medium flex items-center gap-2 flex-wrap">
-                      <IdTag id={location.id} />
-                      <span>{location.name}</span>
+                  {location.description && (
+                    <div className="text-[var(--color-fg)] opacity-70 text-sm">
+                      {location.description}
                     </div>
-                    {location.description && (
-                      <div className="text-[var(--color-fg)] opacity-70 text-sm">
-                        {location.description}
-                      </div>
-                    )}
-                    <div className="text-[var(--color-fg)] opacity-50 text-xs font-mono mt-1">
-                      ID: {location.id}
-                    </div>
-                    {locationPath.length > 1 && (
-                      <div className="pt-2 mt-2 border-t border-[var(--color-border)]">
-                        {isLoadingPath ? (
-                          <div className="text-[var(--color-fg)] opacity-60 text-xs">
-                            Loading path...
-                          </div>
-                        ) : (
-                          <div className="text-[var(--color-fg)] opacity-60 text-xs flex items-center gap-1 flex-wrap">
-                            {locationPath.map((pathLocation, index) => (
-                              <span key={pathLocation.id} className="flex items-center gap-1">
-                                {index > 0 && (
-                                  <IconChevronRight size={12} className="opacity-40" />
-                                )}
-                                <span>{pathLocation.name}</span>
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    )}
+                  )}
+                  <div className="text-[var(--color-fg)] opacity-50 text-xs font-mono mt-1">
+                    ID: {location.id}
                   </div>
-                ) : (
-                  <div className="text-[var(--color-fg)] opacity-60 text-sm pr-6">
-                    {item.locationId}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div>
-              <div className="text-sm font-medium text-[var(--color-fg)] opacity-70 mb-2">
-                Item information:
-              </div>
-              <div className="bg-[var(--elevation-level-2-dark)] border border-[var(--color-border)] rounded-md p-4 relative">
-                <IconInfoCircle 
-                  className="absolute top-4 right-4 text-[var(--color-fg)] opacity-40" 
-                  size={20} 
-                />
-                <div className="pr-6 space-y-4">
-                  <div>
-                    <div className="text-sm font-medium text-[var(--color-fg)] opacity-70 mb-1">
-                      Created At
-                    </div>
-                    <div className="text-[var(--color-fg)] opacity-60 text-sm">
-                      {new Date(item.createdAt).toLocaleString()}
-                    </div>
-                  </div>
-
-                  {Object.keys(item.properties).length > 0 && (
-                    <div>
-                      <div className="text-sm font-medium text-[var(--color-fg)] opacity-70 mb-2">
-                        Properties
-                      </div>
-                      <div className="space-y-2">
-                        {Object.entries(item.properties).map(([key, value]) => (
-                          <div key={key} className="flex gap-2">
-                            <div className="text-[var(--color-fg)] font-medium min-w-[100px]">
-                              {key}:
-                            </div>
-                            <div className="text-[var(--color-fg)] opacity-80">
-                              {value}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
+                  {locationPath.length > 1 && (
+                    <div className="pt-2 mt-2 border-t border-[var(--color-border)]">
+                      {isLoadingPath ? (
+                        <div className="text-[var(--color-fg)] opacity-60 text-xs">
+                          Loading path...
+                        </div>
+                      ) : (
+                        <div className="text-[var(--color-fg)] opacity-60 text-xs flex items-center gap-1 flex-wrap">
+                          {locationPath.map((pathLocation, index) => (
+                            <span key={pathLocation.id} className="flex items-center gap-1">
+                              {index > 0 && (
+                                <IconChevronRight size={12} className="opacity-40" />
+                              )}
+                              <span>{pathLocation.name}</span>
+                            </span>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
+              ) : (
+                <div className="text-[var(--color-fg)] opacity-60 text-sm">
+                  {item.locationId}
+                </div>
+              )}
+            </Section>
+
+            <Section title="Item information" icon={<IconInfoCircle size={20} />}>
+              <div className="space-y-4">
+                <div>
+                  <div className="text-sm font-medium text-[var(--color-fg)] opacity-70 mb-1">
+                    Created At
+                  </div>
+                  <div className="text-[var(--color-fg)] opacity-60 text-sm">
+                    {new Date(item.createdAt).toLocaleString()}
+                  </div>
+                </div>
+
+                {Object.keys(item.properties).length > 0 && (
+                  <div>
+                    <div className="text-sm font-medium text-[var(--color-fg)] opacity-70 mb-2">
+                      Properties
+                    </div>
+                    <div className="space-y-2">
+                      {Object.entries(item.properties).map(([key, value]) => (
+                        <div key={key} className="flex gap-2">
+                          <div className="text-[var(--color-fg)] font-medium min-w-[100px]">
+                            {key}:
+                          </div>
+                          <div className="text-[var(--color-fg)] opacity-80">
+                            {value}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
-            </div>
+            </Section>
 
             <div className="flex flex-col md:flex-row gap-3 pt-4">
               <Button
@@ -463,58 +390,12 @@ export function ItemDetailPage() {
         </div>
       </div>
 
-      <Modal
+      <MoveItemModal
+        item={item}
         isOpen={isMoveModalOpen}
-        onClose={() => {
-          setIsMoveModalOpen(false);
-          setSelectedMoveLocationId(null);
-        }}
-        title="Move Item"
-        className="max-w-2xl"
-      >
-        <div className="space-y-4">
-          <div className="text-[var(--color-fg)] opacity-70 text-sm">
-            Select a new location for "{item.name}":
-          </div>
-          {isLoadingLocationTree ? (
-            <div className="text-center py-8 text-[var(--color-fg)] opacity-70">
-              Loading locations...
-            </div>
-          ) : (
-            <div className="max-h-[60vh] overflow-y-auto border border-[var(--color-border)] rounded-lg p-2 bg-[var(--elevation-level-1-dark)]">
-              <LocationTree
-                nodes={locationTree}
-                selectedLocationId={selectedMoveLocationId}
-                onSelectLocation={(location) => {
-                  setSelectedMoveLocationId(location.id);
-                }}
-              />
-            </div>
-          )}
-          <ModalActions>
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => {
-                setIsMoveModalOpen(false);
-                setSelectedMoveLocationId(null);
-              }}
-              disabled={isMoving}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant="primary"
-              onClick={handleMove}
-              loading={isMoving}
-              disabled={isMoving || !selectedMoveLocationId}
-            >
-              Move Item
-            </Button>
-          </ModalActions>
-        </div>
-      </Modal>
+        onClose={() => setIsMoveModalOpen(false)}
+        onItemChanged={fetchItem}
+      />
 
       {/* While the item is in, as the note being written applies only to taking it out from there. */}
       {!item.takeOut && (

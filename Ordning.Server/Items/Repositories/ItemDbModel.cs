@@ -4,65 +4,65 @@ using System.Text.Json;
 namespace Ordning.Server.Items.Repositories
 {
     /// <summary>
-    /// Database model representing an item in the database.
+    /// An item as <see cref="ItemRepository"/> reads it.
     /// </summary>
     public class ItemDbModel
     {
         /// <summary>
-        /// Gets or sets the unique identifier for the item.
+        /// Gets the unique identifier for the item.
         /// </summary>
-        public Guid Id { get; set; }
+        public required Guid Id { get; init; }
 
         /// <summary>
-        /// Gets or sets the name of the item.
+        /// Gets the name of the item.
         /// </summary>
-        public string Name { get; set; } = string.Empty;
+        public required string Name { get; init; }
 
         /// <summary>
-        /// Gets or sets the description of the item.
+        /// Gets the description of the item.
         /// </summary>
-        public string? Description { get; set; }
+        public required string? Description { get; init; }
 
         /// <summary>
-        /// Gets or sets the location identifier where the item is stored.
+        /// Gets the location identifier where the item is stored.
         /// </summary>
-        public string LocationId { get; set; } = string.Empty;
+        public required string LocationId { get; init; }
 
         /// <summary>
-        /// Gets or sets the properties as a JSONB string (stored as JSON object in database).
+        /// Gets the properties as the JSON object the <c>properties</c> column holds.
         /// </summary>
-        public string PropertiesJson { get; set; } = "{}";
+        public required string PropertiesJson { get; init; }
 
         /// <summary>
-        /// Gets or sets the ByteShelf file id of the item's photo, if it has one.
+        /// Gets the ByteShelf file id of the item's photo, if it has one.
         /// </summary>
-        public Guid? PhotoFileId { get; set; }
+        public required Guid? PhotoFileId { get; init; }
 
         /// <summary>
-        /// Gets or sets the UTC timestamp when the item was created.
+        /// Gets the UTC timestamp when the item was created.
         /// </summary>
-        public DateTimeOffset CreatedAt { get; set; }
+        public required DateTimeOffset CreatedAt { get; init; }
 
         /// <summary>
-        /// Gets or sets the UTC timestamp when the item was last updated.
+        /// Gets the UTC timestamp when the item was last updated.
         /// </summary>
-        public DateTimeOffset UpdatedAt { get; set; }
+        public required DateTimeOffset UpdatedAt { get; init; }
 
         /// <summary>
-        /// Gets or sets when the item was taken out, from the <c>item_take_out</c> view; null while it is in its
-        /// usual location.
+        /// Gets when the item was taken out, from the <c>item_take_out</c> view; null while it is in its usual
+        /// location.
         /// </summary>
-        public DateTimeOffset? TakenOutAt { get; set; }
+        public required DateTimeOffset? TakenOutAt { get; init; }
 
         /// <summary>
-        /// Gets or sets the taken-out item's current note, from the <c>item_take_out</c> view.
+        /// Gets the taken-out item's current note, from the <c>item_take_out</c> view.
         /// </summary>
-        public string? TakeOutNote { get; set; }
+        public required string? TakeOutNote { get; init; }
 
         /// <summary>
-        /// Gets or sets the seq of the item's last event, from the <c>item_last_seq</c> view; 0 when it has none.
+        /// Gets the seq of the item's last event, from the <c>item_last_seq</c> view; 0 when it has none.
         /// </summary>
-        public int LastSeq { get; set; }
+        public required int LastSeq { get; init; }
 
         /// <summary>
         /// Gets the seq the item's next event is appended at.
@@ -76,19 +76,10 @@ namespace Ordning.Server.Items.Repositories
         /// <returns>An Item domain model.</returns>
         public Item ToDomainItem(ItemPhoto? photo)
         {
-            Dictionary<string, string> properties = new Dictionary<string, string>();
-            if (!string.IsNullOrWhiteSpace(PropertiesJson))
-            {
-                try
-                {
-                    Dictionary<string, string>? propertiesDict = JsonSerializer.Deserialize<Dictionary<string, string>>(PropertiesJson);
-                    properties = propertiesDict ?? new Dictionary<string, string>();
-                }
-                catch
-                {
-                    properties = new Dictionary<string, string>();
-                }
-            }
+            // The column is JSONB NOT NULL, written only from a Dictionary<string, string>, so it always reads back
+            // as one; anything else is a fault, never a value to make the best of.
+            Dictionary<string, string> properties = JsonSerializer.Deserialize<Dictionary<string, string>>(PropertiesJson)
+                ?? throw new JsonException($"Item {Id}'s properties are JSON null.");
 
             return new Item
             {

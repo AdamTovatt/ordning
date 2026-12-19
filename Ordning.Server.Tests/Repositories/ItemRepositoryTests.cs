@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Dapper;
 using EasyReasy.Database;
-using Ordning.Server.Database;
+using Ordning.Server.Items.Exceptions;
 using Ordning.Server.Items.Models;
 using Ordning.Server.Items.Repositories;
 using Ordning.Server.Locations.Repositories;
@@ -953,7 +953,7 @@ namespace Ordning.Server.Tests.Repositories
         }
 
         [Fact]
-        public async Task CreateAsync_WhenLocationDoesNotExist_ThrowsDatabaseConstraintViolationException()
+        public async Task CreateAsync_WhenLocationDoesNotExist_RefusesTheLocation()
         {
             // Arrange
             await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
@@ -963,7 +963,7 @@ namespace Ordning.Server.Tests.Repositories
                 string invalidLocationId = "nonexistent-location";
 
                 // Act & Assert
-                DatabaseConstraintViolationException exception = await Assert.ThrowsAsync<DatabaseConstraintViolationException>(async () =>
+                InvalidItemInputException exception = await Assert.ThrowsAsync<InvalidItemInputException>(async () =>
                 {
                     await Repository.CreateAsync(
                         id: itemId,
@@ -974,12 +974,12 @@ namespace Ordning.Server.Tests.Repositories
                         session: session);
                 });
 
-                Assert.Contains("Location does not exist", exception.Message);
+                Assert.Equal("Location with ID 'nonexistent-location' does not exist.", exception.Message);
             }
         }
 
         [Fact]
-        public async Task MoveItemsAsync_WhenLocationDoesNotExist_ThrowsDatabaseConstraintViolationException()
+        public async Task MoveItemsAsync_WhenLocationDoesNotExist_RefusesTheLocation()
         {
             // Arrange
             string locationId1 = $"location-1-{Guid.NewGuid()}";
@@ -1009,7 +1009,7 @@ namespace Ordning.Server.Tests.Repositories
             // Act & Assert
             await using (IDbSession moveSession = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
-                DatabaseConstraintViolationException exception = await Assert.ThrowsAsync<DatabaseConstraintViolationException>(async () =>
+                InvalidItemInputException exception = await Assert.ThrowsAsync<InvalidItemInputException>(async () =>
                 {
                     await Repository.MoveItemsAsync(
                         itemIds: new[] { itemId },
@@ -1017,7 +1017,7 @@ namespace Ordning.Server.Tests.Repositories
                         session: moveSession);
                 });
 
-                Assert.Contains("Location does not exist", exception.Message);
+                Assert.Equal("Location with ID 'nonexistent-location' does not exist.", exception.Message);
             }
 
             // Verify item was not moved
@@ -1580,8 +1580,9 @@ namespace Ordning.Server.Tests.Repositories
                 ItemDbModel? result = await Repository.GetByIdAsync(created.Id, session);
 
                 Assert.Null(created.TakenOutAt);
-                Assert.Null(result?.TakenOutAt);
-                Assert.Null(result?.ToDomainItem(photo: null).TakeOut);
+                Assert.NotNull(result);
+                Assert.Null(result.TakenOutAt);
+                Assert.Null(result.ToDomainItem(photo: null).TakeOut);
             }
         }
 

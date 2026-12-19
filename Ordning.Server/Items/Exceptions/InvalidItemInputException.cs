@@ -19,5 +19,15 @@ namespace Ordning.Server.Items.Exceptions
 
         /// <inheritdoc />
         public override RefusalKind Kind => RefusalKind.Invalid;
+
+        /// <summary>
+        /// The refusal of a location to put items in that does not exist.
+        /// </summary>
+        /// <param name="locationId">The location's id, as given.</param>
+        /// <returns>The refusal.</returns>
+        public static InvalidItemInputException LocationMissing(string locationId)
+        {
+            return new InvalidItemInputException($"Location with ID '{locationId}' does not exist.");
+        }
     }
 }

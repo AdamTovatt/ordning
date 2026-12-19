@@ -79,6 +79,7 @@ Ordning.sln
 │   ├── Locations/                   # Locations domain
 │   ├── Users/                       # Accounts, sessions, passkeys, user commands (see Users.md)
 │   ├── Refusals/                    # The base of every domain's refusals and their kinds
+│   ├── Search/                      # The page of results every domain's search answers
 │   ├── Middleware/                  # Exception handling middleware, and the filter that reads a form before binding
 │   ├── OpenApi/                     # Swagger schema filters
 │   ├── RateLimiting/                # Rate limit policies (see RateLimiting.md)

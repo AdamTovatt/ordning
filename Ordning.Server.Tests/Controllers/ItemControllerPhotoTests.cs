@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Ordning.Server.Items.Controllers;
 using Ordning.Server.Items.Photos;
@@ -28,7 +27,7 @@ namespace Ordning.Server.Tests.Controllers
 
         public ItemControllerPhotoTests()
         {
-            Controller = new ItemController(MockItemService.Object, new Mock<IItemHistoryService>(MockBehavior.Strict).Object, NullLogger<ItemController>.Instance)
+            Controller = new ItemController(MockItemService.Object, new Mock<IItemHistoryService>(MockBehavior.Strict).Object)
             {
                 ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
             };
