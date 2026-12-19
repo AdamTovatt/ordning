@@ -328,14 +328,13 @@ export function ItemDetailPage() {
               </div>
             </Section>
 
-            <div className="flex flex-col md:flex-row gap-3 pt-4">
+            <div className="flex flex-col md:flex-row md:flex-wrap gap-3 pt-4">
               <Button
                 type="button"
                 variant="outlinePrimary"
                 onClick={() => navigate(`/items/${id}/edit`)}
                 disabled={isDeleting}
                 icon={<IconEdit size={20} />}
-                className="w-full md:w-auto"
               >
                 Edit
               </Button>
@@ -345,7 +344,6 @@ export function ItemDetailPage() {
                 onClick={() => setIsMoveModalOpen(true)}
                 disabled={isDeleting}
                 icon={<IconArrowsMove size={20} />}
-                className="w-full md:w-auto"
               >
                 Move
               </Button>
@@ -356,7 +354,6 @@ export function ItemDetailPage() {
                   onClick={() => setIsTakeOutModalOpen(true)}
                   disabled={isDeleting}
                   icon={<IconPackageExport size={20} />}
-                  className="w-full md:w-auto"
                 >
                   Take out
                 </Button>
@@ -368,7 +365,6 @@ export function ItemDetailPage() {
                   loading={photoActions.isSaving}
                   disabled={isDeleting}
                   icon={<IconPhotoPlus size={20} />}
-                  className="w-full md:w-auto"
                 >
                   Add Photo
                 </PhotoPicker>
@@ -379,7 +375,6 @@ export function ItemDetailPage() {
                 onClick={handleDeleteClick}
                 disabled={isDeleting}
                 icon={<IconTrash size={20} />}
-                className="w-full md:w-auto"
               >
                 Delete
               </Button>

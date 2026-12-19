@@ -276,7 +276,7 @@ export function LocationDetailPage() {
                 variant="outlinePrimary"
                 onClick={handleAddLocation}
                 icon={<IconPlus size={20} />}
-                className="w-full md:flex-1"
+                className="md:flex-1"
               >
                 Add location here
               </Button>
@@ -285,7 +285,7 @@ export function LocationDetailPage() {
                 variant="outlinePrimary"
                 onClick={handleAddItem}
                 icon={<IconPlus size={20} />}
-                className="w-full md:flex-1"
+                className="md:flex-1"
               >
                 Add item here
               </Button>
