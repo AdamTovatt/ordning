@@ -9,7 +9,7 @@ namespace Ordning.Server.Items.Repositories
     /// ever appended, one kind per method, so no event can be written without what its kind needs.
     /// </summary>
     /// <remarks>
-    /// Each append takes the seq to append at, the item's <see cref="ItemForWriteDbModel.NextSeq"/> as
+    /// Each append takes the seq to append at, the item's <see cref="ItemDbModel.NextSeq"/> as
     /// <see cref="IItemRepository.GetForWriteAsync"/> read it, and throws
     /// <see cref="Exceptions.ItemChangedConcurrentlyException"/>, appending nothing, when another write got there
     /// first: it appended at that seq, or deleted the item. PostgreSQL has then ended the session's transaction,

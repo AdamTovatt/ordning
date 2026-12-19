@@ -69,8 +69,8 @@ FROM (
 ) toggle
 WHERE toggle.kind = 'taken_out';
 
--- Each item's last seq, which a write to its history appends the next event after. Only the items with a
--- history have a row.
+-- Each item's last seq, which a write to its history appends the next event after, and which the client sends
+-- back to say which history it acted on. Only the items with a history have a row.
 CREATE VIEW item_last_seq AS
 SELECT item_id, MAX(seq) AS last_seq
 FROM item_event

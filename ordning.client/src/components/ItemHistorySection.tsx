@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { IconArrowBackUp, IconArrowsMove, IconNote, IconPackageExport } from '@tabler/icons-react';
-import { apiClient, unwrapResponse } from '../services/apiClient';
+import { getItemHistory } from '../services/itemHistory';
 import type { components } from '../types/api';
 import { Section } from './Section';
 
@@ -17,19 +17,19 @@ const KINDS: Record<ItemEventKind, { title: string; icon: ReactNode }> = {
 
 /**
  * An item's history, newest first: what happened, its note or where the item moved, when, and who did it.
- * It reads the history again whenever it is given the item anew, as every change to the history answers it.
+ * It reads the history again whenever the item's `lastSeq` changes, as every write to the history changes it; an
+ * item given anew with its history as it was, as a photo's write answers it, reads nothing.
  */
 export function ItemHistorySection({ item }: { item: Item }) {
   const [events, setEvents] = useState<ItemEvent[] | null>(null);
   const [hasFailed, setHasFailed] = useState<boolean>(false);
+  const { id, lastSeq } = item;
 
   useEffect(() => {
     let isCurrent = true;
     const fetchHistory = async () => {
       try {
-        const history = await unwrapResponse<ItemEvent[]>(apiClient.GET('/api/Item/{id}/history', {
-          params: { path: { id: item.id } },
-        }));
+        const history = await getItemHistory(id);
         if (isCurrent) {
           setEvents(history);
           setHasFailed(false);
@@ -46,7 +46,7 @@ export function ItemHistorySection({ item }: { item: Item }) {
     return () => {
       isCurrent = false;
     };
-  }, [item]);
+  }, [id, lastSeq]);
 
   return (
     <Section title="History">

@@ -16,13 +16,13 @@ namespace Ordning.Server.Items.Repositories
         Task<ItemDbModel?> GetByIdAsync(Guid id, IDbSession? session = null);
 
         /// <summary>
-        /// Gets items as a write to their histories reads them: each with its take-out state and the seq of its
-        /// last event, in one statement, so they agree with each other.
+        /// Gets the items a write to their histories appends to, in id order: the order it appends in, so two writes
+        /// to the same items wait on each other instead of deadlocking.
         /// </summary>
         /// <param name="ids">The items' ids.</param>
         /// <param name="session">The write's session, with its transaction.</param>
-        /// <returns>The items that exist, by id: the order a write appends to them in, so two writes never deadlock.</returns>
-        Task<IReadOnlyList<ItemForWriteDbModel>> GetForWriteAsync(IEnumerable<Guid> ids, IDbSession session);
+        /// <returns>The items that exist, by id.</returns>
+        Task<IReadOnlyList<ItemDbModel>> GetForWriteAsync(IEnumerable<Guid> ids, IDbSession session);
 
         /// <summary>
         /// Gets all items in the database.

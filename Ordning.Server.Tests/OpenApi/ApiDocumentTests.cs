@@ -60,6 +60,10 @@ namespace Ordning.Server.Tests.OpenApi
         [InlineData("Location", "description")]
         [InlineData("LocationTreeNode", "location")]
         [InlineData("LocationTreeNode", "children")]
+        [InlineData("Item", "lastSeq")]
+        [InlineData("TakeOutItemRequest", "expectedSeq")]
+        [InlineData("AddItemNoteRequest", "expectedSeq")]
+        [InlineData("PutBackItemRequest", "expectedSeq")]
         [InlineData("ItemPhoto", "thumbnailUrl")]
         [InlineData("ItemPhoto", "previewUrl")]
         public void GetSwagger_ListsAPropertyOfARequiredMemberAsRequired(string schema, string property)

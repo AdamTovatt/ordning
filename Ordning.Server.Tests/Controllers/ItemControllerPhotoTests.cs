@@ -28,7 +28,7 @@ namespace Ordning.Server.Tests.Controllers
 
         public ItemControllerPhotoTests()
         {
-            Controller = new ItemController(MockItemService.Object, NullLogger<ItemController>.Instance)
+            Controller = new ItemController(MockItemService.Object, new Mock<IItemHistoryService>(MockBehavior.Strict).Object, NullLogger<ItemController>.Instance)
             {
                 ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
             };

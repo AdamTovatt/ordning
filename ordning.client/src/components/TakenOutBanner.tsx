@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { IconArrowBackUp, IconNote, IconPackageExport } from '@tabler/icons-react';
-import toast from 'react-hot-toast';
-import { apiClient, isOutdatedRefusal, messageOf, unwrapResponse } from '../services/apiClient';
+import type { ItemTakeOutActions } from '../hooks/useItemTakeOut';
 import type { components } from '../types/api';
 import { Button } from './ui';
 import { NewItemNoteModal } from './NewItemNoteModal';
@@ -11,37 +10,16 @@ type Item = components['schemas']['Item'];
 type ItemTakeOut = components['schemas']['ItemTakeOut'];
 
 /**
- * Says that an item is taken out, since when and its current note, and offers a new note or putting it back.
- * `onChanged` gets the item as it is after either; `onOutdated` is called when the server refuses one because
- * the item changed or is gone, for the page to read it again.
+ * Says that an item is taken out, since when and its current note, and offers a new note or putting it back,
+ * through the page's `takeOutActions`. A new note being written lasts as long as the banner, while the item is out.
  */
-export function TakenOutBanner({ item, takeOut, onChanged, onOutdated }: {
+export function TakenOutBanner({ item, takeOut, takeOutActions }: {
   item: Item;
   takeOut: ItemTakeOut;
-  onChanged: (item: Item) => void;
-  onOutdated: () => void;
+  takeOutActions: ItemTakeOutActions;
 }) {
   const [isNoteModalOpen, setIsNoteModalOpen] = useState<boolean>(false);
-  const [isPuttingBack, setIsPuttingBack] = useState<boolean>(false);
-
-  const putBack = async () => {
-    setIsPuttingBack(true);
-    try {
-      const putBackItem = await unwrapResponse<Item>(apiClient.POST('/api/Item/{id}/put-back', {
-        params: { path: { id: item.id } },
-      }));
-      toast.success('Item put back');
-      onChanged(putBackItem);
-    } catch (error) {
-      console.error('Failed to put back item:', error);
-      toast.error(messageOf(error, 'Failed to put back item'));
-      if (isOutdatedRefusal(error)) {
-        onOutdated();
-      }
-    } finally {
-      setIsPuttingBack(false);
-    }
-  };
+  const { isPuttingBack } = takeOutActions;
 
   return (
     <WarningPanel
@@ -69,7 +47,7 @@ export function TakenOutBanner({ item, takeOut, onChanged, onOutdated }: {
           type="button"
           variant="primary"
           size="sm"
-          onClick={putBack}
+          onClick={() => void takeOutActions.putBack(item)}
           loading={isPuttingBack}
           icon={<IconArrowBackUp size={18} />}
         >
@@ -81,14 +59,7 @@ export function TakenOutBanner({ item, takeOut, onChanged, onOutdated }: {
         item={item}
         isOpen={isNoteModalOpen}
         onClose={() => setIsNoteModalOpen(false)}
-        onNoted={(noted) => {
-          setIsNoteModalOpen(false);
-          onChanged(noted);
-        }}
-        onOutdated={() => {
-          setIsNoteModalOpen(false);
-          onOutdated();
-        }}
+        takeOutActions={takeOutActions}
       />
     </WarningPanel>
   );

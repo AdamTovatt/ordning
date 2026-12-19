@@ -50,5 +50,11 @@ namespace Ordning.Server.Items.Models
         /// in its usual location.
         /// </summary>
         public required ItemTakeOut? TakeOut { get; init; }
+
+        /// <summary>
+        /// Gets the seq of the latest event in the item's history, 0 when it has none. A write to its history sends
+        /// it back as the seq it expects, and is refused when the history has gone on since.
+        /// </summary>
+        public required int LastSeq { get; init; }
     }
 }

@@ -619,7 +619,13 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PutBackItemRequest"];
+                    "text/json": components["schemas"]["PutBackItemRequest"];
+                    "application/*+json": components["schemas"]["PutBackItemRequest"];
+                };
+            };
             responses: {
                 /** @description OK */
                 200: {
@@ -630,6 +636,17 @@ export interface paths {
                         "text/plain": components["schemas"]["Item"];
                         "application/json": components["schemas"]["Item"];
                         "text/json": components["schemas"]["Item"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
                     };
                 };
                 /** @description Not Found */
@@ -2005,6 +2022,8 @@ export interface components {
     schemas: {
         AddItemNoteRequest: {
             note?: string | null;
+            /** Format: int32 */
+            expectedSeq: number;
         };
         AddPasskeyRequest: {
             ceremonyId: string;
@@ -2068,6 +2087,8 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
             takeOut: components["schemas"]["ItemTakeOut"] | null;
+            /** Format: int32 */
+            lastSeq: number;
         };
         ItemEvent: {
             /** Format: uuid */
@@ -2187,6 +2208,10 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        PutBackItemRequest: {
+            /** Format: int32 */
+            expectedSeq: number;
+        };
         RefreshRequest: {
             refreshToken?: string;
         };
@@ -2195,6 +2220,8 @@ export interface components {
         };
         TakeOutItemRequest: {
             note?: string | null;
+            /** Format: int32 */
+            expectedSeq: number;
         };
         UpdateItemRequest: {
             name?: string;

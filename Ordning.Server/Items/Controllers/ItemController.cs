@@ -20,16 +20,19 @@ namespace Ordning.Server.Items.Controllers
     public class ItemController : ControllerBase
     {
         private readonly IItemService _itemService;
+        private readonly IItemHistoryService _itemHistoryService;
         private readonly ILogger<ItemController> _logger;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="ItemController"/> class.
         /// </summary>
         /// <param name="itemService">The item service.</param>
+        /// <param name="itemHistoryService">The items' histories: take-outs, notes, put-backs and moves.</param>
         /// <param name="logger">The logger.</param>
-        public ItemController(IItemService itemService, ILogger<ItemController> logger)
+        public ItemController(IItemService itemService, IItemHistoryService itemHistoryService, ILogger<ItemController> logger)
         {
             _itemService = itemService;
+            _itemHistoryService = itemHistoryService;
             _logger = logger;
         }
 
@@ -248,7 +251,7 @@ namespace Ordning.Server.Items.Controllers
         [ProducesResponseType(409)]
         public async Task<ActionResult<int>> MoveItems([FromBody] MoveItemsRequest request)
         {
-            int movedCount = await _itemService.MoveItemsAsync(
+            int movedCount = await _itemHistoryService.MoveItemsAsync(
                 itemIds: request.ItemIds,
                 newLocationId: request.NewLocationId,
                 actorId: HttpContext.GetUserGuid());
@@ -260,17 +263,17 @@ namespace Ordning.Server.Items.Controllers
         /// Takes an item out of its usual location, to somewhere outside Ordning. It keeps its location.
         /// </summary>
         /// <param name="id">The unique identifier of the item.</param>
-        /// <param name="request">Why it is taken out, if said; the body may be left out.</param>
-        /// <returns>The item, now out; 409 when it is out already.</returns>
+        /// <param name="request">Why it is taken out, if said, and the item's last seq as the caller saw it.</param>
+        /// <returns>The item, now out; 409 when it is out already, or its history has gone on since.</returns>
         [HttpPost("{id}/take-out")]
         [Authorize(Roles = UserRole.WriteOrAdmin)]
         [ProducesResponseType(typeof(Item), 200)]
         [ProducesResponseType(400)]
         [ProducesResponseType(404)]
         [ProducesResponseType(409)]
-        public async Task<ActionResult<Item>> TakeOutItem(Guid id, [FromBody] TakeOutItemRequest? request)
+        public async Task<ActionResult<Item>> TakeOutItem(Guid id, [FromBody] TakeOutItemRequest request)
         {
-            Item item = await _itemService.TakeOutItemAsync(id, request?.Note, HttpContext.GetUserGuid());
+            Item item = await _itemHistoryService.TakeOutItemAsync(id, request.Note, request.ExpectedSeq, HttpContext.GetUserGuid());
             return Ok(item);
         }
 
@@ -278,8 +281,8 @@ namespace Ordning.Server.Items.Controllers
         /// Gives a taken-out item a new note, which becomes its current one.
         /// </summary>
         /// <param name="id">The unique identifier of the item.</param>
-        /// <param name="request">The note.</param>
-        /// <returns>The item, with its new note; 409 when it is not out.</returns>
+        /// <param name="request">The note, and the item's last seq as the caller saw it.</param>
+        /// <returns>The item, with its new note; 409 when it is not out, or its history has gone on since.</returns>
         [HttpPost("{id}/notes")]
         [Authorize(Roles = UserRole.WriteOrAdmin)]
         [ProducesResponseType(typeof(Item), 200)]
@@ -288,7 +291,7 @@ namespace Ordning.Server.Items.Controllers
         [ProducesResponseType(409)]
         public async Task<ActionResult<Item>> AddItemNote(Guid id, [FromBody] AddItemNoteRequest request)
         {
-            Item item = await _itemService.AddNoteAsync(id, request.Note, HttpContext.GetUserGuid());
+            Item item = await _itemHistoryService.AddNoteAsync(id, request.Note, request.ExpectedSeq, HttpContext.GetUserGuid());
             return Ok(item);
         }
 
@@ -296,15 +299,17 @@ namespace Ordning.Server.Items.Controllers
         /// Puts a taken-out item back in its usual location.
         /// </summary>
         /// <param name="id">The unique identifier of the item.</param>
-        /// <returns>The item, now back; 409 when it is not out.</returns>
+        /// <param name="request">The item's last seq as the caller saw it.</param>
+        /// <returns>The item, now back; 409 when it is not out, or its history has gone on since.</returns>
         [HttpPost("{id}/put-back")]
         [Authorize(Roles = UserRole.WriteOrAdmin)]
         [ProducesResponseType(typeof(Item), 200)]
+        [ProducesResponseType(400)]
         [ProducesResponseType(404)]
         [ProducesResponseType(409)]
-        public async Task<ActionResult<Item>> PutBackItem(Guid id)
+        public async Task<ActionResult<Item>> PutBackItem(Guid id, [FromBody] PutBackItemRequest request)
         {
-            Item item = await _itemService.PutBackItemAsync(id, HttpContext.GetUserGuid());
+            Item item = await _itemHistoryService.PutBackItemAsync(id, request.ExpectedSeq, HttpContext.GetUserGuid());
             return Ok(item);
         }
 
@@ -319,7 +324,7 @@ namespace Ordning.Server.Items.Controllers
         [ProducesResponseType(404)]
         public async Task<ActionResult<IReadOnlyList<ItemEvent>>> GetItemHistory(Guid id)
         {
-            IReadOnlyList<ItemEvent> history = await _itemService.GetItemHistoryAsync(id);
+            IReadOnlyList<ItemEvent> history = await _itemHistoryService.GetItemHistoryAsync(id);
             return Ok(history);
         }
 
