@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Ordning.Server.Auth;
 using Ordning.Server.ByteShelf;
 using Ordning.Server.Database;
-using Ordning.Server.Users.Exceptions;
+using Ordning.Server.Refusals;
 using System.Net;
 using System.Text.Json;
 
@@ -73,12 +73,15 @@ namespace Ordning.Server.Middleware
                     _logger.LogInformation("Signed-in user refused: {Message}", authEx.Message);
                     break;
 
-                case UserRefusalException refusal:
+                case RefusalException refusal:
                     statusCode = StatusOf(refusal.Kind);
                     message = refusal.Message;
                     _logger.LogInformation("Refused ({Kind}): {Message}", refusal.Kind, refusal.Message);
                     break;
 
+                // The next three answer what Locations refuses: its repository throws DatabaseConstraintViolationException
+                // and its service ArgumentException and InvalidOperationException, as it predates RefusalException.
+                // Moving Locations onto refusals, which would end these three, is a change of its own.
                 case DatabaseConstraintViolationException dbEx:
                     statusCode = HttpStatusCode.BadRequest;
                     message = dbEx.Message;
@@ -129,17 +132,17 @@ namespace Ordning.Server.Middleware
             await context.Response.WriteAsync(json);
         }
 
-        private static HttpStatusCode StatusOf(UserRefusalKind kind)
+        private static HttpStatusCode StatusOf(RefusalKind kind)
         {
             return kind switch
             {
-                UserRefusalKind.Invalid => HttpStatusCode.BadRequest,
-                UserRefusalKind.NotFound => HttpStatusCode.NotFound,
-                UserRefusalKind.Conflict => HttpStatusCode.Conflict,
+                RefusalKind.Invalid => HttpStatusCode.BadRequest,
+                RefusalKind.NotFound => HttpStatusCode.NotFound,
+                RefusalKind.Conflict => HttpStatusCode.Conflict,
 
                 // A plain 401, which the sign-in delay counts as a guess; no challenge, so a signed-in browser
                 // keeps its session.
-                UserRefusalKind.WrongCredential => HttpStatusCode.Unauthorized,
+                RefusalKind.WrongCredential => HttpStatusCode.Unauthorized,
                 _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Not a kind of refusal."),
             };
         }

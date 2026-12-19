@@ -415,8 +415,314 @@ export interface paths {
                         "text/json": components["schemas"]["ProblemDetails"];
                     };
                 };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/Item/{id}/take-out": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["TakeOutItemRequest"];
+                    "text/json": components["schemas"]["TakeOutItemRequest"];
+                    "application/*+json": components["schemas"]["TakeOutItemRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["Item"];
+                        "application/json": components["schemas"]["Item"];
+                        "text/json": components["schemas"]["Item"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/Item/{id}/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["AddItemNoteRequest"];
+                    "text/json": components["schemas"]["AddItemNoteRequest"];
+                    "application/*+json": components["schemas"]["AddItemNoteRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["Item"];
+                        "application/json": components["schemas"]["Item"];
+                        "text/json": components["schemas"]["Item"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/Item/{id}/put-back": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PutBackItemRequest"];
+                    "text/json": components["schemas"]["PutBackItemRequest"];
+                    "application/*+json": components["schemas"]["PutBackItemRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["Item"];
+                        "application/json": components["schemas"]["Item"];
+                        "text/json": components["schemas"]["Item"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/Item/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ItemEvent"][];
+                        "application/json": components["schemas"]["ItemEvent"][];
+                        "text/json": components["schemas"]["ItemEvent"][];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1714,39 +2020,44 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AddItemNoteRequest: {
+            note?: string | null;
+            /** Format: int32 */
+            expectedSeq: number;
+        };
         AddPasskeyRequest: {
-            ceremonyId: string | null;
+            ceremonyId: string;
             credential: {
                 [key: string]: unknown;
-            } | null;
-            name: string | null;
+            };
+            name: string;
         };
         AuthResponse: {
-            token?: string | null;
-            expiresAt?: string | null;
+            token?: string;
+            expiresAt?: string;
             refreshToken?: string | null;
         };
         BeginAddingPasskeyRequest: {
-            currentPassword: string | null;
+            currentPassword: string;
         };
         CreateItemRequest: {
-            name?: string | null;
+            name?: string;
             description?: string | null;
-            locationId?: string | null;
+            locationId?: string;
             properties?: {
                 [key: string]: string;
             } | null;
         };
         CreateLocationRequest: {
-            id?: string | null;
-            name?: string | null;
+            id?: string;
+            name?: string;
             description?: string | null;
             parentLocationId?: string | null;
         };
         CreateUserRequest: {
-            email: string | null;
-            displayName: string | null;
-            password: string | null;
+            email: string;
+            displayName: string;
+            password: string;
         };
         HttpValidationProblemDetails: {
             type?: string | null;
@@ -1757,105 +2068,135 @@ export interface components {
             instance?: string | null;
             errors?: {
                 [key: string]: string[];
-            } | null;
+            };
         } & {
             [key: string]: unknown;
         };
         Item: {
             /** Format: uuid */
-            id?: string;
-            name?: string | null;
-            description?: string | null;
-            locationId?: string | null;
-            properties?: {
+            id: string;
+            name: string;
+            description: string | null;
+            locationId: string;
+            properties: {
                 [key: string]: string;
-            } | null;
-            photo?: components["schemas"]["ItemPhoto"] | null;
+            };
+            photo: components["schemas"]["ItemPhoto"] | null;
             /** Format: date-time */
-            createdAt?: string;
+            createdAt: string;
             /** Format: date-time */
-            updatedAt?: string;
+            updatedAt: string;
+            takeOut: components["schemas"]["ItemTakeOut"] | null;
+            /** Format: int32 */
+            lastSeq: number;
+        };
+        ItemEvent: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            seq: number;
+            kind: components["schemas"]["ItemEventKind"];
+            note: string | null;
+            move: components["schemas"]["ItemEventMove"] | null;
+            userName: string;
+            /** Format: date-time */
+            occurredAt: string;
+        };
+        /** @enum {string} */
+        ItemEventKind: "taken_out" | "note" | "put_back" | "moved";
+        ItemEventLocation: {
+            id: string;
+            name: string;
+        };
+        ItemEventMove: {
+            from: components["schemas"]["ItemEventLocation"];
+            to: components["schemas"]["ItemEventLocation"];
         };
         ItemPhoto: {
-            thumbnailUrl?: string | null;
-            previewUrl?: string | null;
+            thumbnailUrl: string;
+            previewUrl: string;
         };
         ItemSearchResponse: {
-            results?: components["schemas"]["Item"][] | null;
+            results: components["schemas"]["Item"][];
             /** Format: int32 */
-            totalCount?: number;
+            totalCount: number;
             /** Format: int32 */
-            offset?: number;
+            offset: number;
             /** Format: int32 */
-            limit?: number;
-            hasMore?: boolean;
+            limit: number;
+            hasMore: boolean;
+        };
+        ItemTakeOut: {
+            /** Format: date-time */
+            takenOutAt: string;
+            note: string | null;
         };
         Location: {
-            id?: string | null;
-            name?: string | null;
-            description?: string | null;
-            parentLocationId?: string | null;
+            id: string;
+            name: string;
+            description: string | null;
+            parentLocationId: string | null;
             /** Format: date-time */
-            createdAt?: string;
+            createdAt: string;
             /** Format: date-time */
-            updatedAt?: string;
+            updatedAt: string;
         };
         LocationSearchResponse: {
-            results?: components["schemas"]["Location"][] | null;
+            results: components["schemas"]["Location"][];
             /** Format: int32 */
-            totalCount?: number;
+            totalCount: number;
             /** Format: int32 */
-            offset?: number;
+            offset: number;
             /** Format: int32 */
-            limit?: number;
-            hasMore?: boolean;
+            limit: number;
+            hasMore: boolean;
         };
         LocationTreeNode: {
-            location?: components["schemas"]["Location"] | null;
-            children?: components["schemas"]["LocationTreeNode"][] | null;
+            location: components["schemas"]["Location"];
+            children: components["schemas"]["LocationTreeNode"][];
         };
         LoginAuthRequest: {
-            username?: string | null;
-            password?: string | null;
+            username?: string;
+            password?: string;
         };
         LogoutRequest: {
-            refreshToken?: string | null;
+            refreshToken?: string;
         };
         MoveItemsRequest: {
-            itemIds?: string[] | null;
-            newLocationId?: string | null;
+            itemIds?: string[];
+            newLocationId?: string;
         };
         Passkey: {
             /** Format: uuid */
             id: string;
-            name: string | null;
+            name: string;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
-            lastUsedAt?: string | null;
+            lastUsedAt: string | null;
         };
         PasskeyList: {
-            passkeys: components["schemas"]["Passkey"][] | null;
+            passkeys: components["schemas"]["Passkey"][];
             /** Format: uuid */
             sessionPasskeyId: string | null;
         };
         PasskeyRegistrationCeremony: {
-            ceremonyId: string | null;
+            ceremonyId: string;
             options: {
                 [key: string]: unknown;
-            } | null;
+            };
         };
         PasskeySignInCeremony: {
-            ceremonyId: string | null;
+            ceremonyId: string;
             options: {
                 [key: string]: unknown;
-            } | null;
+            };
         };
         PasskeySignInRequest: {
-            ceremonyId: string | null;
+            ceremonyId: string;
             credential: {
                 [key: string]: unknown;
-            } | null;
+            };
         };
         ProblemDetails: {
             type?: string | null;
@@ -1867,37 +2208,46 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        PutBackItemRequest: {
+            /** Format: int32 */
+            expectedSeq: number;
+        };
         RefreshRequest: {
-            refreshToken?: string | null;
+            refreshToken?: string;
         };
         RenamePasskeyRequest: {
-            name: string | null;
+            name: string;
+        };
+        TakeOutItemRequest: {
+            note?: string | null;
+            /** Format: int32 */
+            expectedSeq: number;
         };
         UpdateItemRequest: {
-            name?: string | null;
+            name?: string;
             description?: string | null;
             properties?: {
                 [key: string]: string;
             } | null;
         };
         UpdateLocationRequest: {
-            name?: string | null;
+            name?: string;
             description?: string | null;
             parentLocationId?: string | null;
         };
         UpdatePasswordRequest: {
-            currentPassword: string | null;
-            newPassword: string | null;
+            currentPassword: string;
+            newPassword: string;
         };
         UpdateRolesRequest: {
-            roles: components["schemas"]["UserRole"][] | null;
+            roles: components["schemas"]["UserRole"][];
         };
         User: {
             /** Format: uuid */
             id: string;
-            email: string | null;
-            displayName: string | null;
-            roles: components["schemas"]["UserRole"][] | null;
+            email: string;
+            displayName: string;
+            roles: components["schemas"]["UserRole"][];
         };
         /**
          * @description A role an account can hold: admin manages users, write changes items and locations.
@@ -1917,5 +2267,6 @@ type ReadonlyArray<T> = [
 ] extends [
     unknown[]
 ] ? Readonly<Exclude<T, undefined>> : Readonly<Exclude<T, undefined>[]>;
+export const itemEventKindValues: ReadonlyArray<components["schemas"]["ItemEventKind"]> = ["taken_out", "note", "put_back", "moved"];
 export const userRoleValues: ReadonlyArray<components["schemas"]["UserRole"]> = ["admin", "write"];
 export type operations = Record<string, never>;

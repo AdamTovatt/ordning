@@ -30,7 +30,7 @@ export function LocationTree({ nodes, selectedLocationId, onSelectLocation, leve
       <div className="space-y-1">
         {nodes.map((node) => (
           <LocationTreeNode
-            key={node.location?.id || ''}
+            key={node.location.id}
             node={node}
             selectedLocationId={selectedLocationId}
             onSelectLocation={onSelectLocation}
@@ -52,10 +52,8 @@ interface LocationTreeNodeProps {
 function LocationTreeNode({ node, selectedLocationId, onSelectLocation, level }: LocationTreeNodeProps) {
   const [isExpanded, setIsExpanded] = useState<boolean>(true);
   const location = node.location;
-  const hasChildren = node.children && node.children.length > 0;
-  const isSelected = location?.id === selectedLocationId;
-
-  if (!location) return null;
+  const hasChildren = node.children.length > 0;
+  const isSelected = location.id === selectedLocationId;
 
   const handleClick = () => {
     onSelectLocation(location);
@@ -99,7 +97,7 @@ function LocationTreeNode({ node, selectedLocationId, onSelectLocation, level }:
         )}
         <div className="flex-1 min-w-0">
           <div className={`text-[var(--color-fg)] font-medium ${isSelected ? 'text-[var(--brand-color-light)]' : ''}`}>
-            {location.name || location.id || 'Unnamed Location'}
+            {location.name}
           </div>
           {location.description && (
             <div className="text-[var(--color-fg)] opacity-60 text-sm truncate">
@@ -107,15 +105,13 @@ function LocationTreeNode({ node, selectedLocationId, onSelectLocation, level }:
             </div>
           )}
         </div>
-        {location.id && (
-          <div className="text-[var(--color-fg)] opacity-40 text-xs shrink-0">
-            {location.id}
-          </div>
-        )}
+        <div className="text-[var(--color-fg)] opacity-40 text-xs shrink-0">
+          {location.id}
+        </div>
       </div>
       {hasChildren && isExpanded && (
         <LocationTree
-          nodes={node.children || []}
+          nodes={node.children}
           selectedLocationId={selectedLocationId}
           onSelectLocation={onSelectLocation}
           level={level + 1}

@@ -5,6 +5,7 @@ using Ordning.Server.Auth;
 using Ordning.Server.Locations.Models;
 using Ordning.Server.Locations.Services;
 using Ordning.Server.RateLimiting;
+using Ordning.Server.Search;
 
 namespace Ordning.Server.Locations.Controllers
 {

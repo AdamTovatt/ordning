@@ -6,6 +6,7 @@ using Microsoft.Extensions.Time.Testing;
 using Moq;
 using Ordning.Server.ByteShelf;
 using Ordning.Server.Database;
+using Ordning.Server.Items.Exceptions;
 using Ordning.Server.Items.Models;
 using Ordning.Server.Items.Photos;
 using Ordning.Server.Items.Repositories;
@@ -25,6 +26,7 @@ namespace Ordning.Server.Tests.Services
         private readonly Guid _databaseId = Guid.NewGuid();
 
         private Mock<IItemRepository> MockItemRepository { get; } = new Mock<IItemRepository>(MockBehavior.Strict);
+        private Mock<IDbSession> MockSession { get; } = new Mock<IDbSession>();
         private PhotoUrlSigner Signer { get; } = new PhotoUrlSigner(TestPhotoSettings.PhotoUrlSigningKey, new FakeTimeProvider(new DateTimeOffset(2026, 12, 18, 13, 30, 0, TimeSpan.Zero)));
         private IShelfClient Shelf { get; set; } = null!;
         private ByteShelfItemPhotoStore Store { get; set; } = null!;
@@ -53,10 +55,9 @@ namespace Ordning.Server.Tests.Services
             using MemoryStream content = new MemoryStream(TestPhotos.Jpeg);
 
             // Act
-            Item? result = await CreateService(Store).SetPhotoAsync(_itemId, content, CancellationToken.None);
+            Item result = await CreateService(Store).SetPhotoAsync(_itemId, content, CancellationToken.None);
 
             // Assert
-            Assert.NotNull(result);
             Guid stored = update.SetPhotoFileId();
             ShelfFile file = await Shelf.GetFileAsync(stored);
             Assert.StartsWith($"/{_databaseId}/items/{_itemId}.", file.Path);
@@ -76,10 +77,9 @@ namespace Ordning.Server.Tests.Services
             using MemoryStream content = new MemoryStream(TestPhotos.Heic);
 
             // Act
-            Item? result = await CreateService(Store).SetPhotoAsync(_itemId, content, CancellationToken.None);
+            Item result = await CreateService(Store).SetPhotoAsync(_itemId, content, CancellationToken.None);
 
             // Assert
-            Assert.NotNull(result);
             AssertPhotoIs(update.SetPhotoFileId(), result.Photo);
             await AssertStillStoredAsync(previousPhotoFileId);
             Assert.Empty(await Shelf.GetTrashAsync());
@@ -92,40 +92,34 @@ namespace Ordning.Server.Tests.Services
             using MemoryStream content = new MemoryStream("GIF89a, which is no photo an item may have"u8.ToArray());
 
             // Act & Assert
-            ArgumentException exception = await Assert.ThrowsAsync<ArgumentException>(() => CreateService(Store).SetPhotoAsync(_itemId, content, CancellationToken.None));
+            InvalidItemInputException exception = await Assert.ThrowsAsync<InvalidItemInputException>(() => CreateService(Store).SetPhotoAsync(_itemId, content, CancellationToken.None));
             Assert.Equal("The photo must be a JPEG, PNG, WebP or HEIC/HEIF image.", exception.Message);
             Assert.Empty((await Shelf.ListAsync()).Files);
             Assert.Empty((await Shelf.ListAsync()).Directories);
         }
 
         [Fact]
-        public async Task SetPhotoAsync_WhenItemDoesNotExist_ReturnsNullAndStoresNothing()
+        public async Task SetPhotoAsync_WhenItemDoesNotExist_ThrowsNotFoundAndStoresNothing()
         {
             // Arrange
             ItemExists(false);
             using MemoryStream content = new MemoryStream(TestPhotos.Jpeg);
 
-            // Act
-            Item? result = await CreateService(Store).SetPhotoAsync(_itemId, content, CancellationToken.None);
-
-            // Assert
-            Assert.Null(result);
+            // Act & Assert
+            await Assert.ThrowsAsync<ItemNotFoundException>(() => CreateService(Store).SetPhotoAsync(_itemId, content, CancellationToken.None));
             Assert.Empty((await Shelf.ListAsync()).Directories);
         }
 
         [Fact]
-        public async Task SetPhotoAsync_WhenItemIsDeletedWhileThePhotoIsStored_ReturnsNullAndLeavesTheFileForTheSweeper()
+        public async Task SetPhotoAsync_WhenItemIsDeletedWhileThePhotoIsStored_ThrowsNotFoundAndLeavesTheFileForTheSweeper()
         {
             // Arrange
             ItemExists(true);
             PhotoRowUpdate update = SetsPhoto(itemFound: false);
             using MemoryStream content = new MemoryStream(TestPhotos.Jpeg);
 
-            // Act
-            Item? result = await CreateService(Store).SetPhotoAsync(_itemId, content, CancellationToken.None);
-
-            // Assert
-            Assert.Null(result);
+            // Act & Assert
+            await Assert.ThrowsAsync<ItemNotFoundException>(() => CreateService(Store).SetPhotoAsync(_itemId, content, CancellationToken.None));
             await AssertStillStoredAsync(update.SetPhotoFileId());
         }
 
@@ -188,40 +182,36 @@ namespace Ordning.Server.Tests.Services
                 .ReturnsAsync(ItemWithPhoto(photoFileId: null));
 
             // Act
-            Item? result = await CreateService(Store).RemovePhotoAsync(_itemId);
+            Item result = await CreateService(Store).RemovePhotoAsync(_itemId);
 
             // Assert
-            Assert.NotNull(result);
             Assert.Null(result.Photo);
             await AssertStillStoredAsync(photoFileId);
         }
 
         [Fact]
-        public async Task RemovePhotoAsync_WhenItemDoesNotExist_ReturnsNull()
+        public async Task RemovePhotoAsync_WhenItemDoesNotExist_ThrowsNotFound()
         {
             // Arrange
             MockItemRepository
                 .Setup(r => r.SetPhotoFileIdAsync(_itemId, null, null))
                 .ReturnsAsync((ItemDbModel?)null);
 
-            // Act
-            Item? result = await CreateService(Store).RemovePhotoAsync(_itemId);
-
-            // Assert
-            Assert.Null(result);
+            // Act & Assert
+            await Assert.ThrowsAsync<ItemNotFoundException>(() => CreateService(Store).RemovePhotoAsync(_itemId));
         }
 
         [Fact]
         public async Task DeleteItemAsync_WhenTheItemExists_NeverCallsThePhotoStore()
         {
             // Arrange: the strict store would refuse any call.
-            MockItemRepository.Setup(r => r.DeleteAsync(_itemId, null)).ReturnsAsync(true);
+            MockItemRepository.Setup(r => r.DeleteAsync(_itemId, MockSession.Object)).ReturnsAsync(true);
 
             // Act
-            bool result = await CreateService(new Mock<IItemPhotoStore>(MockBehavior.Strict).Object).DeleteItemAsync(_itemId);
+            await CreateService(new Mock<IItemPhotoStore>(MockBehavior.Strict).Object).DeleteItemAsync(_itemId);
 
             // Assert
-            Assert.True(result);
+            MockItemRepository.Verify(r => r.DeleteAsync(_itemId, MockSession.Object), Times.Once);
         }
 
         [Fact]
@@ -311,9 +301,13 @@ namespace Ordning.Server.Tests.Services
 
         private ItemService CreateService(IItemPhotoStore store)
         {
+            Mock<IDbSessionFactory> sessionFactory = new Mock<IDbSessionFactory>(MockBehavior.Strict);
+            sessionFactory.Setup(f => f.CreateSessionWithTransactionAsync()).ReturnsAsync(MockSession.Object);
             return new ItemService(
                 MockItemRepository.Object,
-                new Mock<ILocationRepository>(MockBehavior.Strict).Object,
+                new ItemPlacement(new Mock<ILocationRepository>(MockBehavior.Strict).Object),
+                new ItemMapper(Signer),
+                sessionFactory.Object,
                 store,
                 Signer);
         }
@@ -377,8 +371,15 @@ namespace Ordning.Server.Tests.Services
             {
                 Id = _itemId,
                 Name = "Item With Photo",
+                Description = null,
                 LocationId = "test-location",
+                PropertiesJson = "{}",
                 PhotoFileId = photoFileId,
+                CreatedAt = DateTimeOffset.UnixEpoch,
+                UpdatedAt = DateTimeOffset.UnixEpoch,
+                TakenOutAt = null,
+                TakeOutNote = null,
+                LastSeq = 0,
             };
         }
 

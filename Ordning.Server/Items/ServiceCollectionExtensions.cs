@@ -12,7 +12,7 @@ namespace Ordning.Server.Items
     public static class ServiceCollectionExtensions
     {
         /// <summary>
-        /// Registers the items domain: its repository, its service and its photos, which are stored on the shelf
+        /// Registers the items domain: its repositories, its services and its photos, which are stored on the shelf
         /// <see cref="ByteShelf.ServiceCollectionExtensions.AddByteShelf"/> registers, with the photo sweep and its
         /// scheduler.
         /// </summary>
@@ -25,7 +25,11 @@ namespace Ordning.Server.Items
             services.AddSingleton<IPhotoUrlSigner>(provider => new PhotoUrlSigner(photoUrlSigningKey, provider.GetRequiredService<TimeProvider>()));
             services.AddScoped<IItemPhotoStore, ByteShelfItemPhotoStore>();
             services.AddScoped<IItemRepository, ItemRepository>();
+            services.AddScoped<IItemEventRepository, ItemEventRepository>();
+            services.AddSingleton<ItemMapper>();
+            services.AddScoped<ItemPlacement>();
             services.AddScoped<IItemService, ItemService>();
+            services.AddScoped<IItemHistoryService, ItemHistoryService>();
             services.AddScoped<IItemPhotoSweep, ItemPhotoSweep>();
             services.AddHostedService<ItemPhotoSweepScheduler>();
             return services;

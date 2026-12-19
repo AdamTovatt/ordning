@@ -61,7 +61,7 @@ export function ChangePasswordSection() {
     }
 
     const passkeyNames = await fetchPasskeys().then(
-      (list) => (list.passkeys ?? []).map((passkey) => passkey.name ?? ''),
+      (list) => list.passkeys.map((passkey) => passkey.name),
       () => null,
     );
     toast.success(passwordChangedMessage(passkeyNames), { duration: CHANGED_MESSAGE_DURATION });

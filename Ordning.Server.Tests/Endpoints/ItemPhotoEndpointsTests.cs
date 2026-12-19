@@ -66,6 +66,19 @@ namespace Ordning.Server.Tests.Endpoints
             Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         }
 
+        [Theory]
+        [InlineData("PUT")]
+        [InlineData("DELETE")]
+        public async Task SetOrRemoveItemPhoto_WhenItemDoesNotExist_Answers404(string method)
+        {
+            AuthResponse writer = await SignInAsWriterAsync();
+
+            HttpResponseMessage response = await SendPhotoAsync(new HttpMethod(method), Guid.NewGuid(), writer.Token, method == "PUT" ? PhotoForm(TestPhotos.Jpeg) : null);
+
+            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+            Assert.Empty(await StoredPhotoFilesAsync());
+        }
+
         [Fact]
         public async Task SetItemPhoto_ForAWriteAccount_StoresItAndAnswersUrlsThatNeedNoToken()
         {

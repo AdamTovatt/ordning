@@ -2,7 +2,8 @@
 
 Who may use Ordning: accounts, signing in by email with a password or a passkey, sessions and what ends
 them, roles, and the server's user commands. There is no self-registration, no password reset by email
-and no deleting an account.
+and no deleting an account; an account that is in an item's history could not be deleted anyway, since
+the history holds it (`item_event.user_id`, `ON DELETE RESTRICT`, [Items](../Items/Items.md)).
 
 ## Accounts (`user_account`, `user_login`, `passkey`)
 
@@ -95,11 +96,14 @@ browser signs out only when the server refuses the refresh or the request sent a
 | `PUT /api/User/{id}/roles` | admin | Replaces an account's roles; 400 for an unknown role, 404 for no such account, 409 for the last admin. |
 
 A wrong current password is a 401 without a bearer challenge: EasyReasy.Auth's sign-in delay counts it
-as a guess, and the browser keeps its session. When the services refuse what was asked (a value the
-rules refuse, an account named by id or a passkey that does not exist, a taken email, the last admin, a
-wrong current password), they throw a `UserRefusalException`. Its `Kind` sets the status
-(`ExceptionHandlingMiddleware`), and the user commands print its message as the reason they refused. A
-signed-in account that is gone is no refusal: its session has ended, and the request is answered 401.
+as a guess, and the browser keeps its session. When what was asked is refused (a value the rules refuse,
+an account named by id or a passkey that does not exist, a taken email, a passkey added already, the last
+admin, a wrong current password), a `UserRefusalException` is thrown, a `RefusalException` (`Refusals/`)
+whose `Kind` sets the status (`ExceptionHandlingMiddleware`), and the user commands print its message as
+the reason they refused. The services throw them, and `--create-user` throws the taken email before it
+asks for a password, but the repositories throw the taken email and the passkey added already when a
+unique index refuses the row. A signed-in account that is gone is no refusal: its session has ended, and
+the request is answered 401.
 
 ## Guessing a password
 

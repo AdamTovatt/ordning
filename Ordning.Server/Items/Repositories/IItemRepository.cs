@@ -16,6 +16,15 @@ namespace Ordning.Server.Items.Repositories
         Task<ItemDbModel?> GetByIdAsync(Guid id, IDbSession? session = null);
 
         /// <summary>
+        /// Gets the items a write to their histories appends to, in id order: the order it appends in, so two writes
+        /// to the same items wait on each other instead of deadlocking.
+        /// </summary>
+        /// <param name="ids">The items' ids.</param>
+        /// <param name="session">The write's session, with its transaction.</param>
+        /// <returns>The items that exist, by id.</returns>
+        Task<IReadOnlyList<ItemDbModel>> GetForWriteAsync(IEnumerable<Guid> ids, IDbSession session);
+
+        /// <summary>
         /// Gets all items in the database.
         /// </summary>
         /// <param name="session">Optional database session. If not provided, a new session will be created.</param>
@@ -105,7 +114,7 @@ namespace Ordning.Server.Items.Repositories
         /// <summary>
         /// Searches items using full-text search with relevance ranking.
         /// </summary>
-        /// <param name="searchTerm">The search term to match against item names, descriptions, and properties.</param>
+        /// <param name="searchTerm">The search term to match against item names, descriptions, properties and the notes in their histories.</param>
         /// <param name="offset">The number of results to skip for pagination.</param>
         /// <param name="limit">The maximum number of results to return.</param>
         /// <param name="session">Optional database session. If not provided, a new session will be created.</param>

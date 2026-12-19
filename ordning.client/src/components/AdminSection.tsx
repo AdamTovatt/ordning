@@ -66,7 +66,7 @@ export function AdminSection() {
                 <div className="flex-1 min-w-0">
                   <div className="text-[var(--color-fg)] font-medium truncate">{user.displayName}</div>
                   <div className="text-[var(--color-fg)] opacity-70 text-sm truncate">{user.email}</div>
-                  {user.roles && user.roles.length > 0 && (
+                  {user.roles.length > 0 && (
                     <div className="flex flex-wrap gap-1 mt-1">
                       {user.roles.map((role) => (
                         <RoleTag key={role} role={role} size="sm" />

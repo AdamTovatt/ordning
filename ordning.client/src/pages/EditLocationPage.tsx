@@ -36,7 +36,7 @@ export function EditLocationPage() {
   useEffect(() => {
     if (location) {
       setFormData({
-        name: location.name || '',
+        name: location.name,
         description: location.description || '',
         parentLocationId: location.parentLocationId || null,
       });
@@ -88,7 +88,7 @@ export function EditLocationPage() {
     setIsLoading(true);
     try {
       const requestData: UpdateLocationRequest = {
-        name: formData.name?.trim() || null,
+        name: formData.name?.trim(),
         description: formData.description?.trim() || null,
         parentLocationId: formData.parentLocationId || null,
       };

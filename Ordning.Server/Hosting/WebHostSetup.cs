@@ -31,10 +31,13 @@ namespace Ordning.Server.Hosting
             services.AddEndpointsApiExplorer();
             services.AddSwaggerGen(options =>
             {
+                // Each property is nullable as its C# annotation says, so the client's generated types hold null only
+                // where the server can send it. A property of a class type is wrapped in allOf, the one place
+                // OpenAPI 3.0 lets a reference carry "nullable".
+                options.SupportNonNullableReferenceTypes();
+                options.UseAllOfToExtendReferenceSchemas();
                 options.MapWebAuthnTypes();
                 options.SchemaFilter<UserRoleSchemaFilter>();
-                // A property of another schema's type is wrapped in allOf, so its nullable survives into the generated client types.
-                options.UseAllOfToExtendReferenceSchemas();
             });
 
             services.Configure<ForwardedHeadersOptions>(options => TrustedProxies.Configure(options, settings.TrustedProxies));

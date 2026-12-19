@@ -1,12 +1,9 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Ordning.Server.Items.Controllers;
-using Ordning.Server.Items.Models;
 using Ordning.Server.Items.Photos;
 using Ordning.Server.Items.Services;
-using Ordning.Server.Tests.Photos;
 
 namespace Ordning.Server.Tests.Controllers
 {
@@ -30,7 +27,7 @@ namespace Ordning.Server.Tests.Controllers
 
         public ItemControllerPhotoTests()
         {
-            Controller = new ItemController(MockItemService.Object, NullLogger<ItemController>.Instance)
+            Controller = new ItemController(MockItemService.Object, new Mock<IItemHistoryService>(MockBehavior.Strict).Object)
             {
                 ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
             };
@@ -108,38 +105,6 @@ namespace Ordning.Server.Tests.Controllers
 
             // Assert
             Assert.IsType<NotFoundResult>(result);
-        }
-
-        [Fact]
-        public async Task SetItemPhoto_WhenItemDoesNotExist_Answers404()
-        {
-            // Arrange
-            MockItemService
-                .Setup(s => s.SetPhotoAsync(_itemId, It.IsAny<Stream>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync((Item?)null);
-            using MemoryStream content = new MemoryStream(TestPhotos.Jpeg);
-            FormFile photo = new FormFile(content, 0, content.Length, "photo", "photo.jpg");
-
-            // Act
-            ActionResult<Item> result = await Controller.SetItemPhoto(_itemId, photo, CancellationToken.None);
-
-            // Assert
-            Assert.IsType<NotFoundObjectResult>(result.Result);
-        }
-
-        [Fact]
-        public async Task RemoveItemPhoto_WhenItemDoesNotExist_Answers404()
-        {
-            // Arrange
-            MockItemService
-                .Setup(s => s.RemovePhotoAsync(_itemId))
-                .ReturnsAsync((Item?)null);
-
-            // Act
-            ActionResult<Item> result = await Controller.RemoveItemPhoto(_itemId);
-
-            // Assert
-            Assert.IsType<NotFoundObjectResult>(result.Result);
         }
 
         private void ReturnsForPreview(PhotoReadResult answer)

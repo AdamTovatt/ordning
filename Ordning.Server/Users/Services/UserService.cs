@@ -96,8 +96,7 @@ namespace Ordning.Server.Users.Services
 
             await using (IDbSession session = await _userRepository.CreateSessionWithTransactionAsync())
             {
-                User created = await _userRepository.CreateAsync(normalizedEmail, normalizedDisplayName, normalizedRoles, session)
-                    ?? throw new DuplicateEmailException(normalizedEmail);
+                User created = await _userRepository.CreateAsync(normalizedEmail, normalizedDisplayName, normalizedRoles, session);
                 await _userLoginRepository.CreatePasswordLoginAsync(created.Id, passwordHash, session);
 
                 await session.CommitAsync();

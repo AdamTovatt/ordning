@@ -3,6 +3,7 @@ import { IconAlertTriangle, IconRefresh, IconReplace, IconTrash } from '@tabler/
 import type { components } from '../types/api';
 import type { ItemPhotoActions } from '../hooks/useItemPhoto';
 import { Button, ConfirmationModal, Photo, PhotoPicker } from './ui';
+import { WarningPanel } from './WarningPanel';
 
 type Item = components['schemas']['Item'];
 
@@ -18,7 +19,6 @@ interface ItemPhotoSectionProps {
 export function ItemPhotoSection({ item, photoActions }: ItemPhotoSectionProps) {
   const [isRemoveConfirmOpen, setIsRemoveConfirmOpen] = useState<boolean>(false);
   const { unsavedPhoto, isSaving, isRemoving, save, remove, dismissUnsavedPhoto } = photoActions;
-  const previewUrl = item.photo?.previewUrl;
 
   const handleRemove = async () => {
     setIsRemoveConfirmOpen(false);
@@ -28,11 +28,11 @@ export function ItemPhotoSection({ item, photoActions }: ItemPhotoSectionProps) 
   return (
     <>
       {unsavedPhoto && (
-        <div className="bg-[var(--elevation-level-2-dark)] border border-[var(--dark-warning-color)] rounded-md p-4 space-y-3">
-          <div className="flex items-start gap-2 text-[var(--color-fg)]">
-            <IconAlertTriangle size={20} className="shrink-0 text-[var(--dark-warning-color)]" />
-            <span>The item was saved, but its photo did not upload.</span>
-          </div>
+        <WarningPanel
+          label="Photo not uploaded"
+          icon={<IconAlertTriangle size={20} className="shrink-0" />}
+          heading="The item was saved, but its photo did not upload."
+        >
           <div className="flex gap-3">
             <Button
               type="button"
@@ -54,14 +54,14 @@ export function ItemPhotoSection({ item, photoActions }: ItemPhotoSectionProps) 
               Dismiss
             </Button>
           </div>
-        </div>
+        </WarningPanel>
       )}
 
-      {previewUrl && (
+      {item.photo && (
         <div className="space-y-3">
           <Photo
-            src={previewUrl}
-            alt={item.name || 'Item photo'}
+            src={item.photo.previewUrl}
+            alt={item.name}
             fit="contain"
             className="w-full aspect-[4/3] rounded-md border border-[var(--color-border)]"
           />
@@ -96,7 +96,7 @@ export function ItemPhotoSection({ item, photoActions }: ItemPhotoSectionProps) 
         onClose={() => setIsRemoveConfirmOpen(false)}
         onConfirm={handleRemove}
         title="Remove Photo"
-        message={`Are you sure you want to remove the photo of "${item.name || 'this item'}"?`}
+        message={`Are you sure you want to remove the photo of "${item.name}"?`}
         confirmText="Remove"
         cancelText="Cancel"
         variant="danger"

@@ -2,6 +2,7 @@ using Dapper;
 using EasyReasy.Database;
 using Ordning.Server.Auth;
 using Ordning.Server.Tests.TestUtilities;
+using Ordning.Server.Users.Exceptions;
 using Ordning.Server.Users.Models;
 using Ordning.Server.Users.Repositories;
 
@@ -29,7 +30,7 @@ namespace Ordning.Server.Tests.Repositories
             User ada = await CreateAccountAsync("ada@example.com");
             StoredPasskey passkey = PasskeyOf(ada.Id, "credential-1") with { SignCount = uint.MaxValue, Transports = new[] { "internal", "hybrid" } };
 
-            Assert.True(await Repository.InsertAsync(passkey));
+            await Repository.InsertAsync(passkey);
 
             StoredPasskey? stored = await Repository.GetByCredentialIdAsync("credential-1");
             Assert.NotNull(stored);
@@ -44,13 +45,13 @@ namespace Ordning.Server.Tests.Repositories
         }
 
         [Fact]
-        public async Task InsertAsync_WhenAnyAccountHasTheCredentialAlready_ReturnsFalse()
+        public async Task InsertAsync_WhenAnyAccountHasTheCredentialAlready_ThrowsDuplicatePasskey()
         {
             User ada = await CreateAccountAsync("ada@example.com");
             User bea = await CreateAccountAsync("bea@example.com");
             await Repository.InsertAsync(PasskeyOf(ada.Id, "credential-1"));
 
-            Assert.False(await Repository.InsertAsync(PasskeyOf(bea.Id, "credential-1")));
+            await Assert.ThrowsAsync<DuplicatePasskeyException>(() => Repository.InsertAsync(PasskeyOf(bea.Id, "credential-1")));
 
             Assert.Empty(await Repository.GetForUserAsync(bea.Id));
         }

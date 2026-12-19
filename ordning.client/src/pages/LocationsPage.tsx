@@ -41,7 +41,7 @@ export function LocationsPage() {
       });
 
       const data = await unwrapResponse<LocationSearchResponse>(responsePromise);
-      setSearchResults(data.results || []);
+      setSearchResults(data.results);
     } catch (error) {
       console.error('Search failed:', error);
       toast.error('Failed to search locations');
@@ -147,19 +147,17 @@ export function LocationsPage() {
                     <div
                       key={location.id}
                       className="location-search-result bg-[var(--elevation-level-2-dark)] border border-[var(--color-border)] rounded-md p-4 cursor-pointer transition-colors"
-                      onClick={() => location.id && navigate(`/locations/${location.id}`)}
+                      onClick={() => navigate(`/locations/${location.id}`)}
                     >
-                      <div className="text-[var(--color-fg)] font-medium">{location.name || 'Unnamed Location'}</div>
+                      <div className="text-[var(--color-fg)] font-medium">{location.name}</div>
                       {location.description && (
                         <div className="text-[var(--color-fg)] opacity-70 text-sm mt-1">
                           {location.description}
                         </div>
                       )}
-                      {location.id && (
-                        <div className="text-[var(--color-fg)] opacity-50 text-xs mt-2">
-                          ID: {location.id}
-                        </div>
-                      )}
+                      <div className="text-[var(--color-fg)] opacity-50 text-xs mt-2">
+                        ID: {location.id}
+                      </div>
                     </div>
                   ))}
                 </div>

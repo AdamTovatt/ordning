@@ -1,18 +1,18 @@
-namespace Ordning.Server.Users.Exceptions
+namespace Ordning.Server.Refusals
 {
     /// <summary>
-    /// What a <see cref="UserRefusalException"/> refuses, which decides how the web answers it
-    /// (<c>ExceptionHandlingMiddleware</c>). The server's user commands answer every kind the same way.
+    /// What a <see cref="RefusalException"/> refuses, which decides how the web answers it
+    /// (<c>ExceptionHandlingMiddleware</c>).
     /// </summary>
-    public enum UserRefusalKind
+    public enum RefusalKind
     {
         /// <summary>A value the rules do not allow, such as a short password or an unknown role. Answered 400.</summary>
         Invalid,
 
-        /// <summary>Nothing has the id asked for: an account, or a passkey of the signed-in account. Answered 404.</summary>
+        /// <summary>Nothing has the id asked for, such as an account, an item, or a passkey of the signed-in account. Answered 404.</summary>
         NotFound,
 
-        /// <summary>The change clashes with what is stored, such as a taken email. Answered 409.</summary>
+        /// <summary>The change clashes with what is stored, such as a taken email or an item already taken out. Answered 409.</summary>
         Conflict,
 
         /// <summary>

@@ -29,8 +29,10 @@ namespace Ordning.Server.Users.Repositories
         /// </summary>
         /// <param name="passkey">The passkey.</param>
         /// <param name="session">Optional database session. If not provided, a new session will be created.</param>
-        /// <returns>False, adding nothing, when a passkey with its credential id is there already.</returns>
-        Task<bool> InsertAsync(StoredPasskey passkey, IDbSession? session = null);
+        /// <exception cref="Exceptions.DuplicatePasskeyException">
+        /// A passkey with its credential id is there already, of any account; nothing is added.
+        /// </exception>
+        Task InsertAsync(StoredPasskey passkey, IDbSession? session = null);
 
         /// <summary>
         /// Renames the account's passkey <paramref name="passkeyId"/>.

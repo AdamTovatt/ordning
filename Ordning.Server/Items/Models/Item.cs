@@ -8,64 +8,53 @@ namespace Ordning.Server.Items.Models
         /// <summary>
         /// Gets the unique identifier for the item.
         /// </summary>
-        public Guid Id { get; }
+        public required Guid Id { get; init; }
 
         /// <summary>
         /// Gets the name of the item.
         /// </summary>
-        public string Name { get; }
+        public required string Name { get; init; }
 
         /// <summary>
         /// Gets the description of the item, if any.
         /// </summary>
-        public string? Description { get; }
+        public required string? Description { get; init; }
 
         /// <summary>
-        /// Gets the location identifier where the item is stored.
+        /// Gets the identifier of the item's usual location. A taken-out item keeps it the whole time it is out.
         /// </summary>
-        public string LocationId { get; }
+        public required string LocationId { get; init; }
 
         /// <summary>
         /// Gets the optional properties of the item as key/value pairs.
         /// </summary>
-        public IReadOnlyDictionary<string, string> Properties { get; }
+        public required IReadOnlyDictionary<string, string> Properties { get; init; }
 
         /// <summary>
         /// Gets the URLs of the item's photo, or null when it has none.
         /// </summary>
-        public ItemPhoto? Photo { get; }
+        public required ItemPhoto? Photo { get; init; }
 
         /// <summary>
         /// Gets the UTC timestamp when the item was created.
         /// </summary>
-        public DateTimeOffset CreatedAt { get; }
+        public required DateTimeOffset CreatedAt { get; init; }
 
         /// <summary>
         /// Gets the UTC timestamp when the item was last updated.
         /// </summary>
-        public DateTimeOffset UpdatedAt { get; }
+        public required DateTimeOffset UpdatedAt { get; init; }
 
         /// <summary>
-        /// Initializes a new instance of the <see cref="Item"/> class.
+        /// Gets when the item was taken out of its usual location and why, as its history says; null while it is
+        /// in its usual location.
         /// </summary>
-        /// <param name="id">The unique identifier for the item.</param>
-        /// <param name="name">The name of the item.</param>
-        /// <param name="description">The description of the item, or null when it has none.</param>
-        /// <param name="locationId">The location identifier where the item is stored.</param>
-        /// <param name="properties">The properties of the item as key/value pairs; empty when it has none.</param>
-        /// <param name="photo">The URLs of the item's photo, or null when it has none.</param>
-        /// <param name="createdAt">The UTC timestamp when the item was created.</param>
-        /// <param name="updatedAt">The UTC timestamp when the item was last updated.</param>
-        public Item(Guid id, string name, string? description, string locationId, IReadOnlyDictionary<string, string> properties, ItemPhoto? photo, DateTimeOffset createdAt, DateTimeOffset updatedAt)
-        {
-            Id = id;
-            Name = name;
-            Description = description;
-            LocationId = locationId;
-            Properties = properties;
-            Photo = photo;
-            CreatedAt = createdAt;
-            UpdatedAt = updatedAt;
-        }
+        public required ItemTakeOut? TakeOut { get; init; }
+
+        /// <summary>
+        /// Gets the seq of the latest event in the item's history, 0 when it has none. A write to its history sends
+        /// it back as the seq it expects, and is refused when the history has gone on since.
+        /// </summary>
+        public required int LastSeq { get; init; }
     }
 }

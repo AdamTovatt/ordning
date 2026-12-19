@@ -45,11 +45,12 @@ namespace Ordning.Server.Users.Repositories
         /// <param name="displayName">The display name, checked already.</param>
         /// <param name="roles">The roles, checked already.</param>
         /// <param name="session">Optional database session. If not provided, a new session will be created.</param>
-        /// <returns>
-        /// The account created; null, creating nothing, when another account has the email, compared without case.
-        /// PostgreSQL then ends <paramref name="session"/>'s transaction, which can only be rolled back.
-        /// </returns>
-        Task<User?> CreateAsync(string email, string displayName, IReadOnlyList<string> roles, IDbSession? session = null);
+        /// <returns>The account created.</returns>
+        /// <exception cref="Exceptions.DuplicateEmailException">
+        /// Another account has the email, compared without case; nothing is created. PostgreSQL has then ended
+        /// <paramref name="session"/>'s transaction, which can only be rolled back.
+        /// </exception>
+        Task<User> CreateAsync(string email, string displayName, IReadOnlyList<string> roles, IDbSession? session = null);
 
         /// <summary>
         /// Locks every account that holds the admin role until <paramref name="session"/>'s transaction ends, and

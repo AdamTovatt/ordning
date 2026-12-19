@@ -1,3 +1,5 @@
+using Ordning.Server.Refusals;
+
 namespace Ordning.Server.Users.Exceptions
 {
     /// <summary>
@@ -16,6 +18,6 @@ namespace Ordning.Server.Users.Exceptions
         }
 
         /// <inheritdoc />
-        public override UserRefusalKind Kind => UserRefusalKind.Invalid;
+        public override RefusalKind Kind => RefusalKind.Invalid;
     }
 }

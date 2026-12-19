@@ -7,10 +7,24 @@ import toast, { Toaster } from 'react-hot-toast';
 import { AddItemPage } from './AddItemPage';
 import { saveSession } from '../services/session';
 import { assertNoStrayRequests, fakeServer, firstSession, json } from '../test/fakeServer';
+import { anItem } from '../test/items';
+import type { components } from '../types/api';
+
+type LocationTreeNode = components['schemas']['LocationTreeNode'];
 
 const ITEM_ID = '9f3c1a52-0d7e-4b8a-9c1d-2e5f6a7b8c9d';
-const ITEM = { id: ITEM_ID, name: 'Drill', locationId: 'shelf-a', properties: {}, photo: null };
-const LOCATIONS = [{ id: 'shelf-a', name: 'Shelf A', children: [] }];
+const ITEM = anItem({ id: ITEM_ID, locationId: 'shelf-a' });
+const LOCATIONS: LocationTreeNode[] = [{
+  location: {
+    id: 'shelf-a',
+    name: 'Shelf A',
+    description: null,
+    parentLocationId: null,
+    createdAt: '2026-11-01T10:00:00Z',
+    updatedAt: '2026-11-01T10:00:00Z',
+  },
+  children: [],
+}];
 
 /** The item's page, as far as the hand-off goes: which photo it was handed to offer again. */
 function ItemPageProbe() {

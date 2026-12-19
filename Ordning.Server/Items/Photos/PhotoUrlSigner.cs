@@ -38,9 +38,11 @@ namespace Ordning.Server.Items.Photos
             long windowStart = _timeProvider.GetUtcNow().ToUnixTimeSeconds() / windowSeconds * windowSeconds;
             long expires = windowStart + (2 * windowSeconds);
 
-            return new ItemPhoto(
-                thumbnailUrl: UrlFor(itemId, PhotoSize.Thumbnail, fileId, expires),
-                previewUrl: UrlFor(itemId, PhotoSize.Preview, fileId, expires));
+            return new ItemPhoto
+            {
+                ThumbnailUrl = UrlFor(itemId, PhotoSize.Thumbnail, fileId, expires),
+                PreviewUrl = UrlFor(itemId, PhotoSize.Preview, fileId, expires),
+            };
         }
 
         /// <inheritdoc />

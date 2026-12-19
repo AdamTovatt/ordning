@@ -9,6 +9,8 @@
 * Move a single item between locations
 * Items can be stored in a location
 * UTC timestamps (Postgres `timestamptz`) on locations and items
+* Take an item out of its usual location, to somewhere outside Ordning, with an optional note saying why; give it new notes while it is out, and put it back. It keeps its location the whole time
+* Item history: every take-out, note, put-back and move between locations, with when and who, shown on the item's page and never edited
 * Easy-to-use UI for:
   * managing locations
   * placing items into locations
@@ -32,7 +34,6 @@
 ## **Could have**
 
 * Filtering by properties
-* Display history in the UI (what / when)
 * Export/import (CSV/JSON)
 * Preparation for relationships between locations (hierarchy, tags)
 
@@ -40,7 +41,6 @@
 
 ## **Won’t have (for now)**
 
-* Separate history table for item movements (with timestamps)
 * Advanced location hierarchy
 * Automations or smart suggestions
 * Barcodes / QR codes

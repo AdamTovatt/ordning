@@ -5,7 +5,7 @@ import { apiClient, unwrapResponse } from '../services/apiClient';
 import type { components } from '../types/api';
 import { Input, Button } from '../components/ui';
 import { Header } from '../components/Header';
-import { ItemCard } from '../components/ItemCard';
+import { ItemListEntry } from '../components/ItemListEntry';
 import toast from 'react-hot-toast';
 
 type Item = components['schemas']['Item'];
@@ -31,7 +31,7 @@ export function DashboardPage() {
       });
 
       const data = await unwrapResponse<ItemSearchResponse>(responsePromise);
-      setSearchResults(data.results || []);
+      setSearchResults(data.results);
     } catch (error) {
       console.error('Search failed:', error);
       toast.error('Failed to search items');
@@ -97,7 +97,7 @@ export function DashboardPage() {
         {searchResults.length > 0 && (
           <div className="space-y-2">
             {searchResults.map((item) => (
-              <ItemCard key={item.id} item={item} placement="page" showLocation />
+              <ItemListEntry key={item.id} item={item} surface="page" showLocation />
             ))}
           </div>
         )}
