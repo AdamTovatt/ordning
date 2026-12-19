@@ -371,8 +371,15 @@ namespace Ordning.Server.Tests.Services
             {
                 Id = _itemId,
                 Name = "Item With Photo",
+                Description = null,
                 LocationId = "test-location",
+                PropertiesJson = "{}",
                 PhotoFileId = photoFileId,
+                CreatedAt = DateTimeOffset.UnixEpoch,
+                UpdatedAt = DateTimeOffset.UnixEpoch,
+                TakenOutAt = null,
+                TakeOutNote = null,
+                LastSeq = 0,
             };
         }
 

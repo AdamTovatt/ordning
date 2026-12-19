@@ -4,7 +4,7 @@ using System.Text.Json;
 using Dapper;
 using EasyReasy.Database;
 using Npgsql;
-using Ordning.Server.Database;
+using Ordning.Server.Items.Exceptions;
 
 namespace Ordning.Server.Items.Repositories
 {
@@ -13,6 +13,8 @@ namespace Ordning.Server.Items.Repositories
     /// </summary>
     public class ItemRepository : RepositoryBase, IItemRepository
     {
+        private const string LocationForeignKey = "fk_items_location";
+
         // An item's columns as every query here reads them, its take-out state and last seq included: one list,
         // since Dapper leaves a property at its default when its column is missing. It names the table "items"
         // unaliased, so it serves a SELECT from items, an INSERT's RETURNING and the join back after search alike.
@@ -175,36 +177,22 @@ namespace Ordning.Server.Items.Repositories
         /// <returns>The created item database model.</returns>
         public async Task<ItemDbModel> CreateAsync(Guid id, string name, string? description, string locationId, Dictionary<string, string>? properties = null, IDbSession? session = null)
         {
-            try
+            return await RefusingAMissingLocationAsync(locationId, async () => await UseSessionAsync(async (dbSession) =>
             {
-                return await UseSessionAsync(async (dbSession) =>
-                {
-                    string propertiesJson = JsonSerializer.Serialize(properties ?? new Dictionary<string, string>());
+                string propertiesJson = JsonSerializer.Serialize(properties ?? new Dictionary<string, string>());
 
-                    string query = $@"
-                        INSERT INTO items (id, name, description, location_id, properties)
-                        VALUES (@{nameof(id)}, @{nameof(name)}, @{nameof(description)}, @{nameof(locationId)}, @propertiesJson::jsonb)
-                        RETURNING {ItemColumns}";
+                string query = $@"
+                    INSERT INTO items (id, name, description, location_id, properties)
+                    VALUES (@{nameof(id)}, @{nameof(name)}, @{nameof(description)}, @{nameof(locationId)}, @propertiesJson::jsonb)
+                    RETURNING {ItemColumns}";
 
-                    ItemDbModel result = await dbSession.Connection.QuerySingleAsync<ItemDbModel>(
-                        query,
-                        new { id, name, description, locationId, propertiesJson },
-                        transaction: dbSession.Transaction);
+                ItemDbModel result = await dbSession.Connection.QuerySingleAsync<ItemDbModel>(
+                    query,
+                    new { id, name, description, locationId, propertiesJson },
+                    transaction: dbSession.Transaction);
 
-                    return result;
-                }, session);
-            }
-            catch (PostgresException ex) when (ex.SqlState == "23503")
-            {
-                // As in MoveItemsAsync: a location deleted from under ItemPlacement's check in the same transaction.
-                string constraintName = ex.ConstraintName ?? string.Empty;
-                if (constraintName.Contains("fk_items_location"))
-                {
-                    throw new DatabaseConstraintViolationException("Location does not exist.", ex);
-                }
-
-                throw new DatabaseConstraintViolationException("A database constraint violation occurred.", ex);
-            }
+                return result;
+            }, session));
         }
 
         /// <summary>
@@ -368,37 +356,45 @@ namespace Ordning.Server.Items.Repositories
         /// <returns>The number of items that were moved.</returns>
         public async Task<int> MoveItemsAsync(IEnumerable<Guid> itemIds, string newLocationId, IDbSession? session = null)
         {
+            return await RefusingAMissingLocationAsync(newLocationId, async () => await UseSessionAsync(async (dbSession) =>
+            {
+                Guid[] itemIdsArray = itemIds.ToArray();
+
+                string query = $@"
+                    UPDATE items
+                    SET location_id = @{nameof(newLocationId)},
+                        updated_at = NOW()
+                    WHERE id = ANY(@{nameof(itemIdsArray)})";
+
+                int rowsAffected = await dbSession.Connection.ExecuteAsync(
+                    query,
+                    new { newLocationId, itemIdsArray },
+                    transaction: dbSession.Transaction);
+
+                return rowsAffected;
+            }, session));
+        }
+
+        /// <summary>
+        /// Runs a write that puts items in a location, refusing it when the location does not exist. ItemPlacement
+        /// checks the location in the write's own transaction, so only a location deleted from under that check, or
+        /// a caller that skips it, reaches <c>fk_items_location</c>.
+        /// </summary>
+        /// <typeparam name="T">What the write answers.</typeparam>
+        /// <param name="locationId">The location the write puts items in.</param>
+        /// <param name="write">The write.</param>
+        /// <returns>What the write answered.</returns>
+        /// <exception cref="InvalidItemInputException">The location does not exist.</exception>
+        private static async Task<T> RefusingAMissingLocationAsync<T>(string locationId, Func<Task<T>> write)
+        {
             try
             {
-                return await UseSessionAsync(async (dbSession) =>
-                {
-                    Guid[] itemIdsArray = itemIds.ToArray();
-
-                    string query = $@"
-                        UPDATE items
-                        SET location_id = @{nameof(newLocationId)},
-                            updated_at = NOW()
-                        WHERE id = ANY(@{nameof(itemIdsArray)})";
-
-                    int rowsAffected = await dbSession.Connection.ExecuteAsync(
-                        query,
-                        new { newLocationId, itemIdsArray },
-                        transaction: dbSession.Transaction);
-
-                    return rowsAffected;
-                }, session);
+                return await write();
             }
-            catch (PostgresException ex) when (ex.SqlState == "23503")
+            catch (PostgresException exception) when (
+                exception.SqlState == PostgresErrorCodes.ForeignKeyViolation && exception.ConstraintName == LocationForeignKey)
             {
-                // ItemHistoryService checks the location (ItemPlacement) inside the same transaction, so this is a
-                // location deleted from under that check: answered 400, as Locations' own constraint violations are.
-                string constraintName = ex.ConstraintName ?? string.Empty;
-                if (constraintName.Contains("fk_items_location"))
-                {
-                    throw new DatabaseConstraintViolationException("Location does not exist.", ex);
-                }
-
-                throw new DatabaseConstraintViolationException("A database constraint violation occurred.", ex);
+                throw InvalidItemInputException.LocationMissing(locationId);
             }
         }
 

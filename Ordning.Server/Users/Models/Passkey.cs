@@ -15,6 +15,6 @@ namespace Ordning.Server.Users.Models
         public required DateTimeOffset CreatedAt { get; init; }
 
         /// <summary>Gets when it last signed in; null until it has.</summary>
-        public DateTimeOffset? LastUsedAt { get; init; }
+        public required DateTimeOffset? LastUsedAt { get; init; }
     }
 }

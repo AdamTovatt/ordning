@@ -39,9 +39,6 @@ CREATE TABLE item_event (
     )
 );
 
--- For the check ON DELETE RESTRICT makes when an account is deleted.
-CREATE INDEX idx_item_event_user_id ON item_event (user_id);
-
 -- What the items read of their histories. Items/Repositories/ItemRepository reads these views, never the
 -- table, so every rule that derives something from the history lives here.
 

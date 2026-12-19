@@ -102,7 +102,7 @@ describe('TakeOutItemModal', () => {
   });
 
   it('stays open with the note when the server refuses the note itself, so it can be changed and sent again', async () => {
-    const seen = fakeServer({ [TAKE_OUT_PATH]: [json(400, { message: 'A note may be at most 1000 characters.' })] });
+    const seen = fakeServer({ [TAKE_OUT_PATH]: [json(400, { message: 'A note can be at most 1000 characters long.' })] });
     const { onItemChange, onOutdated, onClose } = renderModal();
 
     await userEvent.type(screen.getByLabelText('Why is it being taken out?'), 'Lent to Bea');
@@ -113,6 +113,23 @@ describe('TakeOutItemModal', () => {
     expect((screen.getByLabelText('Why is it being taken out?') as HTMLTextAreaElement).value).toBe('Lent to Bea');
     expect(onItemChange).not.toHaveBeenCalled();
     expect(onOutdated).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('stays open with the note while it saves, even when asked to close, so a failure leaves it to send again', async () => {
+    let answer: ((response: Response) => void) | undefined;
+    fakeServer({ [TAKE_OUT_PATH]: [() => new Promise<Response>((resolve) => { answer = resolve; })] });
+    const { onClose } = renderModal();
+
+    await userEvent.type(screen.getByLabelText('Why is it being taken out?'), 'Lent to Bea');
+    await userEvent.click(screen.getByRole('button', { name: 'Take out' }));
+    await waitFor(() => expect(answer).toBeDefined());
+    await userEvent.keyboard('{Escape}');
+
+    expect(onClose).not.toHaveBeenCalled();
+    answer?.(json(400, { message: 'A note can be at most 1000 characters long.' }));
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Take out' }) as HTMLButtonElement).disabled).toBe(false));
+    expect((screen.getByLabelText('Why is it being taken out?') as HTMLTextAreaElement).value).toBe('Lent to Bea');
     expect(onClose).not.toHaveBeenCalled();
   });
 

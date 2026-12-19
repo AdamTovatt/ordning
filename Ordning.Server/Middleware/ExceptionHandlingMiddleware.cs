@@ -79,6 +79,9 @@ namespace Ordning.Server.Middleware
                     _logger.LogInformation("Refused ({Kind}): {Message}", refusal.Kind, refusal.Message);
                     break;
 
+                // The next three answer what Locations refuses: its repository throws DatabaseConstraintViolationException
+                // and its service ArgumentException and InvalidOperationException, as it predates RefusalException.
+                // Moving Locations onto refusals, which would end these three, is a change of its own.
                 case DatabaseConstraintViolationException dbEx:
                     statusCode = HttpStatusCode.BadRequest;
                     message = dbEx.Message;

@@ -61,12 +61,36 @@ namespace Ordning.Server.Items.Services
                 throw new InvalidItemInputException("At least one item ID must be provided.");
             }
 
+            try
+            {
+                return await MoveOnceAsync(itemIdsArray, newLocationId, actorId);
+            }
+            catch (ItemChangedConcurrentlyException)
+            {
+                // A move sends no seq: what it asks for does not depend on what it read, so a write that got to one
+                // of its items between its read and its append changed nothing it meant. It reads them again and
+                // moves them, once; losing a second time is refused.
+                return await MoveOnceAsync(itemIdsArray, newLocationId, actorId);
+            }
+        }
+
+        /// <summary>
+        /// Moves items in a transaction of its own: reads them, appends a <c>moved</c> event after each one's last
+        /// seq, and moves them.
+        /// </summary>
+        /// <param name="itemIds">The items' ids, each once.</param>
+        /// <param name="newLocationId">The location to move them to.</param>
+        /// <param name="actorId">The account of who moves them.</param>
+        /// <returns>How many moved.</returns>
+        /// <exception cref="ItemChangedConcurrentlyException">Another write got to one of the items first.</exception>
+        private async Task<int> MoveOnceAsync(Guid[] itemIds, string newLocationId, Guid actorId)
+        {
             await using (IDbSession session = await _sessionFactory.CreateSessionWithTransactionAsync())
             {
                 User actor = await GetActorAsync(actorId, session);
                 ItemEventLocation to = AsRecorded(await _placement.RequireCanHoldItemsAsync(newLocationId, session));
 
-                IReadOnlyList<ItemDbModel> items = await RequireForWriteAsync(itemIdsArray, session);
+                IReadOnlyList<ItemDbModel> items = await RequireForWriteAsync(itemIds, session);
 
                 // An item already in the location stays as it is, with nothing in its history.
                 List<ItemDbModel> moving = items.Where(item => item.LocationId != newLocationId).ToList();

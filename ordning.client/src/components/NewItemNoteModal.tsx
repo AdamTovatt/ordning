@@ -1,14 +1,13 @@
-import { useState, type FormEvent } from 'react';
+import { type FormEvent } from 'react';
 import type { ItemTakeOutActions } from '../hooks/useItemTakeOut';
+import { useNoteDraft } from '../hooks/useNoteDraft';
 import type { components } from '../types/api';
 import { Button, Modal, ModalActions, Textarea } from './ui';
 
 type Item = components['schemas']['Item'];
 
 /**
- * Gives a taken-out item a new note, which becomes its current one. It closes once the note is added, or refused
- * because the item changed, keeping the note for when it is opened again; any other failure keeps it open with the
- * note to send again.
+ * Gives a taken-out item a new note, which becomes its current one. What becomes of the note is `useNoteDraft`'s.
  */
 export function NewItemNoteModal({ item, isOpen, onClose, takeOutActions }: {
   item: Item;
@@ -16,24 +15,12 @@ export function NewItemNoteModal({ item, isOpen, onClose, takeOutActions }: {
   onClose: () => void;
   takeOutActions: ItemTakeOutActions;
 }) {
-  const [note, setNote] = useState<string>('');
   const { isAddingNote } = takeOutActions;
-
-  const discard = () => {
-    setNote('');
-    onClose();
-  };
+  const { note, setNote, discard, settle } = useNoteDraft(onClose, isAddingNote);
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    const outcome = await takeOutActions.addNote(item, note);
-    if (outcome === 'done') {
-      setNote('');
-    }
-
-    if (outcome !== 'failed') {
-      onClose();
-    }
+    settle(await takeOutActions.addNote(item, note));
   };
 
   return (

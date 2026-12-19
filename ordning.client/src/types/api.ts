@@ -2117,14 +2117,14 @@ export interface components {
             previewUrl: string;
         };
         ItemSearchResponse: {
-            results?: components["schemas"]["Item"][];
+            results: components["schemas"]["Item"][];
             /** Format: int32 */
-            totalCount?: number;
+            totalCount: number;
             /** Format: int32 */
-            offset?: number;
+            offset: number;
             /** Format: int32 */
-            limit?: number;
-            hasMore?: boolean;
+            limit: number;
+            hasMore: boolean;
         };
         ItemTakeOut: {
             /** Format: date-time */
@@ -2142,14 +2142,14 @@ export interface components {
             updatedAt: string;
         };
         LocationSearchResponse: {
-            results?: components["schemas"]["Location"][];
+            results: components["schemas"]["Location"][];
             /** Format: int32 */
-            totalCount?: number;
+            totalCount: number;
             /** Format: int32 */
-            offset?: number;
+            offset: number;
             /** Format: int32 */
-            limit?: number;
-            hasMore?: boolean;
+            limit: number;
+            hasMore: boolean;
         };
         LocationTreeNode: {
             location: components["schemas"]["Location"];
@@ -2173,7 +2173,7 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
-            lastUsedAt?: string | null;
+            lastUsedAt: string | null;
         };
         PasskeyList: {
             passkeys: components["schemas"]["Passkey"][];

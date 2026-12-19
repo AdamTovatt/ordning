@@ -119,30 +119,5 @@ namespace Ordning.Server.Tests.TestUtilities
                 await session.Connection.ExecuteAsync("DELETE FROM locations WHERE id = ANY(@Ids)", new { Ids = _committedLocationIds.ToArray() });
             }
         }
-
-        /// <summary>
-        /// Waits until another transaction is blocked on <paramref name="holder"/>'s, as a write that appends at a
-        /// seq <paramref name="holder"/> appended at, uncommitted, is.
-        /// </summary>
-        /// <param name="holder">A session whose transaction has written.</param>
-        /// <returns>A task that completes once another transaction waits on it.</returns>
-        public async Task UntilAnotherWaitsOnAsync(IDbSession holder)
-        {
-            string transactionId = await holder.Connection.QuerySingleAsync<string>(
-                "SELECT backend_xid::text FROM pg_stat_activity WHERE pid = pg_backend_pid()",
-                transaction: holder.Transaction);
-
-            DateTime giveUpAt = DateTime.UtcNow.AddSeconds(10);
-            await using (IDbSession watcher = await _sessionFactory.CreateSessionAsync())
-            {
-                while (!await watcher.Connection.QuerySingleAsync<bool>(
-                    "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'transactionid' AND NOT granted AND transactionid::text = @TransactionId)",
-                    new { TransactionId = transactionId }))
-                {
-                    Assert.True(DateTime.UtcNow < giveUpAt, "No transaction came to wait on the holder's.");
-                    await Task.Delay(20);
-                }
-            }
-        }
     }
 }

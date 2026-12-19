@@ -13,8 +13,8 @@ export async function getItemHistory(id: string): Promise<ItemEvent[]> {
   }));
 }
 
-// Each write sends the item's lastSeq as this client last saw it, so the server refuses it (409) when someone else
-// has written to the item's history since, instead of acting on a history this client never showed.
+// A take-out, note or put-back sends the item's lastSeq as this client last saw it, so the server refuses it (409)
+// when someone else has written to the item's history since, instead of acting on a history this client never showed.
 
 /**
  * Takes an item out, saying why when `note` is given, and answers the item as it now is.
@@ -33,6 +33,16 @@ export async function addItemNote(item: Item, note: string): Promise<Item> {
   return await unwrapResponse<Item>(apiClient.POST('/api/Item/{id}/notes', {
     params: { path: { id: item.id } },
     body: { note, expectedSeq: item.lastSeq },
+  }));
+}
+
+/**
+ * Moves items to a location, which becomes their usual one, and answers how many moved. It sends no lastSeq, as "move
+ * these here" means the same whatever happened to the items since.
+ */
+export async function moveItems(itemIds: string[], newLocationId: string): Promise<number> {
+  return await unwrapResponse<number>(apiClient.POST('/api/Item/move', {
+    body: { itemIds, newLocationId },
   }));
 }
 

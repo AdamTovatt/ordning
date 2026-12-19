@@ -45,25 +45,43 @@ namespace Ordning.Server.Tests.TestUtilities
         protected Mock<IDbSession> MockSession { get; } = new Mock<IDbSession>();
 
         /// <summary>
-        /// An item named Hammer as the repository reads it, with no history unless the test gives it one.
+        /// An item as the repository reads it: named Hammer, with no description, properties or photo, and no
+        /// history, unless the test gives it them.
         /// </summary>
         /// <param name="id">Its id.</param>
         /// <param name="locationId">Its usual location.</param>
         /// <param name="takenOutAt">When it was taken out; null while it is in.</param>
         /// <param name="takeOutNote">Its current note while it is out.</param>
+        /// <param name="lastSeq">The seq of its last event; 0 for none.</param>
+        /// <param name="name">Its name.</param>
+        /// <param name="description">Its description.</param>
+        /// <param name="propertiesJson">Its properties, as the column holds them.</param>
+        /// <param name="photoFileId">Its photo's file id; null for none.</param>
         /// <returns>The row.</returns>
-        protected static ItemDbModel Row(Guid id, string locationId, DateTimeOffset? takenOutAt = null, string? takeOutNote = null)
+        protected static ItemDbModel Row(
+            Guid id,
+            string locationId,
+            DateTimeOffset? takenOutAt = null,
+            string? takeOutNote = null,
+            int lastSeq = 0,
+            string name = "Hammer",
+            string? description = null,
+            string propertiesJson = "{}",
+            Guid? photoFileId = null)
         {
             return new ItemDbModel
             {
                 Id = id,
-                Name = "Hammer",
+                Name = name,
+                Description = description,
                 LocationId = locationId,
-                PropertiesJson = "{}",
+                PropertiesJson = propertiesJson,
+                PhotoFileId = photoFileId,
                 CreatedAt = Created,
                 UpdatedAt = Created,
                 TakenOutAt = takenOutAt,
                 TakeOutNote = takeOutNote,
+                LastSeq = lastSeq,
             };
         }
 

@@ -121,7 +121,7 @@ namespace Ordning.Server.Tests.Repositories
 
                 await Rows.Events.AppendTakenOutAsync(itemId, firstRead.NextSeq, "first", ada, first);
                 Task secondAppend = Rows.Events.AppendTakenOutAsync(itemId, secondRead.NextSeq, "second", ada, second);
-                await Rows.UntilAnotherWaitsOnAsync(first);
+                await LockWaits.UntilWaitingOnAsync(first, SessionFactory);
                 Assert.False(secondAppend.IsCompleted);
                 await first.CommitAsync();
 

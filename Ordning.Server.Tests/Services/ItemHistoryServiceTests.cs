@@ -19,6 +19,8 @@ namespace Ordning.Server.Tests.Services
     /// </summary>
     public class ItemHistoryServiceTests : ItemServiceTestBase
     {
+        private const string Attic = "attic";
+
         private Mock<IItemEventRepository> MockEvents { get; } = new Mock<IItemEventRepository>();
         private Mock<IUserRepository> MockUsers { get; } = new Mock<IUserRepository>();
         private Mock<IPhotoUrlSigner> MockPhotoUrlSigner { get; } = new Mock<IPhotoUrlSigner>(MockBehavior.Strict);
@@ -52,17 +54,19 @@ namespace Ordning.Server.Tests.Services
         public async Task MoveItemsAsync_WhenItemsMove_RecordsEachMoveWithBothLocationsAsNamedNowInOneTransaction()
         {
             GivenLocation(Shelf, "Top shelf");
+            GivenLocation(Attic, "Attic");
             GivenLocation(Garage, "Garage");
             ItemDbModel hammer = WriteRow(Shelf, lastSeq: 0);
-            ItemDbModel drill = WriteRow(Shelf, lastSeq: 3, takenOutAt: TakenOut);
+            ItemDbModel drill = WriteRow(Attic, lastSeq: 3, takenOutAt: TakenOut);
             GivenForWrite(hammer, drill);
 
             int moved = await Service.MoveItemsAsync(new[] { hammer.Id, drill.Id }, Garage, Actor.Id);
 
             Assert.Equal(2, moved);
-            VerifyMovedEvent(hammer.Id, seq: 1);
-            VerifyMovedEvent(drill.Id, seq: 4);
+            VerifyMovedEvent(hammer.Id, seq: 1, fromId: Shelf, fromName: "Top shelf");
+            VerifyMovedEvent(drill.Id, seq: 4, fromId: Attic, fromName: "Attic");
             MockItems.Verify(r => r.MoveItemsAsync(It.Is<IEnumerable<Guid>>(ids => ids.ToHashSet().SetEquals(new[] { hammer.Id, drill.Id })), Garage, MockSession.Object), Times.Once);
+            MockSessionFactory.Verify(f => f.CreateSessionWithTransactionAsync(), Times.Once);
             VerifyCommitted();
         }
 
@@ -80,6 +84,22 @@ namespace Ordning.Server.Tests.Services
             Assert.Equal(1, moved);
             MockEvents.Verify(r => r.AppendMovedAsync(drill.Id, It.IsAny<int>(), It.IsAny<ItemEventLocation>(), It.IsAny<ItemEventLocation>(), It.IsAny<User>(), It.IsAny<IDbSession>()), Times.Never);
             MockItems.Verify(r => r.MoveItemsAsync(It.Is<IEnumerable<Guid>>(ids => ids.SequenceEqual(new[] { hammer.Id })), Garage, MockSession.Object), Times.Once);
+        }
+
+        [Fact]
+        public async Task MoveItemsAsync_WhenEveryItemIsAlreadyThere_MovesNothingAndAnswersZero()
+        {
+            GivenLocation(Garage, "Garage");
+            ItemDbModel hammer = WriteRow(Garage, lastSeq: 0);
+            ItemDbModel drill = WriteRow(Garage, lastSeq: 2);
+            GivenForWrite(hammer, drill);
+
+            int moved = await Service.MoveItemsAsync(new[] { hammer.Id, drill.Id }, Garage, Actor.Id);
+
+            Assert.Equal(0, moved);
+            MockEvents.Verify(r => r.AppendMovedAsync(It.IsAny<Guid>(), It.IsAny<int>(), It.IsAny<ItemEventLocation>(), It.IsAny<ItemEventLocation>(), It.IsAny<User>(), It.IsAny<IDbSession>()), Times.Never);
+            MockItems.Verify(r => r.MoveItemsAsync(It.IsAny<IEnumerable<Guid>>(), It.IsAny<string>(), It.IsAny<IDbSession?>()), Times.Never);
+            VerifyCommitted();
         }
 
         [Fact]
@@ -145,7 +165,30 @@ namespace Ordning.Server.Tests.Services
         }
 
         [Fact]
-        public async Task MoveItemsAsync_WhenAnotherWriteAppendedFirst_ThrowsChangedConcurrentlyAndCommitsNothing()
+        public async Task MoveItemsAsync_WhenAnotherWriteAppendsFirst_ReadsTheItemsAgainAndMovesThemInAFreshTransaction()
+        {
+            GivenLocation(Shelf, "Shelf");
+            GivenLocation(Garage, "Garage");
+            ItemDbModel hammer = WriteRow(Shelf, lastSeq: 0);
+            MockItems
+                .SetupSequence(r => r.GetForWriteAsync(It.IsAny<IEnumerable<Guid>>(), MockSession.Object))
+                .ReturnsAsync(new[] { hammer })
+                .ReturnsAsync(new[] { Row(hammer.Id, Shelf, takenOutAt: TakenOut, lastSeq: 1) });
+            MockEvents
+                .Setup(r => r.AppendMovedAsync(hammer.Id, 1, It.IsAny<ItemEventLocation>(), It.IsAny<ItemEventLocation>(), Actor, MockSession.Object))
+                .ThrowsAsync(new ItemChangedConcurrentlyException());
+
+            int moved = await Service.MoveItemsAsync(new[] { hammer.Id }, Garage, Actor.Id);
+
+            Assert.Equal(1, moved);
+            MockEvents.Verify(r => r.AppendMovedAsync(hammer.Id, 2, It.IsAny<ItemEventLocation>(), It.IsAny<ItemEventLocation>(), Actor, MockSession.Object), Times.Once);
+            MockItems.Verify(r => r.MoveItemsAsync(It.IsAny<IEnumerable<Guid>>(), Garage, MockSession.Object), Times.Once);
+            MockSessionFactory.Verify(f => f.CreateSessionWithTransactionAsync(), Times.Exactly(2));
+            VerifyCommitted();
+        }
+
+        [Fact]
+        public async Task MoveItemsAsync_WhenAnotherWriteAppendsFirstTwice_ThrowsChangedConcurrentlyAndCommitsNothing()
         {
             GivenLocation(Shelf, "Shelf");
             GivenLocation(Garage, "Garage");
@@ -157,6 +200,7 @@ namespace Ordning.Server.Tests.Services
 
             await Assert.ThrowsAsync<ItemChangedConcurrentlyException>(() => Service.MoveItemsAsync(new[] { hammer.Id }, Garage, Actor.Id));
 
+            MockSessionFactory.Verify(f => f.CreateSessionWithTransactionAsync(), Times.Exactly(2));
             VerifyNothingMoved();
         }
 
@@ -205,8 +249,7 @@ namespace Ordning.Server.Tests.Services
         {
             ItemDbModel hammer = WriteRow(Shelf, lastSeq: 2);
             GivenForWrite(hammer);
-            ItemDbModel stored = Row(hammer.Id, Shelf, takenOutAt: TakenOut, takeOutNote: "Lent to Bea");
-            stored.LastSeq = 3;
+            ItemDbModel stored = Row(hammer.Id, Shelf, takenOutAt: TakenOut, takeOutNote: "Lent to Bea", lastSeq: 3);
             MockItems.Setup(r => r.GetByIdAsync(hammer.Id, MockSession.Object)).ReturnsAsync(stored);
 
             Item result = await Service.TakeOutItemAsync(hammer.Id, "  Lent to Bea ", expectedSeq: 2, Actor.Id);
@@ -224,8 +267,7 @@ namespace Ordning.Server.Tests.Services
             ItemDbModel hammer = WriteRow(Shelf, lastSeq: 0);
             GivenForWrite(hammer);
             Guid photoFileId = Guid.NewGuid();
-            ItemDbModel stored = Row(hammer.Id, Shelf, takenOutAt: TakenOut);
-            stored.PhotoFileId = photoFileId;
+            ItemDbModel stored = Row(hammer.Id, Shelf, takenOutAt: TakenOut, lastSeq: 1, photoFileId: photoFileId);
             MockItems.Setup(r => r.GetByIdAsync(hammer.Id, MockSession.Object)).ReturnsAsync(stored);
             ItemPhoto signed = new ItemPhoto { ThumbnailUrl = "/thumbnail-signed-for-it", PreviewUrl = "/preview-signed-for-it" };
             MockPhotoUrlSigner.Setup(s => s.Issue(hammer.Id, photoFileId)).Returns(signed);
@@ -322,6 +364,7 @@ namespace Ordning.Server.Tests.Services
             await Assert.ThrowsAsync<ItemNotTakenOutException>(() => Service.AddNoteAsync(hammer.Id, "Bea has it", expectedSeq: 2, Actor.Id));
 
             VerifyNothingAppended();
+            VerifyNotCommitted();
         }
 
         [Theory]
@@ -395,9 +438,7 @@ namespace Ordning.Server.Tests.Services
 
         private static ItemDbModel WriteRow(string locationId, int lastSeq, DateTimeOffset? takenOutAt = null)
         {
-            ItemDbModel row = Row(Guid.NewGuid(), locationId, takenOutAt);
-            row.LastSeq = lastSeq;
-            return row;
+            return Row(Guid.NewGuid(), locationId, takenOutAt, lastSeq: lastSeq);
         }
 
         private static ItemEventDbModel EventRow(int seq, string kind, string? note = null, string? fromLocationId = null, string? fromLocationName = null, string? toLocationId = null, string? toLocationName = null)
@@ -422,12 +463,12 @@ namespace Ordning.Server.Tests.Services
             MockItems.Setup(r => r.GetForWriteAsync(It.IsAny<IEnumerable<Guid>>(), MockSession.Object)).ReturnsAsync(rows);
         }
 
-        private void VerifyMovedEvent(Guid itemId, int seq)
+        private void VerifyMovedEvent(Guid itemId, int seq, string fromId, string fromName)
         {
             MockEvents.Verify(r => r.AppendMovedAsync(
                 itemId,
                 seq,
-                It.Is<ItemEventLocation>(from => from.Id == Shelf && from.Name == "Top shelf"),
+                It.Is<ItemEventLocation>(from => from.Id == fromId && from.Name == fromName),
                 It.Is<ItemEventLocation>(to => to.Id == Garage && to.Name == "Garage"),
                 Actor,
                 MockSession.Object), Times.Once);

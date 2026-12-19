@@ -42,12 +42,11 @@ namespace Ordning.Server.Tests.Services
 
         [Theory]
         [MemberData(nameof(ItemReads))]
-        public async Task ItemReads_ForAnItemWithAPhoto_ReturnTheUrlsSignedForIt(string read, Func<IItemService, Task<IEnumerable<Item>>> readItems)
+        public async Task ItemReads_ForAnItemWithAPhoto_ReturnTheUrlsSignedForIt(string _, Func<IItemService, Task<IEnumerable<Item>>> readItems)
         {
             // Arrange
             Guid photoFileId = Guid.NewGuid();
-            ItemDbModel photographed = Row(PhotographedItemId, Shelf);
-            photographed.PhotoFileId = photoFileId;
+            ItemDbModel photographed = Row(PhotographedItemId, Shelf, photoFileId: photoFileId);
             ItemPhoto signed = new ItemPhoto { ThumbnailUrl = "/thumbnail-signed-for-it", PreviewUrl = "/preview-signed-for-it" };
             MockPhotoUrlSigner.Setup(s => s.Issue(PhotographedItemId, photoFileId)).Returns(signed);
             MockItems.Setup(r => r.GetByIdAsync(PhotographedItemId, null)).ReturnsAsync(photographed);
@@ -60,16 +59,13 @@ namespace Ordning.Server.Tests.Services
 
             // Assert
             Item item = Assert.Single(items);
-            Assert.True(ReferenceEquals(signed, item.Photo), $"Read {read}, the item came back without the URLs signed for its photo.");
+            Assert.Same(signed, item.Photo);
         }
 
         [Fact]
         public async Task GetItemByIdAsync_WhenItemExists_ReturnsItsColumns()
         {
-            ItemDbModel row = Row(Guid.NewGuid(), Shelf);
-            row.Description = "A claw hammer";
-            row.PropertiesJson = "{\"weight\":\"500g\"}";
-            row.LastSeq = 4;
+            ItemDbModel row = Row(Guid.NewGuid(), Shelf, lastSeq: 4, description: "A claw hammer", propertiesJson: "{\"weight\":\"500g\"}");
             MockItems.Setup(r => r.GetByIdAsync(row.Id, null)).ReturnsAsync(row);
 
             Item result = await Service.GetItemByIdAsync(row.Id);
@@ -153,8 +149,7 @@ namespace Ordning.Server.Tests.Services
         public async Task UpdateItemAsync_WhenTheItemExists_UpdatesAndAnswersItAsStored()
         {
             Guid id = Guid.NewGuid();
-            ItemDbModel updated = Row(id, Shelf);
-            updated.Name = "Sledgehammer";
+            ItemDbModel updated = Row(id, Shelf, name: "Sledgehammer");
             MockItems.Setup(r => r.UpdateAsync(id, "Sledgehammer", null, null, MockSession.Object)).ReturnsAsync(true);
             MockItems.Setup(r => r.GetByIdAsync(id, MockSession.Object)).ReturnsAsync(updated);
 

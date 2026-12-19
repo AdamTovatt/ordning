@@ -8,6 +8,7 @@ using Ordning.Server.Items.Photos;
 using Ordning.Server.Items.Services;
 using Ordning.Server.Middleware;
 using Ordning.Server.RateLimiting;
+using Ordning.Server.Search;
 
 namespace Ordning.Server.Items.Controllers
 {
@@ -21,19 +22,16 @@ namespace Ordning.Server.Items.Controllers
     {
         private readonly IItemService _itemService;
         private readonly IItemHistoryService _itemHistoryService;
-        private readonly ILogger<ItemController> _logger;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="ItemController"/> class.
         /// </summary>
         /// <param name="itemService">The item service.</param>
         /// <param name="itemHistoryService">The items' histories: take-outs, notes, put-backs and moves.</param>
-        /// <param name="logger">The logger.</param>
-        public ItemController(IItemService itemService, IItemHistoryService itemHistoryService, ILogger<ItemController> logger)
+        public ItemController(IItemService itemService, IItemHistoryService itemHistoryService)
         {
             _itemService = itemService;
             _itemHistoryService = itemHistoryService;
-            _logger = logger;
         }
 
         /// <summary>
