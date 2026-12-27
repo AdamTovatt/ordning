@@ -1,13 +1,14 @@
 # Items
 
 What is stored and where: items, each in its usual location, and each item's history of take-outs, notes,
-put-backs and moves. Locations, the places items live in, are their own domain (`Locations/`).
+put-backs and moves. The places items live in are [Locations](../Locations/Locations.md).
 
 ## Items (`items`)
 
 An item has a name, an optional description, optional properties (string keys and values), at most one
 photo ([Photos.md](Photos/Photos.md)) and the id of its **usual location**. Items go only in a location
-with no child locations. The location's id never changes, and a location with items in it cannot be deleted.
+with no child locations, which `ItemPlacement` checks when an item is created or moved. What a location is, and when
+one can be deleted, is in [Locations](../Locations/Locations.md#locations-locations).
 
 `ItemRepository` reads every item through one column list, which takes in the item's take-out state and
 last `seq`, so every read (an item, a list, search, an insert's `RETURNING`) answers the same shape.

@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-Ordning is an inventory system for organizing items and locations. Locations are the core organizing concept (each with a unique, human-readable string ID, and a parent/child chain), and items live inside locations and can be moved between them. See [spec.md](spec.md) for the full requirements (must/should/could/won't).
+Ordning is an inventory system for organizing items and locations. Locations are the core organizing concept (each with a unique, human-readable string ID, and a parent/child chain), and items live inside locations and can be moved between them. See [spec.md](spec.md) for the full requirements (must/should/could/won't), and [README.md](README.md) for running it locally and the list of domain docs.
 
 | Component    | Technology                                                 |
 |-------------|-----------------------------------------------------------|
@@ -22,10 +22,12 @@ Default branch is `master`, NOT `main`. Always use `master` for PRs and git oper
 
 ### Backend
 ```bash
-dotnet build                                  # Build entire solution
+dotnet build                                  # Build entire solution (Ordning.slnx)
 dotnet test Ordning.Server.Tests              # Run unit/integration tests (requires PostgreSQL)
 dotnet test --filter "FullyQualifiedName~ClassName.MethodName" Ordning.Server.Tests  # Single test
 ```
+
+`Directory.Build.props` sets the target framework, nullability and analysis for every project: every analyzer rule is on, and a warning fails the build. Fix what it raises. Only where a rule does not fit this code, turn it off in `.editorconfig` with the reason beside it, never with a `#pragma` or in a project file.
 
 Tests need a PostgreSQL instance on `localhost:5432`. `setup_test_db.sh` spins one up in Docker (`postgres:14-alpine`, user/password `postgres`, db `ordning_test`).
 
@@ -36,11 +38,11 @@ npm install        # Install dependencies
 npm run build      # Type-check + build
 npm run lint       # Run ESLint
 npm test           # Run the Vitest tests
-npm run dev        # Vite dev server (normally started automatically by the backend via SpaProxy)
+npm run dev        # Vite dev server on port 44903 (normally started automatically by the backend via SpaProxy)
 npm run codegen    # Regenerate API types from backend Swagger
 ```
 
-The frontend is never started separately — the backend serves it automatically (SpaProxy on `http://localhost:44903`). The backend listens on `http://localhost:5196`.
+The frontend is never started separately — the backend serves it automatically (SpaProxy on `http://localhost:44903`). The backend listens on `http://localhost:5196`. Both are plain http, with no dev certificate. `remote-claude.json` declares the same `dotnet run` as remote-claude's dev server. Port 44903 is shared by every app on the dev machine: if another holds it, ask before stopping that one, and leave the committed port as it is.
 
 ### Codegen (regenerating API types)
 Swagger is only enabled in Development. After changing backend API endpoints or DTOs, start the backend in Development and regenerate:
@@ -69,14 +71,18 @@ Ordning.Server --set-roles <email> <roles>     # comma-separated; "" clears them
 
 ```
 Ordning.slnx
+├── Directory.Build.props            # Build settings every project shares
+├── .editorconfig                    # Code style and the analyzer rules turned off, each with its reason
+├── .mcp.json                        # The MCP servers (see MCP Tools)
+├── remote-claude.json               # The dev server, for remote-claude
 ├── Ordning.Server/                  # ASP.NET Core 10.0 API
-│   ├── Auth/                        # Roles (UserRole) and what a request's token says (user, roles, session)
+│   ├── Auth/                        # Roles (UserRole) and what a request's token says (see Auth.md)
 │   ├── ByteShelf/                   # The ByteShelf shelf: address, key, HTTP client, IShelfClient
 │   ├── CommandLine/                 # Arguments and the terminal, for the user commands
-│   ├── Database/                    # Migrator, DI config, the database's own id
+│   ├── Database/                    # Migrator, DI config, the database's own id (see Database.md)
 │   ├── Hosting/                     # Web host settings, services and pipeline; APP_BASE_URL, trusted proxies
 │   ├── Items/                       # Items and their history: take-outs, notes, put-backs, moves (see Items.md); photos in Items/Photos (see Photos.md)
-│   ├── Locations/                   # Locations domain
+│   ├── Locations/                   # Locations domain (see Locations.md)
 │   ├── Users/                       # Accounts, sessions, passkeys, user commands (see Users.md)
 │   ├── Refusals/                    # The base of every domain's refusals and their kinds
 │   ├── Search/                      # The page of results every domain's search answers
@@ -103,6 +109,14 @@ Each backend domain follows: **Controllers → Services → Repositories → Mod
 
 All `EasyReasy.*` NuGet packages are in separate repos but we own the source.
 
+### Domain docs
+
+A domain's rules are written once, in the `<Domain>.md` in its folder: what it stores, the rules it holds and why, its endpoints, and its part of the client.
+
+- **Read it before changing the domain, and change it in the same commit** when what it says stops being true.
+- **A new domain gets one**, linked from the README's [Documentation](README.md#documentation) list.
+- **State what holds, not what changed**: no "now", "new" or "used to". Link to another doc's rule instead of repeating it.
+
 ## Architecture
 
 ### Key Patterns
@@ -115,12 +129,14 @@ All `EasyReasy.*` NuGet packages are in separate repos but we own the source.
 
 ### Database
 
-- PostgreSQL with dbup migrations in `Ordning.Server/Migrations/` (embedded resources, auto-run at startup via `DatabaseMigrator`)
-- **Feature branch migration rule**: If a migration was added on the current feature branch and needs changes, modify it in-place rather than adding a second migration. This keeps `master` clean — one migration per feature, not iterative fixups. Never modify migrations that have already been merged to `master`.
+Sessions, transactions and what a repository may assume are in [Database.md](Ordning.Server/Database/Database.md).
+
+- PostgreSQL with dbup migrations in `Ordning.Server/Migrations/`, run at startup.
+- **Migrations**: one per feature branch, changed in place until it merges, and never changed once on `master` ([Migrations](Ordning.Server/Database/Database.md#migrations)).
 
 ### Auth
 
-The full account and session rules are in [Users.md](Ordning.Server/Users/Users.md).
+The full account and session rules are in [Users.md](Ordning.Server/Users/Users.md), and how an endpoint asks who is calling in [Auth.md](Ordning.Server/Auth/Auth.md).
 
 - JWT-based via EasyReasy.Auth (`AddEasyReasyAuth`, issuer `ordning`). Sign-in is by email, with a password (`/api/auth/login`) or a passkey (`/api/auth/passkey`); `/api/auth/refresh` renews a session and `/api/auth/logout` ends it. No API keys.
 - **One session rule**: `Users/Services/UserSessionCheck`, on every request and every refresh. What makes a session stand or end belongs there.
@@ -134,9 +150,14 @@ The full account and session rules are in [Users.md](Ordning.Server/Users/Users.
 |------------------------------|-----------------------------------------------|
 | EasyReasy.EnvironmentVariables | Strongly-typed env vars, validated at startup |
 | EasyReasy.Auth               | JWT, rotating refresh tokens, passkeys (WebAuthn) |
-| EasyReasy.Database / .Npgsql | Database session/connection layer over Npgsql |
+| EasyReasy.Database / .Npgsql | Database session/connection layer over Npgsql; `IDbTransactionSession` where a transaction is required |
+| EasyReasy.Database.Testing   | The tests' database, one transaction per test. Its major version goes with EasyReasy.Database's: upgrade both together |
+| ByteShelfClient              | The ByteShelf shelf item photos are kept on   |
+| Swashbuckle                  | The API document the client's types are generated from |
 | Dapper                       | Query mapping extension methods               |
 | dbup                         | Database migration runner                     |
+
+`Microsoft.*` packages that track .NET stay on the major version of the target framework.
 
 Use the `nugetdocs` MCP tool for NuGet package usage questions.
 
@@ -152,12 +173,12 @@ If any of these arise, **stop immediately** and ask for guidance before continui
 
 | Rule | Detail |
 |------|--------|
-| Types | **Never use `var`** — always explicit types |
+| Types | **Never use `var`** — always explicit types (the build enforces it) |
 | Nullability | Nullable reference types enabled. No `null!` or `string.Empty` bypass (exception: test classes with good reason) |
 | Null safety | Use `required` keyword or proper constructors to enforce nullability |
 | File structure | One public type per file, file name matches type name |
 | Return types | No tuples for public return types |
-| Namespaces | Block-scoped namespaces and using statements |
+| Namespaces | Block-scoped namespaces (the build enforces it) and using statements |
 | Async | Async all the way — never use `.Result()` |
 | Naming | Microsoft C# conventions; prefer clear names over short ones |
 | Tests | `MethodName_Scenario_ExpectedBehavior` |
@@ -204,9 +225,9 @@ Every proxy in front of the server allows a request body as large as the server 
 
 ## MCP Tools
 
-Prefer these over alternative methods:
+`.mcp.json` configures these four. Each is a .NET tool that has to be installed on the machine: `dotnet tool install --global <package>`, with the packages `glider`, `FileMoverMcp`, `SearchReplaceMcp` and `NuGetDocsMcp`. Prefer them over alternative methods:
 
-- **`glider`**: Roslyn-powered C# semantic analysis. **Must be loaded at conversation start** via `load` with `Ordning.slnx` and `workingDirectory` set to repo root. If it stops working, run `dotnet tool update --global glider`.
-- **`filemover`**: Move files and folders during refactoring.
-- **`sr`**: Search-and-replace. Preferred for bulk refactoring and renaming.
-- **`nugetdocs`**: NuGet package docs, readme files, and member search. Try this first for third-party library questions.
+- **`glider`**: Roslyn-powered C# semantic analysis. **Must be loaded at conversation start** via `load` with `filePath` set to `Ordning.slnx` and `workingDirectory` set to repo root. If it stops working, run `dotnet tool update --global glider`.
+- **`filemover`** (`fm`): Move files and folders during refactoring.
+- **`search-and-replace`** (`sr`): Search-and-replace. Preferred for bulk refactoring and renaming.
+- **`nugetdocs`** (`nd`): NuGet package docs, readme files, and member search. Try this first for third-party library questions.
