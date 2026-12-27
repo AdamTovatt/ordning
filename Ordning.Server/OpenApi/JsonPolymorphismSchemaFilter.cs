@@ -15,6 +15,12 @@ namespace Ordning.Server.OpenApi
     /// </summary>
     public sealed class JsonPolymorphismSchemaFilter : ISchemaFilter
     {
+        /// <summary>
+        /// The extension that marks a derived type's schema, for <see cref="JsonPolymorphismDocumentFilter"/> to
+        /// check every reference to it by, and remove.
+        /// </summary>
+        public const string DerivedTypeExtension = "x-json-derived-type";
+
         // What System.Text.Json writes the discriminator as when no JsonPolymorphicAttribute names another.
         private const string DefaultDiscriminatorName = "$type";
 
@@ -77,6 +83,7 @@ namespace Ordning.Server.OpenApi
 
             schema.Properties = properties;
             schema.Required.Add(name);
+            schema.Extensions[DerivedTypeExtension] = new OpenApiBoolean(true);
         }
 
         private static Type? PolymorphicBaseOf(Type type)

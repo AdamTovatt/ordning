@@ -2,7 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.OpenApi.Any;
 using Microsoft.OpenApi.Models;
-using Ordning.Server.OpenApi;
+using Ordning.Server.Tests.TestUtilities;
 using Swashbuckle.AspNetCore.SwaggerGen;
 
 namespace Ordning.Server.Tests.OpenApi
@@ -13,18 +13,15 @@ namespace Ordning.Server.Tests.OpenApi
     /// </summary>
     public class JsonPolymorphismSchemaFilterTests
     {
-        // As the web host writes JSON.
-        private static readonly JsonSerializerOptions SerializerOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
-
         [Fact]
         public void GenerateSchema_WhenAnInterfaceListsItsTypesWithoutNamingTheDiscriminator_DescribesThemUnderSystemTextJsonsDefault()
         {
             SchemaRepository repository = new SchemaRepository();
 
-            Generator().GenerateSchema(typeof(IShape), repository);
+            PolymorphismSchemaGenerator.Create().GenerateSchema(typeof(IShape), repository);
 
             // As the serializer writes a circle: its discriminator first, then its members.
-            using JsonDocument written = JsonDocument.Parse(JsonSerializer.Serialize<IShape>(new Circle { Radius = 2 }, SerializerOptions));
+            using JsonDocument written = JsonDocument.Parse(JsonSerializer.Serialize<IShape>(new Circle { Radius = 2 }, PolymorphismSchemaGenerator.SerializerOptions));
             JsonProperty[] members = written.RootElement.EnumerateObject().ToArray();
             OpenApiSchema shape = repository.Schemas[nameof(IShape)];
             Assert.Equal(members[0].Name, shape.Discriminator.PropertyName);
@@ -41,7 +38,7 @@ namespace Ordning.Server.Tests.OpenApi
         {
             SchemaRepository repository = new SchemaRepository();
 
-            Generator().GenerateSchema(typeof(Drawing), repository);
+            PolymorphismSchemaGenerator.Create().GenerateSchema(typeof(Drawing), repository);
 
             OpenApiSchema shape = repository.Schemas[nameof(Drawing)].Properties["shape"];
             Assert.Equal(nameof(IShape), Assert.Single(shape.AllOf).Reference.Id);
@@ -52,7 +49,7 @@ namespace Ordning.Server.Tests.OpenApi
         [Fact]
         public void GenerateSchema_WhenADerivedTypeIsNamedByANumber_Throws()
         {
-            InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() => Generator().GenerateSchema(typeof(Numbered), new SchemaRepository()));
+            InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() => PolymorphismSchemaGenerator.Create().GenerateSchema(typeof(Numbered), new SchemaRepository()));
 
             Assert.Contains(nameof(NumberedOne), exception.Message);
         }
@@ -60,17 +57,9 @@ namespace Ordning.Server.Tests.OpenApi
         [Fact]
         public void GenerateSchema_WhenTwoBasesListTheSameType_Throws()
         {
-            InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() => Generator().GenerateSchema(typeof(Listed), new SchemaRepository()));
+            InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() => PolymorphismSchemaGenerator.Create().GenerateSchema(typeof(Listed), new SchemaRepository()));
 
             Assert.Contains($"{nameof(ListingBase)} and {nameof(IListing)}", exception.Message);
-        }
-
-        private static SchemaGenerator Generator()
-        {
-            // A member of a class type is wrapped in allOf, as the web host's document does, and filtered as itself.
-            SchemaGeneratorOptions options = new SchemaGeneratorOptions { UseAllOfToExtendReferenceSchemas = true };
-            options.SchemaFilters.Add(new JsonPolymorphismSchemaFilter());
-            return new SchemaGenerator(options, new JsonSerializerDataContractResolver(SerializerOptions));
         }
 
         [JsonDerivedType(typeof(Circle), "circle")]

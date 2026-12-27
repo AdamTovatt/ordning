@@ -134,6 +134,8 @@ namespace Ordning.Server.Tests.OpenApi
                 Assert.Contains("kind", schema.Required);
                 Assert.Equal(MembersOfEveryItemEvent.Concat(kind.Value.OwnMembers).Order(), schema.Properties.Keys.Order());
                 Assert.Empty(schema.AllOf);
+                // The mark the document's check reads is gone from what is published.
+                Assert.False(schema.Extensions.ContainsKey(JsonPolymorphismSchemaFilter.DerivedTypeExtension));
             });
         }
     }

@@ -38,6 +38,7 @@ namespace Ordning.Server.Hosting
                 options.UseAllOfToExtendReferenceSchemas();
                 options.MapWebAuthnTypes();
                 options.SchemaFilter<JsonPolymorphismSchemaFilter>();
+                options.DocumentFilter<JsonPolymorphismDocumentFilter>();
                 options.SchemaFilter<UserRoleSchemaFilter>();
             });
 
