@@ -1,3 +1,4 @@
+using Ordning.Server.Auth;
 using Ordning.Server.Items.Exceptions;
 using Ordning.Server.Items.Models;
 using Ordning.Server.Items.Photos;
@@ -6,8 +7,9 @@ namespace Ordning.Server.Items.Services
 {
     /// <summary>
     /// Service interface for item business logic operations: reading, creating, changing, deleting and searching
-    /// items, and their photos. Their histories are <see cref="IItemHistoryService"/>'s. What it refuses, it refuses
-    /// with a <see cref="Refusals.RefusalException"/> (<c>Items/Exceptions</c>).
+    /// items, and their photos. Their histories are <see cref="IItemHistoryService"/>'s, but for the <c>added</c>
+    /// event creating an item records. What it refuses, it refuses with a <see cref="Refusals.RefusalException"/>
+    /// (<c>Items/Exceptions</c>).
     /// </summary>
     public interface IItemService
     {
@@ -33,15 +35,17 @@ namespace Ordning.Server.Items.Services
         Task<IEnumerable<Item>> GetItemsByLocationIdAsync(string locationId);
 
         /// <summary>
-        /// Creates a new item in the system.
+        /// Creates a new item in the system, and records who added it, and where, as the first event of its history.
         /// </summary>
         /// <param name="name">The name of the item.</param>
         /// <param name="locationId">The location identifier where the item is stored.</param>
+        /// <param name="actorId">The signed-in account that adds it.</param>
         /// <param name="description">The description of the item. Defaults to null.</param>
         /// <param name="properties">The optional properties of the item as key/value pairs. Defaults to null.</param>
-        /// <returns>The created item.</returns>
+        /// <returns>The created item, whose <see cref="Item.LastSeq"/> is 1, its <c>added</c> event's.</returns>
         /// <exception cref="InvalidItemInputException">The location does not exist or has child locations.</exception>
-        Task<Item> CreateItemAsync(string name, string locationId, string? description = null, Dictionary<string, string>? properties = null);
+        /// <exception cref="AuthenticatedUserException">The account no longer exists.</exception>
+        Task<Item> CreateItemAsync(string name, string locationId, Guid actorId, string? description = null, Dictionary<string, string>? properties = null);
 
         /// <summary>
         /// Updates an existing item in the system.

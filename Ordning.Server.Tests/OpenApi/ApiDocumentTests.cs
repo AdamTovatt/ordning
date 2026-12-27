@@ -29,6 +29,7 @@ namespace Ordning.Server.Tests.OpenApi
         [InlineData("Item", "takeOut", "ItemTakeOut")]
         [InlineData("Item", "photo", "ItemPhoto")]
         [InlineData("ItemEvent", "move", "ItemEventMove")]
+        [InlineData("ItemEvent", "addedTo", "ItemEventLocation")]
         public void GetSwagger_MarksAPropertyOfAClassTypeThatMayBeNullAsNullable(string schema, string property, string referenced)
         {
             OpenApiDocument document = App.Services.GetRequiredService<ISwaggerProvider>().GetSwagger("v1");
@@ -82,7 +83,7 @@ namespace Ordning.Server.Tests.OpenApi
         {
             OpenApiDocument document = App.Services.GetRequiredService<ISwaggerProvider>().GetSwagger("v1");
 
-            Assert.Equal(new[] { "taken_out", "note", "put_back", "moved" }, document.Components.Schemas["ItemEventKind"].Enum.Select(value => ((OpenApiString)value).Value));
+            Assert.Equal(new[] { "added", "taken_out", "note", "put_back", "moved" }, document.Components.Schemas["ItemEventKind"].Enum.Select(value => ((OpenApiString)value).Value));
         }
     }
 }

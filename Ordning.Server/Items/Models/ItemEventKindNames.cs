@@ -6,6 +6,9 @@ namespace Ordning.Server.Items.Models
     /// </summary>
     public static class ItemEventKindNames
     {
+        /// <summary>The name of <see cref="ItemEventKind.Added"/>.</summary>
+        public const string Added = "added";
+
         /// <summary>The name of <see cref="ItemEventKind.TakenOut"/>.</summary>
         public const string TakenOut = "taken_out";
 

@@ -14,6 +14,7 @@ using Ordning.Server.Items.Services;
 using Ordning.Server.Locations.Repositories;
 using Ordning.Server.Tests.Photos;
 using Ordning.Server.Tests.TestUtilities;
+using Ordning.Server.Users.Repositories;
 
 namespace Ordning.Server.Tests.Services
 {
@@ -305,6 +306,8 @@ namespace Ordning.Server.Tests.Services
             sessionFactory.Setup(f => f.CreateSessionWithTransactionAsync()).ReturnsAsync(MockSession.Object);
             return new ItemService(
                 MockItemRepository.Object,
+                new Mock<IItemEventRepository>(MockBehavior.Strict).Object,
+                new ItemEventRecording(new Mock<IUserRepository>(MockBehavior.Strict).Object),
                 new ItemPlacement(new Mock<ILocationRepository>(MockBehavior.Strict).Object),
                 new ItemMapper(Signer),
                 sessionFactory.Object,

@@ -1,11 +1,13 @@
 using EasyReasy.Database;
 using Moq;
+using Ordning.Server.Auth;
 using Ordning.Server.Items.Exceptions;
 using Ordning.Server.Items.Models;
 using Ordning.Server.Items.Photos;
 using Ordning.Server.Items.Repositories;
 using Ordning.Server.Items.Services;
 using Ordning.Server.Tests.TestUtilities;
+using Ordning.Server.Users.Models;
 
 namespace Ordning.Server.Tests.Services
 {
@@ -24,6 +26,8 @@ namespace Ordning.Server.Tests.Services
         {
             Service = new ItemService(
                 MockItems.Object,
+                MockEvents.Object,
+                new ItemEventRecording(MockUsers.Object),
                 new ItemPlacement(MockLocations.Object),
                 new ItemMapper(MockPhotoUrlSigner.Object),
                 MockSessionFactory.Object,
@@ -119,17 +123,26 @@ namespace Ordning.Server.Tests.Services
         }
 
         [Fact]
-        public async Task CreateItemAsync_WhenTheLocationTakesItems_CreatesTheItemAndCommits()
+        public async Task CreateItemAsync_WhenTheLocationTakesItems_CreatesTheItemAppendsItsAddedEventAndCommits()
         {
-            GivenLocation(Shelf, "Shelf");
+            GivenLocation(Shelf, "Top shelf");
             Dictionary<string, string> properties = new Dictionary<string, string> { { "weight", "500g" } };
+            Guid id = Guid.NewGuid();
             MockItems
                 .Setup(r => r.CreateAsync(It.IsAny<Guid>(), "Hammer", "A claw hammer", Shelf, properties, MockSession.Object))
-                .ReturnsAsync(Row(Guid.NewGuid(), Shelf));
+                .ReturnsAsync(Row(id, Shelf));
+            MockItems.Setup(r => r.GetByIdAsync(id, MockSession.Object)).ReturnsAsync(Row(id, Shelf, lastSeq: 1));
 
-            Item result = await Service.CreateItemAsync("Hammer", Shelf, "A claw hammer", properties);
+            Item result = await Service.CreateItemAsync("Hammer", Shelf, Actor.Id, "A claw hammer", properties);
 
-            Assert.Equal(Shelf, result.LocationId);
+            Assert.Equal(id, result.Id);
+            Assert.Equal(1, result.LastSeq);
+            MockEvents.Verify(r => r.AppendAddedAsync(
+                id,
+                It.Is<ItemEventLocation>(to => to.Id == Shelf && to.Name == "Top shelf"),
+                Actor,
+                MockSession.Object), Times.Once);
+            MockSessionFactory.Verify(f => f.CreateSessionWithTransactionAsync(), Times.Once);
             VerifyCommitted();
         }
 
@@ -139,9 +152,57 @@ namespace Ordning.Server.Tests.Services
             // Which locations take items is ItemPlacement's, tested in ItemPlacementTests.
             GivenLocation(Garage, "Garage", hasChildren: true);
 
-            await Assert.ThrowsAsync<InvalidItemInputException>(() => Service.CreateItemAsync("Hammer", Garage));
+            await Assert.ThrowsAsync<InvalidItemInputException>(() => Service.CreateItemAsync("Hammer", Garage, Actor.Id));
 
             VerifyNothingCreated();
+            VerifyNotCommitted();
+        }
+
+        [Fact]
+        public async Task CreateItemAsync_WhenTheAccountIsGone_ThrowsAccountGoneAndCreatesNothing()
+        {
+            GivenLocation(Shelf, "Shelf");
+
+            await Assert.ThrowsAsync<AuthenticatedUserException>(() => Service.CreateItemAsync("Hammer", Shelf, Guid.NewGuid()));
+
+            VerifyNothingCreated();
+            VerifyNotCommitted();
+        }
+
+        [Fact]
+        public async Task CreateItemAsync_WhenAppendingTheAddedEventFails_CommitsNeitherTheItemNorItsHistory()
+        {
+            GivenLocation(Shelf, "Shelf");
+            Guid id = Guid.NewGuid();
+            MockItems
+                .Setup(r => r.CreateAsync(It.IsAny<Guid>(), "Hammer", null, Shelf, null, MockSession.Object))
+                .ReturnsAsync(Row(id, Shelf));
+            InvalidOperationException failure = new InvalidOperationException("The append failed.");
+            MockEvents
+                .Setup(r => r.AppendAddedAsync(id, It.IsAny<ItemEventLocation>(), Actor, MockSession.Object))
+                .ThrowsAsync(failure);
+
+            InvalidOperationException thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => Service.CreateItemAsync("Hammer", Shelf, Actor.Id));
+
+            Assert.Same(failure, thrown);
+            VerifyNotCommitted();
+        }
+
+        [Fact]
+        public async Task CreateItemAsync_WhenTheItemCannotBeReadBack_ThrowsAndCommitsNothing()
+        {
+            // The insert's own transaction cannot lose the row, so this is a fault, not a refusal.
+            GivenLocation(Shelf, "Shelf");
+            Guid id = Guid.NewGuid();
+            MockItems
+                .Setup(r => r.CreateAsync(It.IsAny<Guid>(), "Hammer", null, Shelf, null, MockSession.Object))
+                .ReturnsAsync(Row(id, Shelf));
+            MockItems.Setup(r => r.GetByIdAsync(id, MockSession.Object)).ReturnsAsync((ItemDbModel?)null);
+
+            InvalidOperationException thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => Service.CreateItemAsync("Hammer", Shelf, Actor.Id));
+
+            Assert.Contains(id.ToString(), thrown.Message);
+            MockEvents.Verify(r => r.AppendAddedAsync(id, It.IsAny<ItemEventLocation>(), Actor, MockSession.Object), Times.Once);
             VerifyNotCommitted();
         }
 
@@ -233,6 +294,7 @@ namespace Ordning.Server.Tests.Services
         private void VerifyNothingCreated()
         {
             MockItems.Verify(r => r.CreateAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<Dictionary<string, string>?>(), It.IsAny<IDbSession?>()), Times.Never);
+            MockEvents.Verify(r => r.AppendAddedAsync(It.IsAny<Guid>(), It.IsAny<ItemEventLocation>(), It.IsAny<User>(), It.IsAny<IDbSession>()), Times.Never);
         }
     }
 }

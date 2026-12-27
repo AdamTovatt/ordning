@@ -27,13 +27,42 @@ namespace Ordning.Server.Tests.Repositories
             Assert.Throws<InvalidOperationException>(() => Row(ItemEventKindNames.Moved, fromId, fromName, toId, toName).ToDomainEvent());
         }
 
+        [Theory]
+        [InlineData(null, "Garage")]
+        [InlineData("garage", null)]
+        public void ToDomainEvent_WhenAnAddedEventLacksItsLocation_Throws(string? toId, string? toName)
+        {
+            Assert.Throws<InvalidOperationException>(() => Row(ItemEventKindNames.Added, toId: toId, toName: toName).ToDomainEvent());
+        }
+
         [Fact]
-        public void ToDomainEvent_WhenAnotherKindNamesLocations_LeavesTheMoveOut()
+        public void ToDomainEvent_WhenAnAddedEvent_AnswersAddedToAndNoMove()
+        {
+            ItemEvent itemEvent = Row(ItemEventKindNames.Added, toId: "garage", toName: "Garage").ToDomainEvent();
+
+            Assert.Equal(ItemEventKind.Added, itemEvent.Kind);
+            Assert.Equal("garage", itemEvent.AddedTo?.Id);
+            Assert.Equal("Garage", itemEvent.AddedTo?.Name);
+            Assert.Null(itemEvent.Move);
+        }
+
+        [Fact]
+        public void ToDomainEvent_WhenAMove_LeavesAddedToOut()
+        {
+            ItemEvent itemEvent = Row(ItemEventKindNames.Moved, "shelf", "Shelf", "garage", "Garage").ToDomainEvent();
+
+            Assert.Equal("garage", itemEvent.Move?.To.Id);
+            Assert.Null(itemEvent.AddedTo);
+        }
+
+        [Fact]
+        public void ToDomainEvent_WhenAnotherKindNamesLocations_LeavesTheMoveAndAddedToOut()
         {
             ItemEvent itemEvent = Row(ItemEventKindNames.PutBack, "shelf", "Shelf", "garage", "Garage").ToDomainEvent();
 
             Assert.Equal(ItemEventKind.PutBack, itemEvent.Kind);
             Assert.Null(itemEvent.Move);
+            Assert.Null(itemEvent.AddedTo);
         }
 
         private static ItemEventDbModel Row(string kind, string? fromId = null, string? fromName = null, string? toId = null, string? toName = null)

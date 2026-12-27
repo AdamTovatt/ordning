@@ -1,11 +1,9 @@
 using EasyReasy.Database;
-using Ordning.Server.Auth;
 using Ordning.Server.Items.Exceptions;
 using Ordning.Server.Items.Models;
 using Ordning.Server.Items.Repositories;
 using Ordning.Server.Locations.Repositories;
 using Ordning.Server.Users.Models;
-using Ordning.Server.Users.Repositories;
 
 namespace Ordning.Server.Items.Services
 {
@@ -18,7 +16,7 @@ namespace Ordning.Server.Items.Services
     {
         private readonly IItemRepository _itemRepository;
         private readonly IItemEventRepository _itemEventRepository;
-        private readonly IUserRepository _userRepository;
+        private readonly ItemEventRecording _recording;
         private readonly ILocationRepository _locationRepository;
         private readonly ItemPlacement _placement;
         private readonly ItemMapper _mapper;
@@ -29,7 +27,7 @@ namespace Ordning.Server.Items.Services
         /// </summary>
         /// <param name="itemRepository">The items.</param>
         /// <param name="itemEventRepository">The items' histories.</param>
-        /// <param name="userRepository">The accounts, for who did what in an item's history.</param>
+        /// <param name="recording">Who does each write, and the locations it names, as the history records them.</param>
         /// <param name="locationRepository">The locations, for where a move records an item came from.</param>
         /// <param name="placement">Which locations items can be moved to.</param>
         /// <param name="mapper">Turns the items read into the items answered with.</param>
@@ -37,7 +35,7 @@ namespace Ordning.Server.Items.Services
         public ItemHistoryService(
             IItemRepository itemRepository,
             IItemEventRepository itemEventRepository,
-            IUserRepository userRepository,
+            ItemEventRecording recording,
             ILocationRepository locationRepository,
             ItemPlacement placement,
             ItemMapper mapper,
@@ -45,7 +43,7 @@ namespace Ordning.Server.Items.Services
         {
             _itemRepository = itemRepository;
             _itemEventRepository = itemEventRepository;
-            _userRepository = userRepository;
+            _recording = recording;
             _locationRepository = locationRepository;
             _placement = placement;
             _mapper = mapper;
@@ -87,8 +85,8 @@ namespace Ordning.Server.Items.Services
         {
             await using (IDbSession session = await _sessionFactory.CreateSessionWithTransactionAsync())
             {
-                User actor = await GetActorAsync(actorId, session);
-                ItemEventLocation to = AsRecorded(await _placement.RequireCanHoldItemsAsync(newLocationId, session));
+                User actor = await _recording.GetActorAsync(actorId, session);
+                ItemEventLocation to = ItemEventRecording.AsRecorded(await _placement.RequireCanHoldItemsAsync(newLocationId, session));
 
                 IReadOnlyList<ItemDbModel> items = await RequireForWriteAsync(itemIds, session);
 
@@ -103,7 +101,7 @@ namespace Ordning.Server.Items.Services
                             // The item's location cannot be deleted while it is there (ON DELETE RESTRICT), so the
                             // item was moved away since it was read.
                             ?? throw new ItemChangedConcurrentlyException();
-                        from = AsRecorded(fromLocation);
+                        from = ItemEventRecording.AsRecorded(fromLocation);
                         fromLocations[item.LocationId] = from;
                     }
 
@@ -192,7 +190,7 @@ namespace Ordning.Server.Items.Services
         {
             await using (IDbSession session = await _sessionFactory.CreateSessionWithTransactionAsync())
             {
-                User actor = await GetActorAsync(actorId, session);
+                User actor = await _recording.GetActorAsync(actorId, session);
                 ItemDbModel item = (await RequireForWriteAsync(new[] { id }, session))[0];
 
                 // Before append, which checks the item's state and appends in one step. The state alone cannot refuse
@@ -232,28 +230,6 @@ namespace Ordning.Server.Items.Services
             }
 
             return items;
-        }
-
-        /// <summary>
-        /// The account that does a write, as its history records it.
-        /// </summary>
-        /// <param name="actorId">The signed-in account's id.</param>
-        /// <param name="session">The write's session.</param>
-        /// <returns>The account.</returns>
-        /// <exception cref="AuthenticatedUserException">The account no longer exists.</exception>
-        private async Task<User> GetActorAsync(Guid actorId, IDbSession session)
-        {
-            return await _userRepository.GetByIdAsync(actorId, session) ?? throw AuthenticatedUserException.AccountGone();
-        }
-
-        /// <summary>
-        /// A location as a move records it: its id, and its name as it is now.
-        /// </summary>
-        /// <param name="location">The location.</param>
-        /// <returns>The location, as recorded.</returns>
-        private static ItemEventLocation AsRecorded(LocationDbModel location)
-        {
-            return new ItemEventLocation { Id = location.Id, Name = location.Name };
         }
     }
 }

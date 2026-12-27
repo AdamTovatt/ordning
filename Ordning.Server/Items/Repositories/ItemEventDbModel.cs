@@ -25,10 +25,10 @@ namespace Ordning.Server.Items.Repositories
         /// <summary>Gets, for a move, the name the location moved from had at the time.</summary>
         public required string? FromLocationName { get; init; }
 
-        /// <summary>Gets, for a move, the id of the location moved to.</summary>
+        /// <summary>Gets, for a move or an <c>added</c> event, the id of the location moved or added to.</summary>
         public required string? ToLocationId { get; init; }
 
-        /// <summary>Gets, for a move, the name the location moved to had at the time.</summary>
+        /// <summary>Gets, for a move or an <c>added</c> event, the name the location moved or added to had at the time.</summary>
         public required string? ToLocationName { get; init; }
 
         /// <summary>Gets the display name, at the time, of the person who did it.</summary>
@@ -46,6 +46,7 @@ namespace Ordning.Server.Items.Repositories
         {
             ItemEventKind kind = Kind switch
             {
+                ItemEventKindNames.Added => ItemEventKind.Added,
                 ItemEventKindNames.TakenOut => ItemEventKind.TakenOut,
                 ItemEventKindNames.Note => ItemEventKind.Note,
                 ItemEventKindNames.PutBack => ItemEventKind.PutBack,
@@ -60,6 +61,7 @@ namespace Ordning.Server.Items.Repositories
                 Kind = kind,
                 Note = Note,
                 Move = kind == ItemEventKind.Moved ? ToMove() : null,
+                AddedTo = kind == ItemEventKind.Added ? ToDestination() : null,
                 UserName = UserName,
                 OccurredAt = OccurredAt,
             };
@@ -67,16 +69,26 @@ namespace Ordning.Server.Items.Repositories
 
         private ItemEventMove ToMove()
         {
-            if (FromLocationId == null || FromLocationName == null || ToLocationId == null || ToLocationName == null)
+            if (FromLocationId == null || FromLocationName == null)
             {
-                throw new InvalidOperationException($"Moved item event {Id} lacks a location.");
+                throw new InvalidOperationException($"Moved item event {Id} lacks the location it was moved from.");
             }
 
             return new ItemEventMove
             {
                 From = new ItemEventLocation { Id = FromLocationId, Name = FromLocationName },
-                To = new ItemEventLocation { Id = ToLocationId, Name = ToLocationName },
+                To = ToDestination(),
             };
+        }
+
+        private ItemEventLocation ToDestination()
+        {
+            if (ToLocationId == null || ToLocationName == null)
+            {
+                throw new InvalidOperationException($"Item event {Id} ({Kind}) lacks the location it went to.");
+            }
+
+            return new ItemEventLocation { Id = ToLocationId, Name = ToLocationName };
         }
     }
 }

@@ -16,6 +16,15 @@ namespace Ordning.Server.Locations.Repositories
         Task<LocationDbModel?> GetByIdAsync(string id, IDbSession? session = null);
 
         /// <summary>
+        /// Gets a location and holds it until <paramref name="session"/>'s transaction ends: until then it can be
+        /// neither renamed nor deleted, so a write can record it as read.
+        /// </summary>
+        /// <param name="id">The unique identifier of the location.</param>
+        /// <param name="session">The write's session, with its transaction.</param>
+        /// <returns>The location database model if found; otherwise, null.</returns>
+        Task<LocationDbModel?> GetAndHoldAsync(string id, IDbSession session);
+
+        /// <summary>
         /// Gets all locations in the database.
         /// </summary>
         /// <param name="session">Optional database session. If not provided, a new session will be created.</param>

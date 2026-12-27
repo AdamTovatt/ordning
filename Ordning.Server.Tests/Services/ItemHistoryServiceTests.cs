@@ -9,7 +9,6 @@ using Ordning.Server.Items.Services;
 using Ordning.Server.Locations.Repositories;
 using Ordning.Server.Tests.TestUtilities;
 using Ordning.Server.Users.Models;
-using Ordning.Server.Users.Repositories;
 
 namespace Ordning.Server.Tests.Services
 {
@@ -21,19 +20,15 @@ namespace Ordning.Server.Tests.Services
     {
         private const string Attic = "attic";
 
-        private Mock<IItemEventRepository> MockEvents { get; } = new Mock<IItemEventRepository>();
-        private Mock<IUserRepository> MockUsers { get; } = new Mock<IUserRepository>();
         private Mock<IPhotoUrlSigner> MockPhotoUrlSigner { get; } = new Mock<IPhotoUrlSigner>(MockBehavior.Strict);
         private ItemHistoryService Service { get; }
-        private User Actor { get; } = new User { Id = Guid.NewGuid(), Email = "ada@example.com", DisplayName = "Ada", Roles = new[] { UserRole.Write } };
 
         public ItemHistoryServiceTests()
         {
-            MockUsers.Setup(r => r.GetByIdAsync(Actor.Id, MockSession.Object)).ReturnsAsync(Actor);
             Service = new ItemHistoryService(
                 MockItems.Object,
                 MockEvents.Object,
-                MockUsers.Object,
+                new ItemEventRecording(MockUsers.Object),
                 MockLocations.Object,
                 new ItemPlacement(MockLocations.Object),
                 new ItemMapper(MockPhotoUrlSigner.Object),

@@ -75,7 +75,7 @@ Ordning.sln
 │   ├── CommandLine/                 # Arguments and the terminal, for the user commands
 │   ├── Database/                    # Migrator, DI config, the database's own id
 │   ├── Hosting/                     # Web host settings, services and pipeline; APP_BASE_URL, trusted proxies
-│   ├── Items/                       # Items and their history: take-outs, notes, put-backs, moves (see Items.md); photos in Items/Photos (see Photos.md)
+│   ├── Items/                       # Items and their history: who added them, take-outs, notes, put-backs, moves (see Items.md); photos in Items/Photos (see Photos.md)
 │   ├── Locations/                   # Locations domain
 │   ├── Users/                       # Accounts, sessions, passkeys, user commands (see Users.md)
 │   ├── Refusals/                    # The base of every domain's refusals and their kinds

@@ -1600,6 +1600,9 @@ namespace Ordning.Server.Tests.Repositories
             { new[] { "taken_out:first time", "note:still out", "put_back", "taken_out:second time" }, true, "second time" },
             { new[] { "taken_out:Lent to Bea", "moved" }, true, "Lent to Bea" },
             { new[] { "moved" }, false, null },
+            { new[] { "added" }, false, null },
+            { new[] { "added", "taken_out:Lent to Bea" }, true, "Lent to Bea" },
+            { new[] { "added", "taken_out:Lent to Bea", "put_back" }, false, null },
         };
 
         [Theory]
@@ -1795,7 +1798,8 @@ namespace Ordning.Server.Tests.Repositories
         }
 
         // Appends "kind:note" entries (a note after the colon; none when empty) to an item with no history yet,
-        // as one account; a "moved" entry names the same made-up location on both sides.
+        // as one account; a "moved" entry names the same made-up location on both sides, and an "added" one, first
+        // if at all, names it too.
         private async Task AppendAsync(Guid itemId, string[] history, IDbSession session)
         {
             User actor = await Rows.ActorAsync("Ada", session);
@@ -1808,6 +1812,7 @@ namespace Ordning.Server.Tests.Repositories
                 ItemEventLocation here = new ItemEventLocation { Id = "here", Name = "Here" };
                 Task append = parts[0] switch
                 {
+                    ItemEventKindNames.Added => Rows.Events.AppendAddedAsync(itemId, here, actor, session),
                     ItemEventKindNames.TakenOut => Rows.Events.AppendTakenOutAsync(itemId, seq, note, actor, session),
                     ItemEventKindNames.Note => Rows.Events.AppendNoteAsync(itemId, seq, note ?? throw new ArgumentException($"A note entry without a note: '{entry}'.", nameof(history)), actor, session),
                     ItemEventKindNames.PutBack => Rows.Events.AppendPutBackAsync(itemId, seq, actor, session),

@@ -8,6 +8,10 @@ namespace Ordning.Server.Items.Models
     [JsonConverter(typeof(JsonStringEnumConverter<ItemEventKind>))]
     public enum ItemEventKind
     {
+        /// <summary>The item was added to Ordning, in a location: always its first event.</summary>
+        [JsonStringEnumMemberName(ItemEventKindNames.Added)]
+        Added,
+
         /// <summary>The item was taken out of its usual location, with or without a note.</summary>
         [JsonStringEnumMemberName(ItemEventKindNames.TakenOut)]
         TakenOut,

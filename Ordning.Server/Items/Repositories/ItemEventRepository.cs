@@ -57,6 +57,14 @@ namespace Ordning.Server.Items.Repositories
         }
 
         /// <inheritdoc />
+        public async Task AppendAddedAsync(Guid itemId, ItemEventLocation to, User actor, IDbSession session)
+        {
+            // An item inserted in this transaction is seen by no other until it commits, so nothing can have
+            // appended to its history or deleted it: the refusals AppendAsync throws cannot happen here.
+            await AppendAsync(itemId, seq: 1, ItemEventKindNames.Added, note: null, from: null, to, actor, session);
+        }
+
+        /// <inheritdoc />
         public async Task AppendTakenOutAsync(Guid itemId, int seq, string? note, User actor, IDbSession session)
         {
             await AppendAsync(itemId, seq, ItemEventKindNames.TakenOut, note, from: null, to: null, actor, session);

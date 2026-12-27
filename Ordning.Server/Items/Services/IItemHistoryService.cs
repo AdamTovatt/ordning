@@ -6,8 +6,9 @@ namespace Ordning.Server.Items.Services
 {
     /// <summary>
     /// The writes to items' histories, and reading them: taking an item out, giving it a new note, putting it back,
-    /// and moving items. What it refuses, it refuses with a <see cref="Refusals.RefusalException"/>
-    /// (<c>Items/Exceptions</c>).
+    /// and moving items. The <c>added</c> event that starts the history of each item created is
+    /// <see cref="IItemService.CreateItemAsync"/>'s; items created before the kind existed have none. What it
+    /// refuses, it refuses with a <see cref="Refusals.RefusalException"/> (<c>Items/Exceptions</c>).
     /// </summary>
     public interface IItemHistoryService
     {

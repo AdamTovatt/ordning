@@ -1,7 +1,7 @@
 # Items
 
-What is stored and where: items, each in its usual location, and each item's history of take-outs, notes,
-put-backs and moves. Locations, the places items live in, are their own domain (`Locations/`).
+What is stored and where: items, each in its usual location, and each item's history: who added it, and its
+take-outs, notes, put-backs and moves. Locations, the places items live in, are their own domain (`Locations/`).
 
 ## Items (`items`)
 
@@ -18,6 +18,7 @@ Each item's history is a list of events, ordered by `seq`, never by time:
 
 | Kind | What happened | What it carries |
 |---|---|---|
+| `added` | Added to Ordning: always the first event, at `seq` 1 | The location it was added to: its id and name, as they were then |
 | `taken_out` | Taken out of its usual location, to somewhere outside Ordning | An optional note: why |
 | `note` | A new note while it is out, which becomes the current one | The note |
 | `put_back` | Put back in its usual location | Nothing more |
@@ -28,6 +29,11 @@ clock. A check per kind pins which columns are set.
 
 - **Append only.** `ItemEventRepository` alone writes the table, one method per kind, and nothing updates or
   deletes an event. Deleting an item deletes its history with it, the one exception.
+- **Who added an item.** Creating an item appends its `added` event in the transaction that inserts it, so a
+  new item answers `lastSeq` 1, and if either write fails neither is kept. The check pins `added` to `seq` 1,
+  so an item has at most one. Items created before the `added` kind existed have none, and nothing backfills
+  them: their history starts with whatever happened to them next, and `created_at` still says when they were
+  made.
 - **State comes from the history.** An item is out while its latest `taken_out` or `put_back` is a
   `taken_out`, and its current note is the newest `taken_out` or `note` since. No state is copied onto
   `items`. The rules that derive from the history live in views, which the item reads go through:
@@ -35,8 +41,8 @@ clock. A check per kind pins which columns are set.
   as `lastSeq`) and `item_history_notes` (what search matches). `ItemRepository` never reads the table itself.
 - **A taken-out item keeps its location.** It stays listed there, and moving it changes its usual location
   while it stays out. Putting it back always means back to its usual location.
-- **Moved locations are not linked.** A location's id can be used again once its location is deleted, so a
-  `moved` event keeps the names, and shows what happened then, not what the id names now.
+- **Recorded locations are not linked.** A location's id can be used again once its location is deleted, so a
+  `moved` or `added` event keeps the names, and shows what happened then, not what the id names now.
 - **Accounts with history stay.** `item_event.user_id` holds its account (`ON DELETE RESTRICT`).
 
 ## Writes
@@ -44,10 +50,15 @@ clock. A check per kind pins which columns are set.
 `ItemService` (reads, create, edit, delete, search, photos) and `ItemHistoryService` (take-outs, notes,
 put-backs, moves, the history) run each write command in one transaction of its own, except setting a photo,
 which stores the photo on ByteShelf first ([Photos.md](Photos/Photos.md#writing)). Both build the items they
-answer with through `ItemMapper`, and check where items may go through `ItemPlacement`.
+answer with through `ItemMapper`, check where items may go through `ItemPlacement`, and take the account that
+does a write and the locations it names, as its history records them, from `ItemEventRecording`. An account
+that no longer exists is refused (401) before anything is written. `ItemPlacement` holds the location items go
+into until the write commits (`FOR SHARE`), so it can be neither renamed nor deleted under the write: deleted,
+its id could be used again for a location other than the one the `added` or `moved` event names.
 
-A write to an item's history reads the item, its take-out state and its last `seq` in one statement
-(`ItemRepository.GetForWriteAsync`), then appends at the next `seq`.
+A write to an existing item's history reads the item, its take-out state and its last `seq` in one statement
+(`ItemRepository.GetForWriteAsync`), then appends at the next `seq`. Creating an item is not one: it appends the
+`added` event at `seq` 1 to the item it has just inserted.
 
 - **A caller that saw an older history is refused.** A take-out, note or put-back sends the item's `lastSeq`
   as it last saw it (`expectedSeq`), and is refused as a conflict (409) unless it is still the item's last
@@ -73,8 +84,8 @@ take-out's note may be left out; a new note's may not.
 | `GET /api/Item`, `GET /api/Item/location/{locationId}` | signed in | Every item; the items whose usual location it is, taken-out ones included. |
 | `GET /api/Item/{id}` | signed in | One item, with `takeOut: { takenOutAt, note }` while it is out and `null` otherwise, and its `lastSeq`; 404 for no such item. |
 | `GET /api/Item/search?q=&offset=&limit=` | signed in | Items whose name, description, properties or any note in their history match, best first; every item when `q` is empty. 400 for a page out of range. |
-| `GET /api/Item/{id}/history` | signed in | The item's events, newest first; 404 for no such item. |
-| `POST /api/Item` | write, admin | Creates an item (201). 400 for a location that does not exist or has child locations. |
+| `GET /api/Item/{id}/history` | signed in | The item's events, newest first, each with `move: { from, to }` for a `moved` event and `addedTo: { id, name }` for an `added` one, and `null` for the other kinds; 404 for no such item. |
+| `POST /api/Item` | write, admin | Creates an item (201) and records its `added` event, so it answers `lastSeq` 1. 400 for a location that does not exist or has child locations. |
 | `PUT /api/Item/{id}` | write, admin | Changes an item's name, description and properties; 404 for no such item. |
 | `DELETE /api/Item/{id}` | write, admin | Deletes an item and its history (204); 404 for no such item. |
 | `PUT`, `DELETE /api/Item/{id}/photo`; `GET /api/Item/{id}/photo/{size}` | write, admin; a signed URL | Sets or removes an item's photo, and serves it ([Photos.md](Photos/Photos.md)). |
@@ -111,6 +122,7 @@ key to the location) `ItemRepository`'s create and move throw.
 - **A move** (`components/MoveItemModal`) answers how many moved, not the item, so the page reads the item again
   after it, and after a move refused because the item changed or is gone.
 - **The history** reads itself again whenever the item's `lastSeq` changes, so a photo's write, which leaves
-  the history as it is, reads nothing.
+  the history as it is, reads nothing. It lists the events newest first, so an item's "Added" row, with the
+  location it was added to, is its last.
 - **Lists** show an item through `components/ItemListEntry`, with its photo's thumbnail (`components/ItemThumbnail`)
   and `components/TakenOutBadge` while it is out.
