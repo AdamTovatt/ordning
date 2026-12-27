@@ -17,9 +17,9 @@ namespace Ordning.Server.Database
         public static IServiceCollection AddDatabaseServices(this IServiceCollection services, string connectionString)
         {
             NpgsqlDataSourceFactory dataSourceFactory = new NpgsqlDataSourceFactory();
-            DbDataSource dataSource = dataSourceFactory.CreateDataSource(connectionString);
 
-            services.AddSingleton(dataSource);
+            // Made by the container, which disposes only what it makes: the pool's connections close with the services.
+            services.AddSingleton<DbDataSource>(_ => dataSourceFactory.CreateDataSource(connectionString));
             services.AddScoped<IDbSessionFactory, DbSessionFactory>();
             services.AddScoped<IDatabaseIdentityRepository, DatabaseIdentityRepository>();
             return services;
