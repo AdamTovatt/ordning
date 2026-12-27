@@ -1,9 +1,9 @@
 namespace Ordning.Server.Items.Models
 {
     /// <summary>
-    /// Where a <see cref="ItemEventKind.Moved"/> event moved its item from and to.
+    /// The item was moved to another location, which became its usual one.
     /// </summary>
-    public class ItemEventMove
+    public class ItemMovedEvent : ItemEvent
     {
         /// <summary>
         /// Gets the location the item was moved from.

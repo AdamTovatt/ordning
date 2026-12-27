@@ -28,7 +28,7 @@ namespace Ordning.Server.Items
             services.AddScoped<IItemEventRepository, ItemEventRepository>();
             services.AddSingleton<ItemMapper>();
             services.AddScoped<ItemPlacement>();
-            services.AddScoped<ItemEventRecording>();
+            services.AddScoped<ItemHistoryWriterFactory>();
             services.AddScoped<IItemService, ItemService>();
             services.AddScoped<IItemHistoryService, ItemHistoryService>();
             services.AddScoped<IItemPhotoSweep, ItemPhotoSweep>();

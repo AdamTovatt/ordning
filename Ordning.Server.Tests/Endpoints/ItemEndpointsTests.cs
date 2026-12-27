@@ -43,12 +43,11 @@ namespace Ordning.Server.Tests.Endpoints
             using (JsonDocument history = await ReadJsonAsync(await SendAsync(HttpMethod.Get, $"/api/Item/{itemId}/history", token)))
             {
                 JsonElement added = Assert.Single(history.RootElement.EnumerateArray());
+                Assert.Equal(new[] { "id", "kind", "occurredAt", "seq", "to", "userName" }, added.EnumerateObject().Select(member => member.Name).Order());
                 Assert.Equal("added", added.GetProperty("kind").GetString());
                 Assert.Equal(1, added.GetProperty("seq").GetInt32());
-                Assert.Equal(locationId, added.GetProperty("addedTo").GetProperty("id").GetString());
-                Assert.Equal("Garage shelf", added.GetProperty("addedTo").GetProperty("name").GetString());
-                Assert.Equal(JsonValueKind.Null, added.GetProperty("move").ValueKind);
-                Assert.Equal(JsonValueKind.Null, added.GetProperty("note").ValueKind);
+                Assert.Equal(locationId, added.GetProperty("to").GetProperty("id").GetString());
+                Assert.Equal("Garage shelf", added.GetProperty("to").GetProperty("name").GetString());
                 Assert.Equal("writer", added.GetProperty("userName").GetString());
             }
         }
@@ -84,9 +83,9 @@ namespace Ordning.Server.Tests.Endpoints
                 JsonElement[] events = history.RootElement.EnumerateArray().ToArray();
                 Assert.Equal(new[] { "put_back", "note", "taken_out" }, events.Select(itemEvent => itemEvent.GetProperty("kind").GetString()));
                 Assert.Equal(new[] { 3, 2, 1 }, events.Select(itemEvent => itemEvent.GetProperty("seq").GetInt32()));
+                Assert.False(events[0].TryGetProperty("note", out _));
+                Assert.Equal("Bea has it", events[1].GetProperty("note").GetString());
                 Assert.Equal("Lent to Bea", events[2].GetProperty("note").GetString());
-                Assert.Equal(JsonValueKind.Null, events[2].GetProperty("move").ValueKind);
-                Assert.All(events, itemEvent => Assert.Equal(JsonValueKind.Null, itemEvent.GetProperty("addedTo").ValueKind));
                 Assert.All(events, itemEvent => Assert.Equal("writer", itemEvent.GetProperty("userName").GetString()));
             }
         }
@@ -118,7 +117,7 @@ namespace Ordning.Server.Tests.Endpoints
         }
 
         [Fact]
-        public async Task TakeOut_WithNoNote_TakesTheItemOutWithoutOne()
+        public async Task TakeOut_WithNoNote_TakesTheItemOutAndRecordsItWithoutOne()
         {
             string token = await SignInWriterAsync();
             Guid itemId = await Rows.CommittedItemAsync();
@@ -128,6 +127,14 @@ namespace Ordning.Server.Tests.Endpoints
                 JsonElement takeOut = takenOut.RootElement.GetProperty("takeOut");
                 Assert.True(takeOut.GetProperty("takenOutAt").TryGetDateTimeOffset(out _));
                 Assert.Equal(JsonValueKind.Null, takeOut.GetProperty("note").ValueKind);
+            }
+
+            using (JsonDocument history = await ReadJsonAsync(await SendAsync(HttpMethod.Get, $"/api/Item/{itemId}/history", token)))
+            {
+                // Written as null, not left out, as the generated type has it.
+                JsonElement recorded = Assert.Single(history.RootElement.EnumerateArray());
+                Assert.Equal("taken_out", recorded.GetProperty("kind").GetString());
+                Assert.Equal(JsonValueKind.Null, recorded.GetProperty("note").ValueKind);
             }
         }
 
@@ -196,8 +203,8 @@ namespace Ordning.Server.Tests.Endpoints
 
             using (JsonDocument history = await ReadJsonAsync(await SendAsync(HttpMethod.Get, $"/api/Item/{itemId}/history", token)))
             {
-                JsonElement move = history.RootElement[0].GetProperty("move");
-                Assert.Equal("moved", history.RootElement[0].GetProperty("kind").GetString());
+                JsonElement move = history.RootElement[0];
+                Assert.Equal("moved", move.GetProperty("kind").GetString());
                 Assert.Equal(shelf, move.GetProperty("from").GetProperty("id").GetString());
                 Assert.Equal("Shelf", move.GetProperty("from").GetProperty("name").GetString());
                 Assert.Equal(garage, move.GetProperty("to").GetProperty("id").GetString());

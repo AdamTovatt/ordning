@@ -26,8 +26,7 @@ namespace Ordning.Server.Tests.Services
         {
             Service = new ItemService(
                 MockItems.Object,
-                MockEvents.Object,
-                new ItemEventRecording(MockUsers.Object),
+                new ItemHistoryWriterFactory(MockUsers.Object, MockEvents.Object),
                 new ItemPlacement(MockLocations.Object),
                 new ItemMapper(MockPhotoUrlSigner.Object),
                 MockSessionFactory.Object,

@@ -3,20 +3,19 @@ using Ordning.Server.Items.Exceptions;
 using Ordning.Server.Items.Models;
 using Ordning.Server.Items.Repositories;
 using Ordning.Server.Locations.Repositories;
-using Ordning.Server.Users.Models;
 
 namespace Ordning.Server.Items.Services
 {
     /// <summary>
     /// Implementation of <see cref="IItemHistoryService"/>. Each write runs in one transaction of its own, which
     /// every repository call it makes shares: it reads the items it writes to, then appends after each one's last
-    /// seq (Items.md, Writes).
+    /// seq through its <see cref="ItemHistoryWriter"/> (Items.md, Writes).
     /// </summary>
     public class ItemHistoryService : IItemHistoryService
     {
         private readonly IItemRepository _itemRepository;
         private readonly IItemEventRepository _itemEventRepository;
-        private readonly ItemEventRecording _recording;
+        private readonly ItemHistoryWriterFactory _historyWriters;
         private readonly ILocationRepository _locationRepository;
         private readonly ItemPlacement _placement;
         private readonly ItemMapper _mapper;
@@ -26,8 +25,8 @@ namespace Ordning.Server.Items.Services
         /// Initializes a new instance of the <see cref="ItemHistoryService"/> class.
         /// </summary>
         /// <param name="itemRepository">The items.</param>
-        /// <param name="itemEventRepository">The items' histories.</param>
-        /// <param name="recording">Who does each write, and the locations it names, as the history records them.</param>
+        /// <param name="itemEventRepository">The items' histories, read.</param>
+        /// <param name="historyWriters">Makes the writer each write appends to the histories through.</param>
         /// <param name="locationRepository">The locations, for where a move records an item came from.</param>
         /// <param name="placement">Which locations items can be moved to.</param>
         /// <param name="mapper">Turns the items read into the items answered with.</param>
@@ -35,7 +34,7 @@ namespace Ordning.Server.Items.Services
         public ItemHistoryService(
             IItemRepository itemRepository,
             IItemEventRepository itemEventRepository,
-            ItemEventRecording recording,
+            ItemHistoryWriterFactory historyWriters,
             ILocationRepository locationRepository,
             ItemPlacement placement,
             ItemMapper mapper,
@@ -43,7 +42,7 @@ namespace Ordning.Server.Items.Services
         {
             _itemRepository = itemRepository;
             _itemEventRepository = itemEventRepository;
-            _recording = recording;
+            _historyWriters = historyWriters;
             _locationRepository = locationRepository;
             _placement = placement;
             _mapper = mapper;
@@ -85,27 +84,26 @@ namespace Ordning.Server.Items.Services
         {
             await using (IDbSession session = await _sessionFactory.CreateSessionWithTransactionAsync())
             {
-                User actor = await _recording.GetActorAsync(actorId, session);
-                ItemEventLocation to = ItemEventRecording.AsRecorded(await _placement.RequireCanHoldItemsAsync(newLocationId, session));
+                ItemHistoryWriter history = await _historyWriters.CreateAsync(actorId, session);
+                LocationDbModel to = await _placement.RequireCanHoldItemsAsync(newLocationId, session);
 
                 IReadOnlyList<ItemDbModel> items = await RequireForWriteAsync(itemIds, session);
 
                 // An item already in the location stays as it is, with nothing in its history.
                 List<ItemDbModel> moving = items.Where(item => item.LocationId != newLocationId).ToList();
-                Dictionary<string, ItemEventLocation> fromLocations = new Dictionary<string, ItemEventLocation>();
+                Dictionary<string, LocationDbModel> fromLocations = new Dictionary<string, LocationDbModel>();
                 foreach (ItemDbModel item in moving)
                 {
-                    if (!fromLocations.TryGetValue(item.LocationId, out ItemEventLocation? from))
+                    if (!fromLocations.TryGetValue(item.LocationId, out LocationDbModel? from))
                     {
-                        LocationDbModel fromLocation = await _locationRepository.GetByIdAsync(item.LocationId, session)
+                        from = await _locationRepository.GetByIdAsync(item.LocationId, session)
                             // The item's location cannot be deleted while it is there (ON DELETE RESTRICT), so the
                             // item was moved away since it was read.
                             ?? throw new ItemChangedConcurrentlyException();
-                        from = ItemEventRecording.AsRecorded(fromLocation);
                         fromLocations[item.LocationId] = from;
                     }
 
-                    await _itemEventRepository.AppendMovedAsync(item.Id, item.NextSeq, from, to, actor, session);
+                    await history.AppendMovedAsync(item, from, to);
                 }
 
                 if (moving.Count > 0)
@@ -123,14 +121,14 @@ namespace Ordning.Server.Items.Services
         {
             string? checkedNote = ItemNote.Optional(note);
 
-            return await AppendToHistoryAsync(id, expectedSeq, actorId, async (item, actor, session) =>
+            return await AppendToHistoryAsync(id, expectedSeq, actorId, async (item, history) =>
             {
                 if (item.TakenOutAt != null)
                 {
                     throw new ItemAlreadyTakenOutException();
                 }
 
-                await _itemEventRepository.AppendTakenOutAsync(id, item.NextSeq, checkedNote, actor, session);
+                await history.AppendTakenOutAsync(item, checkedNote);
             });
         }
 
@@ -139,28 +137,28 @@ namespace Ordning.Server.Items.Services
         {
             string checkedNote = ItemNote.Required(note);
 
-            return await AppendToHistoryAsync(id, expectedSeq, actorId, async (item, actor, session) =>
+            return await AppendToHistoryAsync(id, expectedSeq, actorId, async (item, history) =>
             {
                 if (item.TakenOutAt == null)
                 {
                     throw new ItemNotTakenOutException();
                 }
 
-                await _itemEventRepository.AppendNoteAsync(id, item.NextSeq, checkedNote, actor, session);
+                await history.AppendNoteAsync(item, checkedNote);
             });
         }
 
         /// <inheritdoc />
         public async Task<Item> PutBackItemAsync(Guid id, int expectedSeq, Guid actorId)
         {
-            return await AppendToHistoryAsync(id, expectedSeq, actorId, async (item, actor, session) =>
+            return await AppendToHistoryAsync(id, expectedSeq, actorId, async (item, history) =>
             {
                 if (item.TakenOutAt == null)
                 {
                     throw new ItemNotTakenOutException();
                 }
 
-                await _itemEventRepository.AppendPutBackAsync(id, item.NextSeq, actor, session);
+                await history.AppendPutBackAsync(item);
             });
         }
 
@@ -184,13 +182,13 @@ namespace Ordning.Server.Items.Services
         /// <param name="id">The item's id.</param>
         /// <param name="expectedSeq">The item's last seq as the caller saw it.</param>
         /// <param name="actorId">The account of who does it.</param>
-        /// <param name="append">Refuses what the item's state does not allow, or appends.</param>
+        /// <param name="append">Refuses what the item's state does not allow, or appends through the writer.</param>
         /// <returns>The item, with its new take-out state.</returns>
-        private async Task<Item> AppendToHistoryAsync(Guid id, int expectedSeq, Guid actorId, Func<ItemDbModel, User, IDbSession, Task> append)
+        private async Task<Item> AppendToHistoryAsync(Guid id, int expectedSeq, Guid actorId, Func<ItemDbModel, ItemHistoryWriter, Task> append)
         {
             await using (IDbSession session = await _sessionFactory.CreateSessionWithTransactionAsync())
             {
-                User actor = await _recording.GetActorAsync(actorId, session);
+                ItemHistoryWriter history = await _historyWriters.CreateAsync(actorId, session);
                 ItemDbModel item = (await RequireForWriteAsync(new[] { id }, session))[0];
 
                 // Before append, which checks the item's state and appends in one step. The state alone cannot refuse
@@ -202,7 +200,7 @@ namespace Ordning.Server.Items.Services
                     throw new ItemChangedConcurrentlyException();
                 }
 
-                await append(item, actor, session);
+                await append(item, history);
 
                 // The event's foreign key holds the item's row until the commit, so it is still there to read.
                 ItemDbModel updated = await _itemRepository.GetByIdAsync(id, session) ?? throw new ItemNotFoundException(id);

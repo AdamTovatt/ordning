@@ -55,6 +55,8 @@ cd ordning.client && npm run codegen
 
 A generated property follows its C# declaration: it may be null only where the C# type is nullable (`string?`, `ItemTakeOut?`), and the client always has it only where the C# property is `required`; any other property is optional (`name?: string`). So a DTO the client reads declares its properties `required`, as `Item` does.
 
+A type System.Text.Json writes polymorphically, one listing its `[JsonDerivedType]`s with a string name each, is generated as a union keyed on that name (`OpenApi/JsonPolymorphismSchemaFilter`), as `ItemEvent` is: the client narrows it by its discriminator.
+
 ### User commands
 Accounts are made and their passwords reset on the server's machine, never seeded. What each command does and its exit status are in [Users.md](Ordning.Server/Users/Users.md#the-user-commands).
 ```bash

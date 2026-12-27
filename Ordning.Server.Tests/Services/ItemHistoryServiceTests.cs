@@ -28,7 +28,7 @@ namespace Ordning.Server.Tests.Services
             Service = new ItemHistoryService(
                 MockItems.Object,
                 MockEvents.Object,
-                new ItemEventRecording(MockUsers.Object),
+                new ItemHistoryWriterFactory(MockUsers.Object, MockEvents.Object),
                 MockLocations.Object,
                 new ItemPlacement(MockLocations.Object),
                 new ItemMapper(MockPhotoUrlSigner.Object),
@@ -413,13 +413,12 @@ namespace Ordning.Server.Tests.Services
             IReadOnlyList<ItemEvent> history = await Service.GetItemHistoryAsync(id);
 
             Assert.Equal(new[] { 2, 1 }, history.Select(itemEvent => itemEvent.Seq));
-            Assert.Equal(ItemEventKind.Moved, history[0].Kind);
-            Assert.Equal("Shelf", history[0].Move?.From.Name);
-            Assert.Equal(Garage, history[0].Move?.To.Id);
-            Assert.Equal(ItemEventKind.TakenOut, history[1].Kind);
-            Assert.Equal("Lent to Bea", history[1].Note);
-            Assert.Null(history[1].Move);
-            Assert.Equal("Ada", history[1].UserName);
+            ItemMovedEvent moved = Assert.IsType<ItemMovedEvent>(history[0]);
+            Assert.Equal("Shelf", moved.From.Name);
+            Assert.Equal(Garage, moved.To.Id);
+            ItemTakenOutEvent takenOut = Assert.IsType<ItemTakenOutEvent>(history[1]);
+            Assert.Equal("Lent to Bea", takenOut.Note);
+            Assert.Equal("Ada", takenOut.UserName);
         }
 
         [Fact]

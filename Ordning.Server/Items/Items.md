@@ -27,6 +27,11 @@ Each item's history is a list of events, ordered by `seq`, never by time:
 Every event also records who did it (the account, and its display name then) and when, by the database's
 clock. A check per kind pins which columns are set.
 
+- **One type per kind.** `ItemEvent` holds what every event records (its id, `seq`, who and when) and is the
+  base of `ItemAddedEvent`, `ItemTakenOutEvent`, `ItemNoteEvent`, `ItemPutBackEvent` and `ItemMovedEvent`, each
+  adding only what its kind carries. The JSON names the kind as `kind`, by the same name `item_event.kind`
+  stores (`ItemEventKindNames`), and the API document makes `ItemEvent` a `oneOf` of the five keyed on it, so
+  the client's generated `ItemEvent` is a union it narrows by kind.
 - **Append only.** `ItemEventRepository` alone writes the table, one method per kind, and nothing updates or
   deletes an event. Deleting an item deletes its history with it, the one exception.
 - **Who added an item.** Creating an item appends its `added` event in the transaction that inserts it, so a
@@ -50,11 +55,13 @@ clock. A check per kind pins which columns are set.
 `ItemService` (reads, create, edit, delete, search, photos) and `ItemHistoryService` (take-outs, notes,
 put-backs, moves, the history) run each write command in one transaction of its own, except setting a photo,
 which stores the photo on ByteShelf first ([Photos.md](Photos/Photos.md#writing)). Both build the items they
-answer with through `ItemMapper`, check where items may go through `ItemPlacement`, and take the account that
-does a write and the locations it names, as its history records them, from `ItemEventRecording`. An account
-that no longer exists is refused (401) before anything is written. `ItemPlacement` holds the location items go
-into until the write commits (`FOR SHARE`), so it can be neither renamed nor deleted under the write: deleted,
-its id could be used again for a location other than the one the `added` or `moved` event names.
+answer with through `ItemMapper`, check where items may go through `ItemPlacement`, and append to histories
+through an `ItemHistoryWriter`, one per write from `ItemHistoryWriterFactory`. Making it reads the account that
+does the write, so an account that no longer exists is refused (401) before anything is written; each append
+takes the item and the locations as the write read them, and works out the seq and the recorded names itself.
+`ItemPlacement` holds the location items go into until the write commits (`FOR SHARE`), so it can be neither
+renamed nor deleted under the write: deleted, its id could be used again for a location other than the one the
+`added` or `moved` event names.
 
 A write to an existing item's history reads the item, its take-out state and its last `seq` in one statement
 (`ItemRepository.GetForWriteAsync`), then appends at the next `seq`. Creating an item is not one: it appends the
@@ -84,7 +91,7 @@ take-out's note may be left out; a new note's may not.
 | `GET /api/Item`, `GET /api/Item/location/{locationId}` | signed in | Every item; the items whose usual location it is, taken-out ones included. |
 | `GET /api/Item/{id}` | signed in | One item, with `takeOut: { takenOutAt, note }` while it is out and `null` otherwise, and its `lastSeq`; 404 for no such item. |
 | `GET /api/Item/search?q=&offset=&limit=` | signed in | Items whose name, description, properties or any note in their history match, best first; every item when `q` is empty. 400 for a page out of range. |
-| `GET /api/Item/{id}/history` | signed in | The item's events, newest first, each with `move: { from, to }` for a `moved` event and `addedTo: { id, name }` for an `added` one, and `null` for the other kinds; 404 for no such item. |
+| `GET /api/Item/{id}/history` | signed in | The item's events, newest first. Each has its `kind`, `id`, `seq`, `userName` and `occurredAt`, and what its kind carries besides: `to` for `added`, `from` and `to` for `moved`, each `{ id, name }`; `note` for `note`, and for `taken_out`, where it may be `null`; 404 for no such item. |
 | `POST /api/Item` | write, admin | Creates an item (201) and records its `added` event, so it answers `lastSeq` 1. 400 for a location that does not exist or has child locations. |
 | `PUT /api/Item/{id}` | write, admin | Changes an item's name, description and properties; 404 for no such item. |
 | `DELETE /api/Item/{id}` | write, admin | Deletes an item and its history (204); 404 for no such item. |

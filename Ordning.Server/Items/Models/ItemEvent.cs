@@ -1,9 +1,19 @@
+using System.Text.Json.Serialization;
+
 namespace Ordning.Server.Items.Models
 {
     /// <summary>
-    /// One entry in an item's history: what happened, when, and who did it. Never changed once recorded.
+    /// One entry in an item's history: what happened, when, and who did it. Never changed once recorded. What
+    /// happened is the kind of event, written as <c>kind</c> with its name from <see cref="ItemEventKindNames"/>,
+    /// and each kind carries only what it records.
     /// </summary>
-    public class ItemEvent
+    [JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
+    [JsonDerivedType(typeof(ItemAddedEvent), ItemEventKindNames.Added)]
+    [JsonDerivedType(typeof(ItemTakenOutEvent), ItemEventKindNames.TakenOut)]
+    [JsonDerivedType(typeof(ItemNoteEvent), ItemEventKindNames.Note)]
+    [JsonDerivedType(typeof(ItemPutBackEvent), ItemEventKindNames.PutBack)]
+    [JsonDerivedType(typeof(ItemMovedEvent), ItemEventKindNames.Moved)]
+    public abstract class ItemEvent
     {
         /// <summary>
         /// Gets the event's unique identifier.
@@ -14,27 +24,6 @@ namespace Ordning.Server.Items.Models
         /// Gets the event's place in its item's history, counting from 1.
         /// </summary>
         public required int Seq { get; init; }
-
-        /// <summary>
-        /// Gets what happened.
-        /// </summary>
-        public required ItemEventKind Kind { get; init; }
-
-        /// <summary>
-        /// Gets the note given: always for <see cref="ItemEventKind.Note"/>, when one was for
-        /// <see cref="ItemEventKind.TakenOut"/>, and never for the other kinds.
-        /// </summary>
-        public required string? Note { get; init; }
-
-        /// <summary>
-        /// Gets where the item was moved from and to, for <see cref="ItemEventKind.Moved"/> alone.
-        /// </summary>
-        public required ItemEventMove? Move { get; init; }
-
-        /// <summary>
-        /// Gets the location the item was added to, for <see cref="ItemEventKind.Added"/> alone.
-        /// </summary>
-        public required ItemEventLocation? AddedTo { get; init; }
 
         /// <summary>
         /// Gets the display name, at the time, of the person who did it.
