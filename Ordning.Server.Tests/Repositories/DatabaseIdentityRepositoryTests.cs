@@ -34,7 +34,7 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task Migrations_WhenASecondDatabaseIdIsInserted_RefuseIt()
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 // Act
                 PostgresException exception = await Assert.ThrowsAsync<PostgresException>(() => session.Connection.ExecuteAsync(

@@ -42,7 +42,7 @@ namespace Ordning.Server.Tests.TestUtilities
         protected Mock<IDbSessionFactory> MockSessionFactory { get; } = new Mock<IDbSessionFactory>();
 
         /// <summary>Gets the transaction a write runs in.</summary>
-        protected Mock<IDbSession> MockSession { get; } = new Mock<IDbSession>();
+        protected Mock<IDbTransactionSession> MockSession { get; } = new Mock<IDbTransactionSession>();
 
         /// <summary>
         /// An item as the repository reads it: named Hammer, with no description, properties or photo, and no

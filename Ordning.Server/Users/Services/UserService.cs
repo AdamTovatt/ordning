@@ -94,7 +94,7 @@ namespace Ordning.Server.Users.Services
 
             string passwordHash = _passwordHasher.HashPassword(password);
 
-            await using (IDbSession session = await _userRepository.CreateSessionWithTransactionAsync())
+            await using (IDbTransactionSession session = await _userRepository.CreateSessionWithTransactionAsync())
             {
                 User created = await _userRepository.CreateAsync(normalizedEmail, normalizedDisplayName, normalizedRoles, session);
                 await _userLoginRepository.CreatePasswordLoginAsync(created.Id, passwordHash, session);
@@ -157,7 +157,7 @@ namespace Ordning.Server.Users.Services
         {
             IReadOnlyList<string> normalizedRoles = UserFields.NormalizeRoles(roles);
 
-            await using (IDbSession session = await _userRepository.CreateSessionWithTransactionAsync())
+            await using (IDbTransactionSession session = await _userRepository.CreateSessionWithTransactionAsync())
             {
                 IReadOnlyList<Guid> adminIds = await _userRepository.LockAdminIdsAsync(session);
                 if (await _userRepository.GetByIdAsync(userId, session) == null)

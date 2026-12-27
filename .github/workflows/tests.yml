@@ -15,9 +15,6 @@ jobs:
 
     runs-on: ubuntu-latest
 
-    env:
-      Solution_Name: Ordning.sln
-
     steps:
       - name: Checkout
         uses: actions/checkout@v3
@@ -32,7 +29,7 @@ jobs:
 
       # Setup Postgres
       - name: Setup Postgres
-        run: chmod +x setup_test_db.sh && ./setup_test_db.sh
+        run: ./setup_test_db.sh
 
       # Wait for Postgres to be ready
       - name: Wait for Postgres

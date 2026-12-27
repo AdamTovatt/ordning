@@ -6,23 +6,23 @@ namespace Ordning.Server.Locations.Models
     public class CreateLocationRequest
     {
         /// <summary>
-        /// Gets or sets the unique identifier for the location.
+        /// Gets the unique identifier for the location.
         /// </summary>
-        public string Id { get; set; } = string.Empty;
+        public required string Id { get; init; }
 
         /// <summary>
-        /// Gets or sets the name of the location.
+        /// Gets the name of the location.
         /// </summary>
-        public string Name { get; set; } = string.Empty;
+        public required string Name { get; init; }
 
         /// <summary>
-        /// Gets or sets the description of the location.
+        /// Gets the description of the location.
         /// </summary>
-        public string? Description { get; set; }
+        public string? Description { get; init; }
 
         /// <summary>
-        /// Gets or sets the parent location identifier.
+        /// Gets the parent location identifier.
         /// </summary>
-        public string? ParentLocationId { get; set; }
+        public string? ParentLocationId { get; init; }
     }
 }

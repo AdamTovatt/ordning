@@ -1,6 +1,6 @@
 using System.Reflection;
-using Microsoft.OpenApi.Any;
-using Microsoft.OpenApi.Models;
+using System.Text.Json.Nodes;
+using Microsoft.OpenApi;
 using Ordning.Server.Auth;
 using Swashbuckle.AspNetCore.SwaggerGen;
 
@@ -17,14 +17,14 @@ namespace Ordning.Server.OpenApi
         public const string SchemaId = "UserRole";
 
         /// <inheritdoc />
-        public void Apply(OpenApiSchema schema, SchemaFilterContext context)
+        public void Apply(IOpenApiSchema schema, SchemaFilterContext context)
         {
             if (context.MemberInfo?.GetCustomAttribute<UserRolesAttribute>() == null)
             {
                 return;
             }
 
-            if (schema.Type != "array")
+            if (schema is not OpenApiSchema list || list.Type?.HasFlag(JsonSchemaType.Array) != true)
             {
                 throw new InvalidOperationException(
                     $"{context.MemberInfo.DeclaringType?.Name}.{context.MemberInfo.Name} is marked as holding roles but is no list.");
@@ -34,16 +34,13 @@ namespace Ordning.Server.OpenApi
             {
                 context.SchemaRepository.AddDefinition(SchemaId, new OpenApiSchema
                 {
-                    Type = "string",
+                    Type = JsonSchemaType.String,
                     Description = "A role an account can hold: admin manages users, write changes items and locations.",
-                    Enum = UserRole.All.Select(role => (IOpenApiAny)new OpenApiString(role)).ToList(),
+                    Enum = UserRole.All.Select(role => (JsonNode)JsonValue.Create(role)).ToList(),
                 });
             }
 
-            schema.Items = new OpenApiSchema
-            {
-                Reference = new OpenApiReference { Type = ReferenceType.Schema, Id = SchemaId },
-            };
+            list.Items = new OpenApiSchemaReference(SchemaId);
         }
     }
 }

@@ -52,7 +52,7 @@ namespace Ordning.Server.Tests.Services
         {
             Guid itemId = await Rows.CommittedItemAsync();
 
-            await using (IDbSession other = await SessionFactory.CreateSessionWithTransactionAsync())
+            await using (IDbTransactionSession other = await SessionFactory.CreateSessionWithTransactionAsync())
             {
                 await Rows.Events.AppendTakenOutAsync(itemId, 1, "the other one", Ada, other);
 
@@ -74,7 +74,7 @@ namespace Ordning.Server.Tests.Services
         {
             Guid itemId = await Rows.CommittedItemAsync();
 
-            await using (IDbSession other = await SessionFactory.CreateSessionWithTransactionAsync())
+            await using (IDbTransactionSession other = await SessionFactory.CreateSessionWithTransactionAsync())
             {
                 await Rows.Events.AppendTakenOutAsync(itemId, 1, "the other one", Ada, other);
 
@@ -96,7 +96,7 @@ namespace Ordning.Server.Tests.Services
             string garage = await Rows.CommittedLocationAsync("Garage");
             Guid itemId = await Rows.CommittedItemAsync(shelf);
 
-            await using (IDbSession other = await SessionFactory.CreateSessionWithTransactionAsync())
+            await using (IDbTransactionSession other = await SessionFactory.CreateSessionWithTransactionAsync())
             {
                 await Rows.Events.AppendTakenOutAsync(itemId, 1, "Lent to Bea", Ada, other);
 

@@ -6,7 +6,7 @@ namespace Ordning.Server.Tests.TestUtilities
     /// would see each other's rows.
     /// </summary>
     [CollectionDefinition(Name, DisableParallelization = true)]
-    public class UserAccountsCollection
+    public static class UserAccountsCollection
     {
         /// <summary>The collection's name, for <c>[Collection]</c>.</summary>
         public const string Name = "UserAccounts";

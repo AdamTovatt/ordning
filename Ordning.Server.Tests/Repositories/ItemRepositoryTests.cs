@@ -31,7 +31,7 @@ namespace Ordning.Server.Tests.Repositories
         public async Task GetByIdAsync_WhenItemExists_ReturnsItem()
         {
             // Arrange
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 string locationId = $"test-location-{Guid.NewGuid()}";
                 await LocationRepository.CreateAsync(
@@ -74,7 +74,7 @@ namespace Ordning.Server.Tests.Repositories
         public async Task GetByIdAsync_WhenItemDoesNotExist_ReturnsNull()
         {
             // Arrange
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 Guid itemId = Guid.NewGuid();
 
@@ -90,7 +90,7 @@ namespace Ordning.Server.Tests.Repositories
         public async Task GetAllAsync_WhenItemsExist_ReturnsAllItems()
         {
             // Arrange
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 string locationId = $"test-location-{Guid.NewGuid()}";
                 await LocationRepository.CreateAsync(
@@ -150,7 +150,7 @@ namespace Ordning.Server.Tests.Repositories
         public async Task GetByLocationIdAsync_WhenItemsExistInLocation_ReturnsItems()
         {
             // Arrange
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 string locationId1 = $"location-1-{Guid.NewGuid()}";
                 string locationId2 = $"location-2-{Guid.NewGuid()}";
@@ -217,7 +217,7 @@ namespace Ordning.Server.Tests.Repositories
         public async Task GetByLocationIdAsync_WhenNoItemsInLocation_ReturnsEmpty()
         {
             // Arrange
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 string locationId = $"empty-location-{Guid.NewGuid()}";
 
@@ -240,7 +240,7 @@ namespace Ordning.Server.Tests.Repositories
         public async Task CreateAsync_WhenValidData_CreatesItem()
         {
             // Arrange
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 string locationId = $"test-location-{Guid.NewGuid()}";
                 await LocationRepository.CreateAsync(
@@ -288,7 +288,7 @@ namespace Ordning.Server.Tests.Repositories
         public async Task CreateAsync_WhenValidDataWithProperties_CreatesItemWithProperties()
         {
             // Arrange
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 string locationId = $"test-location-{Guid.NewGuid()}";
                 await LocationRepository.CreateAsync(
@@ -330,7 +330,7 @@ namespace Ordning.Server.Tests.Repositories
         public async Task CreateAsync_WhenValidDataWithoutProperties_CreatesItemWithEmptyProperties()
         {
             // Arrange
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 string locationId = $"test-location-{Guid.NewGuid()}";
                 await LocationRepository.CreateAsync(
@@ -361,7 +361,7 @@ namespace Ordning.Server.Tests.Repositories
         public async Task UpdateAsync_WhenItemExists_UpdatesItem()
         {
             // Arrange
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 string locationId = $"test-location-{Guid.NewGuid()}";
                 await LocationRepository.CreateAsync(
@@ -417,7 +417,7 @@ namespace Ordning.Server.Tests.Repositories
         public async Task UpdateAsync_WhenItemDoesNotExist_ReturnsFalse()
         {
             // Arrange
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 Guid nonExistentId = Guid.NewGuid();
                 string name = "Some Name";
@@ -439,7 +439,7 @@ namespace Ordning.Server.Tests.Repositories
         public async Task UpdateAsync_WhenUpdatingProperties_UpdatesProperties()
         {
             // Arrange
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 string locationId = $"test-location-{Guid.NewGuid()}";
                 await LocationRepository.CreateAsync(
@@ -495,7 +495,7 @@ namespace Ordning.Server.Tests.Repositories
         public async Task UpdateAsync_WhenPropertiesIsNull_ClearsPropertiesToEmpty()
         {
             // Arrange
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 string locationId = $"test-location-{Guid.NewGuid()}";
                 await LocationRepository.CreateAsync(
@@ -547,7 +547,7 @@ namespace Ordning.Server.Tests.Repositories
         public async Task DeleteAsync_WhenItemExists_DeletesItem()
         {
             // Arrange
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 string locationId = $"test-location-{Guid.NewGuid()}";
                 await LocationRepository.CreateAsync(
@@ -584,7 +584,7 @@ namespace Ordning.Server.Tests.Repositories
         public async Task DeleteAsync_WhenItemDoesNotExist_ReturnsFalse()
         {
             // Arrange
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 Guid nonExistentId = Guid.NewGuid();
 
@@ -600,7 +600,7 @@ namespace Ordning.Server.Tests.Repositories
         public async Task ExistsAsync_WhenItemExists_ReturnsTrue()
         {
             // Arrange
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 string locationId = $"test-location-{Guid.NewGuid()}";
                 await LocationRepository.CreateAsync(
@@ -632,7 +632,7 @@ namespace Ordning.Server.Tests.Repositories
         public async Task ExistsAsync_WhenItemDoesNotExist_ReturnsFalse()
         {
             // Arrange
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 Guid nonExistentId = Guid.NewGuid();
 
@@ -648,7 +648,7 @@ namespace Ordning.Server.Tests.Repositories
         public async Task MoveItemsAsync_WhenSingleItem_MovesItem()
         {
             // Arrange
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 string locationId1 = $"location-1-{Guid.NewGuid()}";
                 string locationId2 = $"location-2-{Guid.NewGuid()}";
@@ -694,7 +694,7 @@ namespace Ordning.Server.Tests.Repositories
         public async Task MoveItemsAsync_WhenMultipleItems_MovesAllItems()
         {
             // Arrange
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 string locationId1 = $"location-1-{Guid.NewGuid()}";
                 string locationId2 = $"location-2-{Guid.NewGuid()}";
@@ -765,7 +765,7 @@ namespace Ordning.Server.Tests.Repositories
         public async Task MoveItemsAsync_WhenItemsDoNotExist_ReturnsZero()
         {
             // Arrange
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 string locationId = $"location-{Guid.NewGuid()}";
 
@@ -791,7 +791,7 @@ namespace Ordning.Server.Tests.Repositories
         public async Task MoveItemsAsync_WhenMixedExistingAndNonExistingIds_OnlyMovesExistingItems()
         {
             // Arrange
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 string locationId1 = $"location-1-{Guid.NewGuid()}";
                 string locationId2 = $"location-2-{Guid.NewGuid()}";
@@ -852,7 +852,7 @@ namespace Ordning.Server.Tests.Repositories
         public async Task MoveItemsAsync_WhenEmptyIdList_ReturnsZero()
         {
             // Arrange
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 string locationId = $"location-{Guid.NewGuid()}";
 
@@ -875,7 +875,7 @@ namespace Ordning.Server.Tests.Repositories
         public async Task CreateAsync_WhenPropertiesAreSerialized_StoresAsJsonb()
         {
             // Arrange
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 string locationId = $"test-location-{Guid.NewGuid()}";
                 await LocationRepository.CreateAsync(
@@ -912,7 +912,7 @@ namespace Ordning.Server.Tests.Repositories
         public async Task GetByIdAsync_WhenPropertiesExist_DeserializesProperties()
         {
             // Arrange
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 string locationId = $"test-location-{Guid.NewGuid()}";
                 await LocationRepository.CreateAsync(
@@ -956,7 +956,7 @@ namespace Ordning.Server.Tests.Repositories
         public async Task CreateAsync_WhenLocationDoesNotExist_RefusesTheLocation()
         {
             // Arrange
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 Guid itemId = Guid.NewGuid();
                 string name = "Item";
@@ -986,7 +986,7 @@ namespace Ordning.Server.Tests.Repositories
             string invalidLocationId = "nonexistent-location";
             Guid itemId = Guid.NewGuid();
 
-            await using (IDbSession createSession = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession createSession = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 await LocationRepository.CreateAsync(
                     id: locationId1,
@@ -1007,7 +1007,7 @@ namespace Ordning.Server.Tests.Repositories
             }
 
             // Act & Assert
-            await using (IDbSession moveSession = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession moveSession = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 InvalidItemInputException exception = await Assert.ThrowsAsync<InvalidItemInputException>(async () =>
                 {
@@ -1021,7 +1021,7 @@ namespace Ordning.Server.Tests.Repositories
             }
 
             // Verify item was not moved
-            await using (IDbSession verifySession = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession verifySession = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 ItemDbModel? item = await Repository.GetByIdAsync(itemId, verifySession);
                 Assert.NotNull(item);
@@ -1033,7 +1033,7 @@ namespace Ordning.Server.Tests.Repositories
         public async Task SearchAsync_WhenSearchTermMatchesName_ReturnsMatchingItems()
         {
             // Arrange
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 string locationId = $"test-location-{Guid.NewGuid()}";
                 await LocationRepository.CreateAsync(
@@ -1086,7 +1086,7 @@ namespace Ordning.Server.Tests.Repositories
         public async Task SearchAsync_WhenSearchTermMatchesDescription_ReturnsMatchingItems()
         {
             // Arrange
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 string locationId = $"test-location-{Guid.NewGuid()}";
                 await LocationRepository.CreateAsync(
@@ -1129,7 +1129,7 @@ namespace Ordning.Server.Tests.Repositories
         public async Task SearchAsync_WhenSearchTermMatchesProperties_ReturnsMatchingItems()
         {
             // Arrange
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 string locationId = $"test-location-{Guid.NewGuid()}";
                 await LocationRepository.CreateAsync(
@@ -1184,7 +1184,7 @@ namespace Ordning.Server.Tests.Repositories
         public async Task SearchAsync_WhenPhraseMatch_ReturnsHigherRankedResults()
         {
             // Arrange
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 string locationId = $"test-location-{Guid.NewGuid()}";
                 await LocationRepository.CreateAsync(
@@ -1228,7 +1228,7 @@ namespace Ordning.Server.Tests.Repositories
         public async Task SearchAsync_WhenBothWordsMatch_ReturnsMediumRankedResults()
         {
             // Arrange
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 string locationId = $"test-location-{Guid.NewGuid()}";
                 await LocationRepository.CreateAsync(
@@ -1271,7 +1271,7 @@ namespace Ordning.Server.Tests.Repositories
         public async Task SearchAsync_WhenNoMatches_ReturnsEmpty()
         {
             // Arrange
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 string locationId = $"test-location-{Guid.NewGuid()}";
                 await LocationRepository.CreateAsync(
@@ -1302,7 +1302,7 @@ namespace Ordning.Server.Tests.Repositories
         public async Task SearchAsync_WithPagination_ReturnsCorrectPage()
         {
             // Arrange
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 string locationId = $"test-location-{Guid.NewGuid()}";
                 await LocationRepository.CreateAsync(
@@ -1337,7 +1337,7 @@ namespace Ordning.Server.Tests.Repositories
         public async Task SearchAsync_WithPagination_ReturnsCorrectTotalCount()
         {
             // Arrange
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 string locationId = $"test-location-{Guid.NewGuid()}";
                 await LocationRepository.CreateAsync(
@@ -1388,7 +1388,7 @@ namespace Ordning.Server.Tests.Repositories
         public async Task SearchAsync_WhenSearchTermIsCaseInsensitive_ReturnsMatches()
         {
             // Arrange
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 string locationId = $"test-location-{Guid.NewGuid()}";
                 await LocationRepository.CreateAsync(
@@ -1422,7 +1422,7 @@ namespace Ordning.Server.Tests.Repositories
         public async Task SearchAsync_WhenSearchTermIsPrefixOfWord_ReturnsMatchingItems()
         {
             // Arrange
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 string locationId = $"test-location-{Guid.NewGuid()}";
                 await LocationRepository.CreateAsync(
@@ -1476,7 +1476,7 @@ namespace Ordning.Server.Tests.Repositories
         public async Task SearchAsync_WhenSearchTermIsPrefixInDescription_ReturnsMatchingItems()
         {
             // Arrange
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 string locationId = $"test-location-{Guid.NewGuid()}";
                 await LocationRepository.CreateAsync(
@@ -1519,7 +1519,7 @@ namespace Ordning.Server.Tests.Repositories
         public async Task SearchAsync_WhenSearchTermIsPrefixInProperties_ReturnsMatchingItems()
         {
             // Arrange
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 string locationId = $"test-location-{Guid.NewGuid()}";
                 await LocationRepository.CreateAsync(
@@ -1573,7 +1573,7 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task GetByIdAsync_WhenTheItemHasNoHistory_HasNoTakeOut()
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 ItemDbModel created = await Rows.ItemAsync(await Rows.LocationAsync("Shelf", session), "Hammer", session);
 
@@ -1606,7 +1606,7 @@ namespace Ordning.Server.Tests.Repositories
         [MemberData(nameof(TakeOutHistories))]
         public async Task GetByIdAsync_WhenTheItemHasAHistory_ReadsItsTakeOutStateFromIt(string[] history, bool isOut, string? note)
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 ItemDbModel item = await Rows.ItemAsync(await Rows.LocationAsync("Shelf", session), "Hammer", session);
                 await AppendAsync(item.Id, history, session);
@@ -1622,7 +1622,7 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task GetByIdAsync_WhenOut_TakenOutAtIsWhenTheLatestTakeOutHappened()
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 ItemDbModel item = await Rows.ItemAsync(await Rows.LocationAsync("Shelf", session), "Hammer", session);
                 await AppendAsync(item.Id, new[] { "taken_out:", "put_back", "taken_out:" }, session);
@@ -1640,7 +1640,7 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task GetAllAsync_WhenAnItemIsOut_CarriesItsTakeOutState()
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 TakenOutItem takenOut = await TakenOutItemAsync(session);
 
@@ -1651,7 +1651,7 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task GetByLocationIdAsync_WhenAnItemIsOut_CarriesItsTakeOutState()
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 TakenOutItem takenOut = await TakenOutItemAsync(session);
 
@@ -1662,7 +1662,7 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task SearchAsync_WhenAnItemIsOut_CarriesItsTakeOutState()
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 TakenOutItem takenOut = await TakenOutItemAsync(session);
 
@@ -1673,7 +1673,7 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task GetForWriteAsync_WhenAnItemIsOut_CarriesItsTakeOutState()
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 TakenOutItem takenOut = await TakenOutItemAsync(session);
 
@@ -1684,7 +1684,7 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task GetForWriteAsync_WhenAskedInAnyOrder_AnswersTheItemsById()
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 string shelf = await Rows.LocationAsync("Shelf", session);
                 Guid[] ids = new Guid[5];
@@ -1702,7 +1702,7 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task GetForWriteAsync_WhenOneItemHasHistoryAndOneIsMissing_AnswersEachLastSeqAndLeavesTheMissingOneOut()
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 string shelf = await Rows.LocationAsync("Shelf", session);
                 ItemDbModel hammer = await Rows.ItemAsync(shelf, "Hammer", session);
@@ -1720,7 +1720,7 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task GetByIdAsync_WhenTheItemHasHistory_AnswersItsLastSeq()
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 string shelf = await Rows.LocationAsync("Shelf", session);
                 ItemDbModel hammer = await Rows.ItemAsync(shelf, "Hammer", session);
@@ -1736,7 +1736,7 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task SearchAsync_WhenTheTermIsInAReplacedOrTheCurrentNote_FindsTheItem()
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 string oldWord = UniqueWord();
                 string currentWord = UniqueWord();
@@ -1756,7 +1756,7 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task SearchAsync_WhenOneItemsNameAndAnothersNoteMatch_RanksTheNameMatchFirst()
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 string word = UniqueWord();
                 string shelf = await Rows.LocationAsync("Shelf", session);
@@ -1771,7 +1771,7 @@ namespace Ordning.Server.Tests.Repositories
         }
 
         // An item, out with a note, named with a word only it holds.
-        private async Task<TakenOutItem> TakenOutItemAsync(IDbSession session)
+        private async Task<TakenOutItem> TakenOutItemAsync(IDbTransactionSession session)
         {
             string word = UniqueWord();
             string shelf = await Rows.LocationAsync("Shelf", session);
@@ -1791,12 +1791,12 @@ namespace Ordning.Server.Tests.Repositories
         // A word no other test's rows hold, so a search over the whole table finds only this test's.
         private static string UniqueWord()
         {
-            return "w" + Guid.NewGuid().ToString("N").Substring(0, 12);
+            return $"w{Guid.NewGuid():N}"[..13];
         }
 
         // Appends "kind:note" entries (a note after the colon; none when empty) to an item with no history yet,
         // as one account; a "moved" entry names the same made-up location on both sides.
-        private async Task AppendAsync(Guid itemId, string[] history, IDbSession session)
+        private async Task AppendAsync(Guid itemId, string[] history, IDbTransactionSession session)
         {
             User actor = await Rows.ActorAsync("Ada", session);
             int seq = 0;

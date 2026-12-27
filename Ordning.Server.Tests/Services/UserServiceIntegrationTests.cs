@@ -98,7 +98,7 @@ namespace Ordning.Server.Tests.Services
             // it: without the lock, both would count two admins and both would demote theirs.
             Task demoteAda;
             Task demoteBea;
-            await using (IDbSession holder = await SessionFactory.CreateSessionWithTransactionAsync())
+            await using (IDbTransactionSession holder = await SessionFactory.CreateSessionWithTransactionAsync())
             {
                 await AccountRepository.LockAdminIdsAsync(holder);
 

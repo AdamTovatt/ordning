@@ -9,6 +9,8 @@ namespace Ordning.Server.Tests.TestUtilities
     public sealed class ScriptedConsole : ICommandConsole
     {
         private readonly Queue<string> _answers;
+        private readonly List<string> _output = new List<string>();
+        private readonly List<string> _errors = new List<string>();
 
         /// <summary>
         /// Initializes a new instance of the <see cref="ScriptedConsole"/> class.
@@ -23,10 +25,10 @@ namespace Ordning.Server.Tests.TestUtilities
         public bool IsInputRedirected { get; init; }
 
         /// <summary>Gets what was written to standard output.</summary>
-        public List<string> Output { get; } = new List<string>();
+        public IReadOnlyList<string> Output => _output;
 
         /// <summary>Gets what was written to standard error.</summary>
-        public List<string> Errors { get; } = new List<string>();
+        public IReadOnlyList<string> Errors => _errors;
 
         /// <summary>Gets how many questions were asked with what is typed kept off the screen (<see cref="ReadSecret"/>).</summary>
         public int HiddenQuestions { get; private set; }
@@ -40,13 +42,13 @@ namespace Ordning.Server.Tests.TestUtilities
         /// <inheritdoc />
         public void WriteLine(string text)
         {
-            Output.Add(text);
+            _output.Add(text);
         }
 
         /// <inheritdoc />
         public void WriteError(string text)
         {
-            Errors.Add(text);
+            _errors.Add(text);
         }
 
         /// <inheritdoc />

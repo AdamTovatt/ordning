@@ -5,7 +5,7 @@ namespace Ordning.Server.Tests.TestUtilities
     /// the database fixture's reading of its connection string among them, would see what it set.
     /// </summary>
     [CollectionDefinition(Name, DisableParallelization = true)]
-    public class ProcessEnvironmentCollection
+    public static class ProcessEnvironmentCollection
     {
         /// <summary>The collection's name, for <c>[Collection]</c>.</summary>
         public const string Name = "ProcessEnvironment";

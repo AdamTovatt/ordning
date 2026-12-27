@@ -51,7 +51,7 @@ namespace Ordning.Server.Tests.Auth
             Assert.Equal("Missing session family.", exception.Message);
         }
 
-        private static HttpContext RequestBy(string subject)
+        private static DefaultHttpContext RequestBy(string subject)
         {
             ClaimsIdentity identity = new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier, subject) }, "Bearer");
             return new DefaultHttpContext { User = new ClaimsPrincipal(identity) };

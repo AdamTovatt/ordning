@@ -26,7 +26,7 @@ namespace Ordning.Server.Tests.Services
         private readonly Guid _databaseId = Guid.NewGuid();
 
         private Mock<IItemRepository> MockItemRepository { get; } = new Mock<IItemRepository>(MockBehavior.Strict);
-        private Mock<IDbSession> MockSession { get; } = new Mock<IDbSession>();
+        private Mock<IDbTransactionSession> MockSession { get; } = new Mock<IDbTransactionSession>();
         private PhotoUrlSigner Signer { get; } = new PhotoUrlSigner(TestPhotoSettings.PhotoUrlSigningKey, new FakeTimeProvider(new DateTimeOffset(2026, 12, 18, 13, 30, 0, TimeSpan.Zero)));
         private IShelfClient Shelf { get; set; } = null!;
         private ByteShelfItemPhotoStore Store { get; set; } = null!;

@@ -18,7 +18,7 @@ namespace Ordning.Server.Tests.Services
         private const string CurrentPassword = "the current one";
         private const string NewPassword = "the new password";
 
-        private static readonly IPasswordHasher Hasher = new SecurePasswordHasher();
+        private static readonly SecurePasswordHasher Hasher = new SecurePasswordHasher();
         private static readonly string CurrentHash = Hasher.HashPassword(CurrentPassword);
 
         private Mock<IUserRepository> MockUsers { get; } = new Mock<IUserRepository>();
@@ -35,7 +35,7 @@ namespace Ordning.Server.Tests.Services
         {
             SpyHasher.Setup(h => h.HashPassword(It.IsAny<string>())).Returns((string password) => Hasher.HashPassword(password));
             SpyHasher.Setup(h => h.ValidatePassword(It.IsAny<string>(), It.IsAny<string>())).Returns((string password, string hash) => Hasher.ValidatePassword(password, hash));
-            MockUsers.Setup(r => r.CreateSessionWithTransactionAsync()).ReturnsAsync(new Mock<IDbSession>().Object);
+            MockUsers.Setup(r => r.CreateSessionWithTransactionAsync()).ReturnsAsync(new Mock<IDbTransactionSession>().Object);
             Service = new UserService(MockUsers.Object, MockLogins.Object, MockSessions.Object, SpyHasher.Object, Decoy);
         }
 
@@ -214,7 +214,7 @@ namespace Ordning.Server.Tests.Services
         [Fact]
         public async Task SetRolesAsync_WhenTheAccountDoesNotExist_ThrowsUserNotFoundAndWritesNothing()
         {
-            MockUsers.Setup(r => r.LockAdminIdsAsync(It.IsAny<IDbSession>())).ReturnsAsync(Array.Empty<Guid>());
+            MockUsers.Setup(r => r.LockAdminIdsAsync(It.IsAny<IDbTransactionSession>())).ReturnsAsync(Array.Empty<Guid>());
 
             await Assert.ThrowsAsync<UserNotFoundException>(() => Service.SetRolesAsync(Guid.NewGuid(), new[] { UserRole.Write }));
 
@@ -239,7 +239,7 @@ namespace Ordning.Server.Tests.Services
 
         private void GivenAccount(IReadOnlyList<Guid> adminIds)
         {
-            MockUsers.Setup(r => r.LockAdminIdsAsync(It.IsAny<IDbSession>())).ReturnsAsync(adminIds);
+            MockUsers.Setup(r => r.LockAdminIdsAsync(It.IsAny<IDbTransactionSession>())).ReturnsAsync(adminIds);
             MockUsers.Setup(r => r.GetByIdAsync(Account.Id, It.IsAny<IDbSession?>())).ReturnsAsync(Account);
         }
     }

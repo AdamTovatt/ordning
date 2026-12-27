@@ -85,7 +85,7 @@ namespace Ordning.Server.Items.Services
         /// <exception cref="ItemChangedConcurrentlyException">Another write got to one of the items first.</exception>
         private async Task<int> MoveOnceAsync(Guid[] itemIds, string newLocationId, Guid actorId)
         {
-            await using (IDbSession session = await _sessionFactory.CreateSessionWithTransactionAsync())
+            await using (IDbTransactionSession session = await _sessionFactory.CreateSessionWithTransactionAsync())
             {
                 User actor = await GetActorAsync(actorId, session);
                 ItemEventLocation to = AsRecorded(await _placement.RequireCanHoldItemsAsync(newLocationId, session));
@@ -188,9 +188,9 @@ namespace Ordning.Server.Items.Services
         /// <param name="actorId">The account of who does it.</param>
         /// <param name="append">Refuses what the item's state does not allow, or appends.</param>
         /// <returns>The item, with its new take-out state.</returns>
-        private async Task<Item> AppendToHistoryAsync(Guid id, int expectedSeq, Guid actorId, Func<ItemDbModel, User, IDbSession, Task> append)
+        private async Task<Item> AppendToHistoryAsync(Guid id, int expectedSeq, Guid actorId, Func<ItemDbModel, User, IDbTransactionSession, Task> append)
         {
-            await using (IDbSession session = await _sessionFactory.CreateSessionWithTransactionAsync())
+            await using (IDbTransactionSession session = await _sessionFactory.CreateSessionWithTransactionAsync())
             {
                 User actor = await GetActorAsync(actorId, session);
                 ItemDbModel item = (await RequireForWriteAsync(new[] { id }, session))[0];
@@ -222,7 +222,7 @@ namespace Ordning.Server.Items.Services
         /// <param name="session">The write's session.</param>
         /// <returns>The items, by id.</returns>
         /// <exception cref="ItemNotFoundException">One of the items does not exist.</exception>
-        private async Task<IReadOnlyList<ItemDbModel>> RequireForWriteAsync(Guid[] ids, IDbSession session)
+        private async Task<IReadOnlyList<ItemDbModel>> RequireForWriteAsync(Guid[] ids, IDbTransactionSession session)
         {
             IReadOnlyList<ItemDbModel> items = await _itemRepository.GetForWriteAsync(ids, session);
             if (items.Count < ids.Length)
@@ -241,7 +241,7 @@ namespace Ordning.Server.Items.Services
         /// <param name="session">The write's session.</param>
         /// <returns>The account.</returns>
         /// <exception cref="AuthenticatedUserException">The account no longer exists.</exception>
-        private async Task<User> GetActorAsync(Guid actorId, IDbSession session)
+        private async Task<User> GetActorAsync(Guid actorId, IDbTransactionSession session)
         {
             return await _userRepository.GetByIdAsync(actorId, session) ?? throw AuthenticatedUserException.AccountGone();
         }

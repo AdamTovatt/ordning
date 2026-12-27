@@ -37,7 +37,7 @@ namespace Ordning.Server.Tests.TestUtilities
                     "DATABASE_CONNECTION_STRING",
                     "Host=localhost;Port=5432;Database=ordning_test;Username=postgres;Password=postgres");
 
-                File.WriteAllText(environmentVariablesFilePath, exampleContent);
+                await File.WriteAllTextAsync(environmentVariablesFilePath, exampleContent);
             }
 
             EnvironmentVariableHelper.LoadVariablesFromFile(environmentVariablesFilePath);
@@ -47,7 +47,7 @@ namespace Ordning.Server.Tests.TestUtilities
             string connectionString = EnvironmentVariables.DatabaseConnectionString.GetValue();
 
             // Create data source factory
-            IDataSourceFactory dataSourceFactory = new NpgsqlDataSourceFactory();
+            NpgsqlDataSourceFactory dataSourceFactory = new NpgsqlDataSourceFactory();
 
             // Create test database manager
             TestDatabaseManager testDatabaseManager = new TestDatabaseManager(
@@ -59,9 +59,10 @@ namespace Ordning.Server.Tests.TestUtilities
             await testDatabaseManager.EnsureCleanDatabaseSetupAsync(testDatabaseSetup);
 
             // Run migrations using the migrator from the main project
-            ILoggerFactory loggerFactory = LoggerFactory.Create(config => config.AddConsole().SetMinimumLevel(LogLevel.Information));
-            ILogger logger = loggerFactory.CreateLogger(typeof(TestDatabaseManagerFixture));
-            DatabaseMigrator.RunMigrations(connectionString, logger);
+            using (ILoggerFactory loggerFactory = LoggerFactory.Create(config => config.AddConsole().SetMinimumLevel(LogLevel.Information)))
+            {
+                DatabaseMigrator.RunMigrations(connectionString, loggerFactory.CreateLogger(typeof(TestDatabaseManagerFixture)));
+            }
 
             return testDatabaseManager;
         }

@@ -1,0 +1,10 @@
+{
+  "devServers": {
+    "app": {
+      "name": "App",
+      "command": "dotnet run",
+      "cwd": "Ordning.Server",
+      "port": 44903
+    }
+  }
+}

@@ -87,8 +87,19 @@ namespace Ordning.Server.Tests.TestUtilities
         /// <returns>Its id.</returns>
         public async Task<string> CommittedLocationAsync(string name)
         {
-            string id = $"test-location-{Guid.NewGuid()}";
+            string id = CommittedLocationId();
             await _locations.CreateAsync(id: id, name: name, description: null, parentLocationId: null);
+            return id;
+        }
+
+        /// <summary>
+        /// Names a location for a test to create through the server, which <see cref="DeleteCommittedAsync"/> deletes
+        /// if it was created.
+        /// </summary>
+        /// <returns>The id to create it with.</returns>
+        public string CommittedLocationId()
+        {
+            string id = $"test-location-{Guid.NewGuid()}";
             _committedLocationIds.Add(id);
             return id;
         }
@@ -107,15 +118,15 @@ namespace Ordning.Server.Tests.TestUtilities
         }
 
         /// <summary>
-        /// Deletes every row the <c>Committed…</c> methods wrote: the items first, and their histories with them
-        /// (ON DELETE CASCADE), then the locations.
+        /// Deletes every row the <c>Committed…</c> methods wrote or named: the items first, those a test put in the
+        /// locations through the server included, and their histories with them (ON DELETE CASCADE), then the locations.
         /// </summary>
         /// <returns>A task that completes when they are gone.</returns>
         public async Task DeleteCommittedAsync()
         {
             await using (IDbSession session = await _sessionFactory.CreateSessionAsync())
             {
-                await session.Connection.ExecuteAsync("DELETE FROM items WHERE id = ANY(@Ids)", new { Ids = _committedItemIds.ToArray() });
+                await session.Connection.ExecuteAsync("DELETE FROM items WHERE id = ANY(@Ids) OR location_id = ANY(@LocationIds)", new { Ids = _committedItemIds.ToArray(), LocationIds = _committedLocationIds.ToArray() });
                 await session.Connection.ExecuteAsync("DELETE FROM locations WHERE id = ANY(@Ids)", new { Ids = _committedLocationIds.ToArray() });
             }
         }

@@ -308,7 +308,7 @@ namespace Ordning.Server.Tests.Photos
         {
             // Arrange
             using CancellationTokenSource cancellation = new CancellationTokenSource();
-            cancellation.Cancel();
+            await cancellation.CancelAsync();
             Mock<IShelfClient> shelf = MockShelf();
             shelf
                 .Setup(s => s.OpenDerivedAsync(It.IsAny<EntryReference>(), It.IsAny<DerivedKind>(), It.IsAny<CancellationToken>()))

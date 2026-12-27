@@ -11,7 +11,8 @@ namespace Ordning.Server.Tests.Hosting
         [InlineData("https://ordning.example.com", "https://ordning.example.com")]
         [InlineData("https://ordning.example.com/", "https://ordning.example.com")]
         [InlineData("https://Ordning.Example.COM:443", "https://ordning.example.com")]
-        [InlineData("https://localhost:55903", "https://localhost:55903")]
+        [InlineData("https://localhost:8443", "https://localhost:8443")]
+        [InlineData("http://localhost:44903", "http://localhost:44903")]
         public void Parse_AnOrigin_IsItAsTheBrowserSpellsIt(string value, string origin)
         {
             Assert.Equal(origin, AppBaseUrl.Parse(value).GetLeftPart(UriPartial.Authority));
@@ -19,7 +20,9 @@ namespace Ordning.Server.Tests.Hosting
 
         [Theory]
         [InlineData("http://ordning.example.com", "an https:// origin")]
-        [InlineData("http://localhost:5196", "an https:// origin")]
+        [InlineData("http://localhost.example.com", "an https:// origin")]
+        [InlineData("http://127.0.0.1:44903", "an https:// origin")]
+        [InlineData("ftp://localhost", "an https:// origin")]
         [InlineData("ordning.example.com", "an https:// origin")]
         [InlineData("", "an https:// origin")]
         [InlineData("https://198.51.100.7", "a domain name")]

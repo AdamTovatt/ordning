@@ -245,45 +245,11 @@ namespace Ordning.Server.Locations.Services
         /// <returns>A collection of root location tree nodes (locations without a parent).</returns>
         public async Task<IEnumerable<LocationTreeNode>> GetLocationTreeAsync()
         {
-            IEnumerable<LocationDbModel> allLocationDbModels = await _locationRepository.GetAllAsync();
-            IEnumerable<Location> allLocations = allLocationDbModels.Select(l => l.ToDomainLocation()).ToList();
+            IEnumerable<LocationDbModel> rows = await _locationRepository.GetAllAsync();
+            List<Location> locations = rows.Select(row => row.ToDomainLocation()).ToList();
+            ILookup<string?, Location> childrenByParent = locations.ToLookup(location => location.ParentLocationId);
 
-            Dictionary<string, LocationTreeNode> nodeMap = new Dictionary<string, LocationTreeNode>();
-            List<LocationTreeNode> rootNodes = new List<LocationTreeNode>();
-
-            foreach (Location location in allLocations)
-            {
-                LocationTreeNode node = new LocationTreeNode
-                {
-                    Location = location,
-                    Children = new List<LocationTreeNode>(),
-                };
-                nodeMap[location.Id] = node;
-            }
-
-            foreach (Location location in allLocations)
-            {
-                LocationTreeNode node = nodeMap[location.Id];
-
-                if (string.IsNullOrWhiteSpace(location.ParentLocationId))
-                {
-                    rootNodes.Add(node);
-                }
-                else
-                {
-                    if (nodeMap.TryGetValue(location.ParentLocationId, out LocationTreeNode? parentNode))
-                    {
-                        parentNode.Children.Add(node);
-                    }
-                }
-            }
-
-            foreach (LocationTreeNode rootNode in rootNodes)
-            {
-                SortChildrenRecursively(rootNode);
-            }
-
-            return rootNodes.OrderBy(n => n.Location.Name);
+            return BuildNodes(locations.Where(location => string.IsNullOrWhiteSpace(location.ParentLocationId)), childrenByParent);
         }
 
         /// <summary>
@@ -298,16 +264,21 @@ namespace Ordning.Server.Locations.Services
         }
 
         /// <summary>
-        /// Recursively sorts children of a location tree node by name.
+        /// Builds the tree nodes of locations that share a parent, with everything below each, ordered by name.
         /// </summary>
-        /// <param name="node">The node whose children should be sorted.</param>
-        private static void SortChildrenRecursively(LocationTreeNode node)
+        /// <param name="siblings">The locations.</param>
+        /// <param name="childrenByParent">Every location, by the id of its parent.</param>
+        /// <returns>The nodes.</returns>
+        private static List<LocationTreeNode> BuildNodes(IEnumerable<Location> siblings, ILookup<string?, Location> childrenByParent)
         {
-            node.Children = node.Children.OrderBy(c => c.Location.Name).ToList();
-            foreach (LocationTreeNode child in node.Children)
-            {
-                SortChildrenRecursively(child);
-            }
+            return siblings
+                .OrderBy(location => location.Name)
+                .Select(location => new LocationTreeNode
+                {
+                    Location = location,
+                    Children = BuildNodes(childrenByParent[location.Id], childrenByParent),
+                })
+                .ToList();
         }
     }
 }

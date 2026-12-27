@@ -23,7 +23,7 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task SetPhotoFileIdAsync_WhenItemHasNoPhoto_SetsIt()
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 // Arrange
                 Guid itemId = await CreateItemAsync(session);
@@ -46,7 +46,7 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task SetPhotoFileIdAsync_WhenItemHasAPhoto_ReplacesIt()
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 // Arrange
                 Guid itemId = await CreateItemAsync(session);
@@ -65,7 +65,7 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task SetPhotoFileIdAsync_WithNoPhoto_ClearsIt()
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 // Arrange
                 Guid itemId = await CreateItemAsync(session);
@@ -87,7 +87,7 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task SetPhotoFileIdAsync_WhenItemDoesNotExist_ReturnsNull()
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 // Act
                 ItemDbModel? result = await Repository.SetPhotoFileIdAsync(Guid.NewGuid(), Guid.NewGuid(), session);
@@ -100,7 +100,7 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task GetByIdAsync_WhenItemHasPhoto_ReturnsItsPhoto()
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 // Arrange
                 Guid itemId = await CreateItemAsync(session);
@@ -119,7 +119,7 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task GetAllAsync_WhenItemHasPhoto_ReturnsItsPhoto()
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 // Arrange
                 Guid itemId = await CreateItemAsync(session);
@@ -137,7 +137,7 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task GetByLocationIdAsync_WhenItemHasPhoto_ReturnsItsPhoto()
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 // Arrange
                 Guid itemId = await CreateItemAsync(session);
@@ -156,7 +156,7 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task SearchAsync_WhenItemHasPhoto_ReturnsItsPhoto()
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 // Arrange
                 Guid itemId = await CreateItemAsync(session, "Photographed zebrastripe");
@@ -174,7 +174,7 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task GetPhotoFileIdAsync_WhenItemHasPhoto_ReturnsIt()
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 // Arrange
                 Guid itemId = await CreateItemAsync(session);
@@ -192,7 +192,7 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task GetPhotoFileIdAsync_WhenItemHasNoPhoto_ReturnsNull()
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 // Arrange
                 Guid itemId = await CreateItemAsync(session);
@@ -208,7 +208,7 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task GetPhotoFileIdAsync_WhenItemDoesNotExist_ReturnsNull()
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 // Act
                 Guid? result = await Repository.GetPhotoFileIdAsync(Guid.NewGuid(), session);
@@ -221,7 +221,7 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task GetPhotoFileIdsAsync_WhenItemsHavePhotos_ReturnsEachOfThem()
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 // Arrange
                 Guid firstPhotoFileId = Guid.NewGuid();
@@ -242,7 +242,7 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task GetPhotoFileIdsAsync_WhenAPhotoWasReplaced_LeavesTheReplacedOneOut()
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 // Arrange
                 Guid itemId = await CreateItemAsync(session);

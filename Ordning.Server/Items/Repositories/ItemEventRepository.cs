@@ -57,30 +57,30 @@ namespace Ordning.Server.Items.Repositories
         }
 
         /// <inheritdoc />
-        public async Task AppendTakenOutAsync(Guid itemId, int seq, string? note, User actor, IDbSession session)
+        public async Task AppendTakenOutAsync(Guid itemId, int seq, string? note, User actor, IDbTransactionSession session)
         {
             await AppendAsync(itemId, seq, ItemEventKindNames.TakenOut, note, from: null, to: null, actor, session);
         }
 
         /// <inheritdoc />
-        public async Task AppendNoteAsync(Guid itemId, int seq, string note, User actor, IDbSession session)
+        public async Task AppendNoteAsync(Guid itemId, int seq, string note, User actor, IDbTransactionSession session)
         {
             await AppendAsync(itemId, seq, ItemEventKindNames.Note, note, from: null, to: null, actor, session);
         }
 
         /// <inheritdoc />
-        public async Task AppendPutBackAsync(Guid itemId, int seq, User actor, IDbSession session)
+        public async Task AppendPutBackAsync(Guid itemId, int seq, User actor, IDbTransactionSession session)
         {
             await AppendAsync(itemId, seq, ItemEventKindNames.PutBack, note: null, from: null, to: null, actor, session);
         }
 
         /// <inheritdoc />
-        public async Task AppendMovedAsync(Guid itemId, int seq, ItemEventLocation from, ItemEventLocation to, User actor, IDbSession session)
+        public async Task AppendMovedAsync(Guid itemId, int seq, ItemEventLocation from, ItemEventLocation to, User actor, IDbTransactionSession session)
         {
             await AppendAsync(itemId, seq, ItemEventKindNames.Moved, note: null, from, to, actor, session);
         }
 
-        private async Task AppendAsync(Guid itemId, int seq, string kind, string? note, ItemEventLocation? from, ItemEventLocation? to, User actor, IDbSession session)
+        private async Task AppendAsync(Guid itemId, int seq, string kind, string? note, ItemEventLocation? from, ItemEventLocation? to, User actor, IDbTransactionSession session)
         {
             try
             {

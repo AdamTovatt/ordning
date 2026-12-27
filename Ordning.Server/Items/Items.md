@@ -1,13 +1,14 @@
 # Items
 
 What is stored and where: items, each in its usual location, and each item's history of take-outs, notes,
-put-backs and moves. Locations, the places items live in, are their own domain (`Locations/`).
+put-backs and moves. The places items live in are [Locations](../Locations/Locations.md).
 
 ## Items (`items`)
 
 An item has a name, an optional description, optional properties (string keys and values), at most one
 photo ([Photos.md](Photos/Photos.md)) and the id of its **usual location**. Items go only in a location
-with no child locations. The location's id never changes, and a location with items in it cannot be deleted.
+with no child locations, which `ItemPlacement` checks when an item is created or moved. What a location is, and when
+one can be deleted, is in [Locations](../Locations/Locations.md#locations-locations).
 
 `ItemRepository` reads every item through one column list, which takes in the item's take-out state and
 last `seq`, so every read (an item, a list, search, an insert's `RETURNING`) answers the same shape.
@@ -74,11 +75,11 @@ take-out's note may be left out; a new note's may not.
 | `GET /api/Item/{id}` | signed in | One item, with `takeOut: { takenOutAt, note }` while it is out and `null` otherwise, and its `lastSeq`; 404 for no such item. |
 | `GET /api/Item/search?q=&offset=&limit=` | signed in | Items whose name, description, properties or any note in their history match, best first; every item when `q` is empty. 400 for a page out of range. |
 | `GET /api/Item/{id}/history` | signed in | The item's events, newest first; 404 for no such item. |
-| `POST /api/Item` | write, admin | Creates an item (201). 400 for a location that does not exist or has child locations. |
-| `PUT /api/Item/{id}` | write, admin | Changes an item's name, description and properties; 404 for no such item. |
+| `POST /api/Item` | write, admin | `{ name, description?, locationId, properties? }`: creates an item (201). 400 for a location that does not exist or has child locations. |
+| `PUT /api/Item/{id}` | write, admin | `{ name, description?, properties? }`: sets an item's name, description and properties, all three: one left out is cleared, and the name is required. 404 for no such item. |
 | `DELETE /api/Item/{id}` | write, admin | Deletes an item and its history (204); 404 for no such item. |
 | `PUT`, `DELETE /api/Item/{id}/photo`; `GET /api/Item/{id}/photo/{size}` | write, admin; a signed URL | Sets or removes an item's photo, and serves it ([Photos.md](Photos/Photos.md)). |
-| `POST /api/Item/move` | write, admin | Moves items to a location and records a `moved` event for each; answers how many moved. An item already there is left as it is. 400 for no items or a location that does not take items, 404 for an item that does not exist, 409 for a race lost twice. |
+| `POST /api/Item/move` | write, admin | `{ itemIds, newLocationId }`: moves items to a location and records a `moved` event for each; answers how many moved. An item already there is left as it is. 400 for no items or a location that does not take items, 404 for an item that does not exist, 409 for a race lost twice. |
 | `POST /api/Item/{id}/take-out` | write, admin | `{ note?, expectedSeq }`: takes an item out, with an optional note; answers the item. 409 when it is out already. |
 | `POST /api/Item/{id}/notes` | write, admin | `{ note, expectedSeq }`: gives a taken-out item a new note; answers the item. 400 for a missing or blank note, 409 when it is not out. |
 | `POST /api/Item/{id}/put-back` | write, admin | `{ expectedSeq }`: puts a taken-out item back; answers the item. 409 when it is not out. |

@@ -172,7 +172,7 @@ namespace Ordning.Server.Locations.Repositories
             catch (PostgresException ex) when (ex.SqlState == "23503")
             {
                 string constraintName = ex.ConstraintName ?? string.Empty;
-                if (constraintName.Contains("fk_locations_parent_location"))
+                if (constraintName.Contains("fk_locations_parent_location", StringComparison.Ordinal))
                 {
                     throw new DatabaseConstraintViolationException("Parent location does not exist.", ex);
                 }
@@ -215,7 +215,7 @@ namespace Ordning.Server.Locations.Repositories
             catch (PostgresException ex) when (ex.SqlState == "23503")
             {
                 string constraintName = ex.ConstraintName ?? string.Empty;
-                if (constraintName.Contains("fk_locations_parent_location"))
+                if (constraintName.Contains("fk_locations_parent_location", StringComparison.Ordinal))
                 {
                     throw new DatabaseConstraintViolationException("Parent location does not exist.", ex);
                 }
@@ -251,12 +251,12 @@ namespace Ordning.Server.Locations.Repositories
             catch (PostgresException ex) when (ex.SqlState == "23503")
             {
                 string constraintName = ex.ConstraintName ?? string.Empty;
-                if (constraintName.Contains("fk_locations_parent_location"))
+                if (constraintName.Contains("fk_locations_parent_location", StringComparison.Ordinal))
                 {
                     throw new DatabaseConstraintViolationException("Cannot delete location because it has child locations.", ex);
                 }
 
-                if (constraintName.Contains("fk_items_location"))
+                if (constraintName.Contains("fk_items_location", StringComparison.Ordinal))
                 {
                     throw new DatabaseConstraintViolationException("Cannot delete location because it contains items.", ex);
                 }
@@ -303,7 +303,7 @@ namespace Ordning.Server.Locations.Repositories
             {
                 // Sanitize and prepare search terms
                 string sanitizedTerm = SanitizeSearchTerm(searchTerm);
-                string[] words = sanitizedTerm.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                string[] words = sanitizedTerm.Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
                 // Create prefix queries by appending :* to each word for prefix matching
                 string[] prefixWords = words.Select(w => w + ":*").ToArray();

@@ -15,7 +15,7 @@ namespace Ordning.Server.Database
         /// </summary>
         /// <param name="connectionString">The PostgreSQL connection string of the database to migrate.</param>
         /// <param name="logger">Logger for migration output.</param>
-        /// <exception cref="Exception">Thrown if migrations fail.</exception>
+        /// <exception cref="InvalidOperationException">Thrown if migrations fail.</exception>
         public static void RunMigrations(string connectionString, ILogger logger)
         {
             UpgradeEngine upgrader = DeployChanges.To
@@ -24,7 +24,7 @@ namespace Ordning.Server.Database
                     Assembly.GetExecutingAssembly(),
                     (string scriptName) =>
                     {
-                        return scriptName.Contains("Migrations") && scriptName.Split('.').Last() == "sql";
+                        return scriptName.Contains("Migrations", StringComparison.Ordinal) && scriptName.Split('.').Last() == "sql";
                     })
                 .WithTransaction()
                 .LogToConsole()
@@ -36,13 +36,13 @@ namespace Ordning.Server.Database
             {
                 if (postgresException.SqlState.Trim() == "28P01")
                 {
-                    throw new Exception("Cannot connect to database, please check your connection string.");
+                    throw new InvalidOperationException("Cannot connect to database, please check your connection string.");
                 }
             }
 
             if (!result.Successful)
             {
-                throw new Exception($"Error when performing database upgrade, failing on script: {result.ErrorScript?.Name ?? "(null)"} with error {result.Error}");
+                throw new InvalidOperationException($"Error when performing database upgrade, failing on script: {result.ErrorScript?.Name ?? "(null)"} with error {result.Error}");
             }
             else
             {

@@ -6,13 +6,13 @@ namespace Ordning.Server.Items.Models
     public class MoveItemsRequest
     {
         /// <summary>
-        /// Gets or sets the unique identifiers of the items to move.
+        /// Gets the unique identifiers of the items to move.
         /// </summary>
-        public IEnumerable<Guid> ItemIds { get; set; } = Array.Empty<Guid>();
+        public IEnumerable<Guid> ItemIds { get; init; } = Array.Empty<Guid>();
 
         /// <summary>
-        /// Gets or sets the unique identifier of the new location.
+        /// Gets the unique identifier of the new location.
         /// </summary>
-        public string NewLocationId { get; set; } = string.Empty;
+        public required string NewLocationId { get; init; }
     }
 }

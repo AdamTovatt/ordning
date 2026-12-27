@@ -1,0 +1,34 @@
+{
+  "mcpServers": {
+    "filemover": {
+      "type": "stdio",
+      "command": "fm",
+      "args": [
+        "--mcp"
+      ],
+      "env": {}
+    },
+    "search-and-replace": {
+      "type": "stdio",
+      "command": "sr",
+      "args": [
+        "--mcp"
+      ],
+      "env": {}
+    },
+    "nugetdocs": {
+      "type": "stdio",
+      "command": "nd",
+      "args": [
+        "--mcp"
+      ],
+      "env": {}
+    },
+    "glider": {
+      "type": "stdio",
+      "command": "glider",
+      "args": [],
+      "env": {}
+    }
+  }
+}

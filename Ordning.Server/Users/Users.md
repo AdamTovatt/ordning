@@ -131,8 +131,8 @@ the passkeys and runs the ceremonies; EasyReasy.Auth verifies the browser's answ
 
 - **Bound to `APP_BASE_URL`.** Its host is the relying party's id and its origin the one an answer may
   come from (`Hosting/AppBaseUrl`). The server refuses to start without an https origin named by a domain
-  name. A passkey works only at the host it was made for: at any other address the browser refuses it,
-  and the password still signs in.
+  name, or a plain http one on `localhost`, which the dev server uses. A passkey works only at the host it
+  was made for: at any other address the browser refuses it, and the password still signs in.
 - **The user handle** each passkey carries is its account's id as 16 bytes, most significant first
   (`PasskeyUserHandle`). A sign-in compares it with the owner's, so it never changes.
 - **Adding one** (`PasskeysController`) takes the account's password first, since a passkey outlives a

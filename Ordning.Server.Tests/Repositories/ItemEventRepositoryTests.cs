@@ -36,7 +36,7 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task GetHistoryAsync_WhenEveryKindIsRecorded_AnswersThemNewestFirstAsRecorded()
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 string shelf = await Rows.LocationAsync("Shelf", session);
                 ItemDbModel item = await Rows.ItemAsync(shelf, "Hammer", session);
@@ -50,7 +50,7 @@ namespace Ordning.Server.Tests.Repositories
                 await Rows.Events.AppendMovedAsync(item.Id, 3, from, to, ada, session);
                 await Rows.Events.AppendPutBackAsync(item.Id, 4, bea, session);
 
-                IReadOnlyList<ItemEvent> history = (await Rows.Events.GetHistoryAsync(item.Id, session)).Select(row => row.ToDomainEvent()).ToList();
+                List<ItemEvent> history = (await Rows.Events.GetHistoryAsync(item.Id, session)).Select(row => row.ToDomainEvent()).ToList();
 
                 Assert.Equal(new[] { 4, 3, 2, 1 }, history.Select(itemEvent => itemEvent.Seq));
                 Assert.Equal(new[] { ItemEventKind.PutBack, ItemEventKind.Moved, ItemEventKind.Note, ItemEventKind.TakenOut }, history.Select(itemEvent => itemEvent.Kind));
@@ -68,7 +68,7 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task GetHistoryAsync_WhenTheItemHasNone_AnswersEmpty()
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 ItemDbModel item = await Rows.ItemAsync(await Rows.LocationAsync("Shelf", session), "Hammer", session);
 
@@ -79,7 +79,7 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task GetHistoryAsync_WhenOtherItemsHaveHistory_AnswersOnlyThatItemsEvents()
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 string shelf = await Rows.LocationAsync("Shelf", session);
                 ItemDbModel hammer = await Rows.ItemAsync(shelf, "Hammer", session);
@@ -96,7 +96,7 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task AppendPutBackAsync_WhenTheSeqIsTaken_ThrowsChangedConcurrently()
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 ItemDbModel item = await Rows.ItemAsync(await Rows.LocationAsync("Shelf", session), "Hammer", session);
                 User ada = await Rows.ActorAsync("Ada", session);
@@ -112,8 +112,8 @@ namespace Ordning.Server.Tests.Repositories
             Guid itemId = await Rows.CommittedItemAsync();
             User ada = await Rows.ActorAsync("Ada", session: null);
 
-            await using (IDbSession first = await SessionFactory.CreateSessionWithTransactionAsync())
-            await using (IDbSession second = await SessionFactory.CreateSessionWithTransactionAsync())
+            await using (IDbTransactionSession first = await SessionFactory.CreateSessionWithTransactionAsync())
+            await using (IDbTransactionSession second = await SessionFactory.CreateSessionWithTransactionAsync())
             {
                 ItemDbModel firstRead = Assert.Single(await Rows.Items.GetForWriteAsync(new[] { itemId }, first));
                 ItemDbModel secondRead = Assert.Single(await Rows.Items.GetForWriteAsync(new[] { itemId }, second));
@@ -135,7 +135,7 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task AppendTakenOutAsync_WhenTheItemIsGone_ThrowsChangedConcurrently()
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 User ada = await Rows.ActorAsync("Ada", session);
 
@@ -146,7 +146,7 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task AppendTakenOutAsync_WhenTheAccountIsGone_Throws()
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 ItemDbModel item = await Rows.ItemAsync(await Rows.LocationAsync("Shelf", session), "Hammer", session);
                 User nobody = new User { Id = Guid.NewGuid(), Email = "nobody@example.com", DisplayName = "Nobody", Roles = Array.Empty<string>() };
@@ -160,7 +160,7 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task AppendNoteAsync_WhenTheNoteIsAsLongAsItemNoteAllows_StoresAllOfIt()
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 ItemDbModel item = await Rows.ItemAsync(await Rows.LocationAsync("Shelf", session), "Hammer", session);
                 User ada = await Rows.ActorAsync("Ada", session);
@@ -207,7 +207,7 @@ namespace Ordning.Server.Tests.Repositories
         [InlineData("lost", null, null)]
         public async Task InsertIntoItemEvent_WhenTheRowBreaksItsKindsShape_IsRefused(string kind, string? note, string? locationId)
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 ItemDbModel item = await Rows.ItemAsync(await Rows.LocationAsync("Shelf", session), "Hammer", session);
                 User ada = await Rows.ActorAsync("Ada", session);
@@ -225,7 +225,7 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task DeleteAsync_WhenTheItemHasHistory_DeletesItsHistory()
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 ItemDbModel item = await Rows.ItemAsync(await Rows.LocationAsync("Shelf", session), "Hammer", session);
                 User ada = await Rows.ActorAsync("Ada", session);
@@ -241,7 +241,7 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task DeleteFromUserAccount_WhenTheAccountHasHistory_IsRefused()
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 ItemDbModel item = await Rows.ItemAsync(await Rows.LocationAsync("Shelf", session), "Hammer", session);
                 User ada = await Rows.ActorAsync("Ada", session);
