@@ -4,6 +4,7 @@ using Ordning.Server.Items.Exceptions;
 using Ordning.Server.Items.Models;
 using Ordning.Server.Items.Photos;
 using Ordning.Server.Items.Repositories;
+using Ordning.Server.Users.Models;
 
 namespace Ordning.Server.Items.Services
 {
@@ -17,6 +18,8 @@ namespace Ordning.Server.Items.Services
         private const int MaxSearchLimit = 100;
 
         private readonly IItemRepository _itemRepository;
+        private readonly IItemEventRepository _itemEventRepository;
+        private readonly ItemEventRecording _recording;
         private readonly ItemPlacement _placement;
         private readonly ItemMapper _mapper;
         private readonly IDbSessionFactory _sessionFactory;
@@ -27,6 +30,8 @@ namespace Ordning.Server.Items.Services
         /// Initializes a new instance of the <see cref="ItemService"/> class.
         /// </summary>
         /// <param name="itemRepository">The item repository for database access.</param>
+        /// <param name="itemEventRepository">The items' histories, which creating an item starts.</param>
+        /// <param name="recording">Who adds an item, and the location it is added to, as its history records them.</param>
         /// <param name="placement">Which locations items can be created in.</param>
         /// <param name="mapper">Turns the items read into the items answered with.</param>
         /// <param name="sessionFactory">Opens the transaction each write command runs in.</param>
@@ -34,6 +39,8 @@ namespace Ordning.Server.Items.Services
         /// <param name="photoUrlSigner">Verifies the URLs a browser gets a photo from.</param>
         public ItemService(
             IItemRepository itemRepository,
+            IItemEventRepository itemEventRepository,
+            ItemEventRecording recording,
             ItemPlacement placement,
             ItemMapper mapper,
             IDbSessionFactory sessionFactory,
@@ -41,6 +48,8 @@ namespace Ordning.Server.Items.Services
             IPhotoUrlSigner photoUrlSigner)
         {
             _itemRepository = itemRepository;
+            _itemEventRepository = itemEventRepository;
+            _recording = recording;
             _placement = placement;
             _mapper = mapper;
             _sessionFactory = sessionFactory;
@@ -70,19 +79,27 @@ namespace Ordning.Server.Items.Services
         }
 
         /// <inheritdoc />
-        public async Task<Item> CreateItemAsync(string name, string locationId, string? description = null, Dictionary<string, string>? properties = null)
+        public async Task<Item> CreateItemAsync(string name, string locationId, Guid actorId, string? description = null, Dictionary<string, string>? properties = null)
         {
             await using (IDbSession session = await _sessionFactory.CreateSessionWithTransactionAsync())
             {
-                await _placement.RequireCanHoldItemsAsync(locationId, session);
+                User actor = await _recording.GetActorAsync(actorId, session);
+                ItemEventLocation addedTo = ItemEventRecording.AsRecorded(await _placement.RequireCanHoldItemsAsync(locationId, session));
 
-                ItemDbModel itemDbModel = await _itemRepository.CreateAsync(
+                ItemDbModel created = await _itemRepository.CreateAsync(
                     id: Guid.NewGuid(),
                     name: name,
                     description: description,
                     locationId: locationId,
                     properties: properties,
                     session: session);
+
+                await _itemEventRepository.AppendAddedAsync(created.Id, addedTo, actor, session);
+
+                // Read again for the history's one event, which the insert's row was read before. The item is in
+                // this transaction alone until the commit, so it is still there to read.
+                ItemDbModel itemDbModel = await _itemRepository.GetByIdAsync(created.Id, session)
+                    ?? throw new InvalidOperationException($"Item {created.Id}, inserted in this transaction, is gone.");
 
                 await session.CommitAsync();
                 return _mapper.ToItem(itemDbModel);

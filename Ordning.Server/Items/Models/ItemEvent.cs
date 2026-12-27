@@ -32,6 +32,11 @@ namespace Ordning.Server.Items.Models
         public required ItemEventMove? Move { get; init; }
 
         /// <summary>
+        /// Gets the location the item was added to, for <see cref="ItemEventKind.Added"/> alone.
+        /// </summary>
+        public required ItemEventLocation? AddedTo { get; init; }
+
+        /// <summary>
         /// Gets the display name, at the time, of the person who did it.
         /// </summary>
         public required string UserName { get; init; }

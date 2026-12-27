@@ -39,4 +39,20 @@ describe('ItemHistorySection', () => {
     await within(history).findByText('Put back');
     await waitFor(() => expect(seen.filter((request) => request.url === HISTORY_PATH)).toHaveLength(2));
   });
+
+  it("shows an item's added event as its last row: where it was added to, then when and by whom", async () => {
+    const added = anEvent(1, 'added', { addedTo: { id: 'garage-shelf', name: 'Garage shelf' } });
+    const moved = anEvent(2, 'moved', { move: { from: { id: 'garage-shelf', name: 'Garage shelf' }, to: { id: 'attic', name: 'Attic' } } });
+    fakeServer({ [HISTORY_PATH]: [json(200, [moved, added])] });
+
+    render(<ItemHistorySection item={{ ...item, lastSeq: 2 }} />);
+    const history = screen.getByRole('region', { name: 'History' });
+    await within(history).findByText('Added');
+
+    const rows = within(history).getAllByRole('listitem');
+    expect(rows.map((row) => row.textContent)).toEqual([
+      `MovedFrom Garage shelf to Attic${new Date(moved.occurredAt).toLocaleString()} · Ada`,
+      `AddedTo Garage shelf${new Date(added.occurredAt).toLocaleString()} · Ada`,
+    ]);
+  });
 });

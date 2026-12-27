@@ -107,15 +107,17 @@ namespace Ordning.Server.Tests.TestUtilities
         }
 
         /// <summary>
-        /// Deletes every row the <c>Committed…</c> methods wrote: the items first, and their histories with them
-        /// (ON DELETE CASCADE), then the locations.
+        /// Deletes every row the <c>Committed…</c> methods wrote: the items first, with any the server created in
+        /// their locations, and their histories with them (ON DELETE CASCADE), then the locations.
         /// </summary>
         /// <returns>A task that completes when they are gone.</returns>
         public async Task DeleteCommittedAsync()
         {
             await using (IDbSession session = await _sessionFactory.CreateSessionAsync())
             {
-                await session.Connection.ExecuteAsync("DELETE FROM items WHERE id = ANY(@Ids)", new { Ids = _committedItemIds.ToArray() });
+                await session.Connection.ExecuteAsync(
+                    "DELETE FROM items WHERE id = ANY(@ItemIds) OR location_id = ANY(@LocationIds)",
+                    new { ItemIds = _committedItemIds.ToArray(), LocationIds = _committedLocationIds.ToArray() });
                 await session.Connection.ExecuteAsync("DELETE FROM locations WHERE id = ANY(@Ids)", new { Ids = _committedLocationIds.ToArray() });
             }
         }

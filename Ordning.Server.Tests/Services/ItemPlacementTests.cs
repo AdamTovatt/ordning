@@ -23,10 +23,11 @@ namespace Ordning.Server.Tests.Services
         }
 
         [Fact]
-        public async Task RequireCanHoldItemsAsync_WhenTheLocationHasNoChildLocations_AnswersItAsReadInTheWritesSession()
+        public async Task RequireCanHoldItemsAsync_WhenTheLocationHasNoChildLocations_AnswersItAsHeldInTheWritesSession()
         {
+            // Holding it is GetAndHoldAsync's, tested against the database in ItemPlacementIntegrationTests.
             LocationDbModel shelf = new LocationDbModel { Id = Shelf, Name = "Top shelf" };
-            MockLocations.Setup(r => r.GetByIdAsync(Shelf, Session)).ReturnsAsync(shelf);
+            MockLocations.Setup(r => r.GetAndHoldAsync(Shelf, Session)).ReturnsAsync(shelf);
             MockLocations.Setup(r => r.HasChildrenAsync(Shelf, Session)).ReturnsAsync(false);
 
             LocationDbModel location = await Placement.RequireCanHoldItemsAsync(Shelf, Session);
@@ -37,7 +38,7 @@ namespace Ordning.Server.Tests.Services
         [Fact]
         public async Task RequireCanHoldItemsAsync_WhenTheLocationDoesNotExist_RefusesNamingIt()
         {
-            MockLocations.Setup(r => r.GetByIdAsync("nowhere", Session)).ReturnsAsync((LocationDbModel?)null);
+            MockLocations.Setup(r => r.GetAndHoldAsync("nowhere", Session)).ReturnsAsync((LocationDbModel?)null);
 
             InvalidItemInputException refusal = await Assert.ThrowsAsync<InvalidItemInputException>(() => Placement.RequireCanHoldItemsAsync("nowhere", Session));
 
@@ -47,7 +48,7 @@ namespace Ordning.Server.Tests.Services
         [Fact]
         public async Task RequireCanHoldItemsAsync_WhenTheLocationHasChildLocations_RefusesAskingForAMoreSpecificOne()
         {
-            MockLocations.Setup(r => r.GetByIdAsync(Shelf, Session)).ReturnsAsync(new LocationDbModel { Id = Shelf, Name = "Top shelf" });
+            MockLocations.Setup(r => r.GetAndHoldAsync(Shelf, Session)).ReturnsAsync(new LocationDbModel { Id = Shelf, Name = "Top shelf" });
             MockLocations.Setup(r => r.HasChildrenAsync(Shelf, Session)).ReturnsAsync(true);
 
             InvalidItemInputException refusal = await Assert.ThrowsAsync<InvalidItemInputException>(() => Placement.RequireCanHoldItemsAsync(Shelf, Session));

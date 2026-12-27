@@ -22,15 +22,17 @@ namespace Ordning.Server.Items.Services
         }
 
         /// <summary>
-        /// Checks that items can be put in a location: it exists and has no child locations.
+        /// Checks that items can be put in a location: it exists and has no child locations. The location is held
+        /// until the write's transaction ends (<see cref="ILocationRepository.GetAndHoldAsync"/>), so the write's
+        /// history records the location its items go into, named as it is when they do.
         /// </summary>
         /// <param name="locationId">The location's id.</param>
-        /// <param name="session">The write's session.</param>
+        /// <param name="session">The write's session, with its transaction.</param>
         /// <returns>The location.</returns>
         /// <exception cref="InvalidItemInputException">The location does not exist or has child locations.</exception>
         public async Task<LocationDbModel> RequireCanHoldItemsAsync(string locationId, IDbSession session)
         {
-            LocationDbModel location = await _locationRepository.GetByIdAsync(locationId, session)
+            LocationDbModel location = await _locationRepository.GetAndHoldAsync(locationId, session)
                 ?? throw InvalidItemInputException.LocationMissing(locationId);
 
             if (await _locationRepository.HasChildrenAsync(locationId, session))

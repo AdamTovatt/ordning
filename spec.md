@@ -10,7 +10,7 @@
 * Items can be stored in a location
 * UTC timestamps (Postgres `timestamptz`) on locations and items
 * Take an item out of its usual location, to somewhere outside Ordning, with an optional note saying why; give it new notes while it is out, and put it back. It keeps its location the whole time
-* Item history: every take-out, note, put-back and move between locations, with when and who, shown on the item's page and never edited
+* Item history: who added each item, recorded when it is created, and every take-out, note, put-back and move between locations, with when and who, shown on the item's page and never edited
 * Easy-to-use UI for:
   * managing locations
   * placing items into locations

@@ -2098,12 +2098,13 @@ export interface components {
             kind: components["schemas"]["ItemEventKind"];
             note: string | null;
             move: components["schemas"]["ItemEventMove"] | null;
+            addedTo: components["schemas"]["ItemEventLocation"] | null;
             userName: string;
             /** Format: date-time */
             occurredAt: string;
         };
         /** @enum {string} */
-        ItemEventKind: "taken_out" | "note" | "put_back" | "moved";
+        ItemEventKind: "added" | "taken_out" | "note" | "put_back" | "moved";
         ItemEventLocation: {
             id: string;
             name: string;
@@ -2267,6 +2268,6 @@ type ReadonlyArray<T> = [
 ] extends [
     unknown[]
 ] ? Readonly<Exclude<T, undefined>> : Readonly<Exclude<T, undefined>[]>;
-export const itemEventKindValues: ReadonlyArray<components["schemas"]["ItemEventKind"]> = ["taken_out", "note", "put_back", "moved"];
+export const itemEventKindValues: ReadonlyArray<components["schemas"]["ItemEventKind"]> = ["added", "taken_out", "note", "put_back", "moved"];
 export const userRoleValues: ReadonlyArray<components["schemas"]["UserRole"]> = ["admin", "write"];
 export type operations = Record<string, never>;

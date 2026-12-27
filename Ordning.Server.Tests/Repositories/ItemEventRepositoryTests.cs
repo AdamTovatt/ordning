@@ -45,22 +45,27 @@ namespace Ordning.Server.Tests.Repositories
                 ItemEventLocation from = new ItemEventLocation { Id = shelf, Name = "Shelf" };
                 ItemEventLocation to = new ItemEventLocation { Id = "garage-that-was", Name = "Old garage" };
 
-                await Rows.Events.AppendTakenOutAsync(item.Id, 1, "Lent to Bea", ada, session);
-                await Rows.Events.AppendNoteAsync(item.Id, 2, "Bea has it", bea, session);
-                await Rows.Events.AppendMovedAsync(item.Id, 3, from, to, ada, session);
-                await Rows.Events.AppendPutBackAsync(item.Id, 4, bea, session);
+                await Rows.Events.AppendAddedAsync(item.Id, from, bea, session);
+                await Rows.Events.AppendTakenOutAsync(item.Id, 2, "Lent to Bea", ada, session);
+                await Rows.Events.AppendNoteAsync(item.Id, 3, "Bea has it", bea, session);
+                await Rows.Events.AppendMovedAsync(item.Id, 4, from, to, ada, session);
+                await Rows.Events.AppendPutBackAsync(item.Id, 5, bea, session);
 
                 IReadOnlyList<ItemEvent> history = (await Rows.Events.GetHistoryAsync(item.Id, session)).Select(row => row.ToDomainEvent()).ToList();
 
-                Assert.Equal(new[] { 4, 3, 2, 1 }, history.Select(itemEvent => itemEvent.Seq));
-                Assert.Equal(new[] { ItemEventKind.PutBack, ItemEventKind.Moved, ItemEventKind.Note, ItemEventKind.TakenOut }, history.Select(itemEvent => itemEvent.Kind));
-                Assert.Equal(new[] { "Bea", "Ada", "Bea", "Ada" }, history.Select(itemEvent => itemEvent.UserName));
-                Assert.Equal(new string?[] { null, null, "Bea has it", "Lent to Bea" }, history.Select(itemEvent => itemEvent.Note));
+                Assert.Equal(new[] { 5, 4, 3, 2, 1 }, history.Select(itemEvent => itemEvent.Seq));
+                Assert.Equal(new[] { ItemEventKind.PutBack, ItemEventKind.Moved, ItemEventKind.Note, ItemEventKind.TakenOut, ItemEventKind.Added }, history.Select(itemEvent => itemEvent.Kind));
+                Assert.Equal(new[] { "Bea", "Ada", "Bea", "Ada", "Bea" }, history.Select(itemEvent => itemEvent.UserName));
+                Assert.Equal(new string?[] { null, null, "Bea has it", "Lent to Bea", null }, history.Select(itemEvent => itemEvent.Note));
                 Assert.Null(history[0].Move);
                 Assert.Equal(shelf, history[1].Move?.From.Id);
                 Assert.Equal("Shelf", history[1].Move?.From.Name);
                 Assert.Equal("garage-that-was", history[1].Move?.To.Id);
                 Assert.Equal("Old garage", history[1].Move?.To.Name);
+                Assert.Null(history[4].Move);
+                Assert.Equal(shelf, history[4].AddedTo?.Id);
+                Assert.Equal("Shelf", history[4].AddedTo?.Name);
+                Assert.All(history.Take(4), itemEvent => Assert.Null(itemEvent.AddedTo));
                 Assert.All(history, itemEvent => Assert.NotEqual(default, itemEvent.OccurredAt));
             }
         }
@@ -216,6 +221,32 @@ namespace Ordning.Server.Tests.Repositories
                     @"INSERT INTO item_event (item_id, seq, kind, note, from_location_id, from_location_name, to_location_id, to_location_name, user_id, user_name)
                       VALUES (@ItemId, 1, @Kind, @Note, @LocationId, @LocationId, @LocationId, @LocationId, @UserId, 'Ada')",
                     new { ItemId = item.Id, Kind = kind, Note = note, LocationId = locationId, UserId = ada.Id },
+                    transaction: session.Transaction));
+
+                Assert.Equal("ck_item_event_kind", exception.ConstraintName);
+            }
+        }
+
+        // An added event's shape: seq 1, no note, no location it came from, and the location it went to. Each row
+        // here breaks one of those and keeps the rest, so each rule is shown to hold on its own.
+        [Theory]
+        [InlineData(2, null, null, null, "shelf", "Shelf")]
+        [InlineData(1, "a note", null, null, "shelf", "Shelf")]
+        [InlineData(1, null, "garage", null, "shelf", "Shelf")]
+        [InlineData(1, null, null, "Garage", "shelf", "Shelf")]
+        [InlineData(1, null, null, null, null, "Shelf")]
+        [InlineData(1, null, null, null, "shelf", null)]
+        public async Task InsertIntoItemEvent_WhenAnAddedEventBreaksOneRuleOfItsShape_IsRefused(int seq, string? note, string? fromId, string? fromName, string? toId, string? toName)
+        {
+            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            {
+                ItemDbModel item = await Rows.ItemAsync(await Rows.LocationAsync("Shelf", session), "Hammer", session);
+                User ada = await Rows.ActorAsync("Ada", session);
+
+                PostgresException exception = await Assert.ThrowsAsync<PostgresException>(() => session.Connection.ExecuteAsync(
+                    @"INSERT INTO item_event (item_id, seq, kind, note, from_location_id, from_location_name, to_location_id, to_location_name, user_id, user_name)
+                      VALUES (@ItemId, @Seq, 'added', @Note, @FromId, @FromName, @ToId, @ToName, @UserId, 'Ada')",
+                    new { ItemId = item.Id, Seq = seq, Note = note, FromId = fromId, FromName = fromName, ToId = toId, ToName = toName, UserId = ada.Id },
                     transaction: session.Transaction));
 
                 Assert.Equal("ck_item_event_kind", exception.ConstraintName);

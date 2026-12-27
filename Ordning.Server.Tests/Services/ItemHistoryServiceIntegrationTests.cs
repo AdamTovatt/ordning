@@ -32,7 +32,7 @@ namespace Ordning.Server.Tests.Services
             Service = new ItemHistoryService(
                 Rows.Items,
                 Rows.Events,
-                new UserRepository(TestDatabaseManager.DataSource, SessionFactory),
+                new ItemEventRecording(new UserRepository(TestDatabaseManager.DataSource, SessionFactory)),
                 locations,
                 new ItemPlacement(locations),
                 // The items here have no photos, so nothing signs one.

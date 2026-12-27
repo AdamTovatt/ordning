@@ -7,8 +7,8 @@ using Ordning.Server.Tests.TestUtilities;
 namespace Ordning.Server.Tests.Endpoints
 {
     /// <summary>
-    /// The item endpoints that take an item out, give it notes, put it back and show its history, through the
-    /// server's pipeline: their statuses, who may call them, and the JSON the client reads.
+    /// The item endpoints that create an item, take it out, give it notes, put it back and show its history, through
+    /// the server's pipeline: their statuses, who may call them, and the JSON the client reads.
     /// </summary>
     [Collection(UserAccountsCollection.Name)]
     public class ItemEndpointsTests : WebHostTestBase
@@ -25,6 +25,32 @@ namespace Ordning.Server.Tests.Endpoints
         {
             await Rows.DeleteCommittedAsync();
             await base.DisposeAsync();
+        }
+
+        [Fact]
+        public async Task CreateItem_WhenTheLocationTakesItems_AnswersLastSeq1AndHistoryHoldsWhoAddedItWhere()
+        {
+            string token = await SignInWriterAsync();
+            string locationId = await Rows.CommittedLocationAsync("Garage shelf");
+
+            Guid itemId;
+            using (JsonDocument created = await ReadJsonAsync(await SendAsync(HttpMethod.Post, "/api/Item", token, new { name = "Drill", locationId }), HttpStatusCode.Created))
+            {
+                Assert.Equal(1, created.RootElement.GetProperty("lastSeq").GetInt32());
+                itemId = created.RootElement.GetProperty("id").GetGuid();
+            }
+
+            using (JsonDocument history = await ReadJsonAsync(await SendAsync(HttpMethod.Get, $"/api/Item/{itemId}/history", token)))
+            {
+                JsonElement added = Assert.Single(history.RootElement.EnumerateArray());
+                Assert.Equal("added", added.GetProperty("kind").GetString());
+                Assert.Equal(1, added.GetProperty("seq").GetInt32());
+                Assert.Equal(locationId, added.GetProperty("addedTo").GetProperty("id").GetString());
+                Assert.Equal("Garage shelf", added.GetProperty("addedTo").GetProperty("name").GetString());
+                Assert.Equal(JsonValueKind.Null, added.GetProperty("move").ValueKind);
+                Assert.Equal(JsonValueKind.Null, added.GetProperty("note").ValueKind);
+                Assert.Equal("writer", added.GetProperty("userName").GetString());
+            }
         }
 
         [Fact]
@@ -60,6 +86,7 @@ namespace Ordning.Server.Tests.Endpoints
                 Assert.Equal(new[] { 3, 2, 1 }, events.Select(itemEvent => itemEvent.GetProperty("seq").GetInt32()));
                 Assert.Equal("Lent to Bea", events[2].GetProperty("note").GetString());
                 Assert.Equal(JsonValueKind.Null, events[2].GetProperty("move").ValueKind);
+                Assert.All(events, itemEvent => Assert.Equal(JsonValueKind.Null, itemEvent.GetProperty("addedTo").ValueKind));
                 Assert.All(events, itemEvent => Assert.Equal("writer", itemEvent.GetProperty("userName").GetString()));
             }
         }
@@ -303,9 +330,9 @@ namespace Ordning.Server.Tests.Endpoints
             Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Post, $"/api/Item/{itemId}/put-back", token, new { expectedSeq })).StatusCode);
         }
 
-        private static async Task<JsonDocument> ReadJsonAsync(HttpResponseMessage response)
+        private static async Task<JsonDocument> ReadJsonAsync(HttpResponseMessage response, HttpStatusCode status = HttpStatusCode.OK)
         {
-            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal(status, response.StatusCode);
             return await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
         }
 

@@ -52,6 +52,34 @@ namespace Ordning.Server.Locations.Repositories
             }, session);
         }
 
+        /// <inheritdoc />
+        public async Task<LocationDbModel?> GetAndHoldAsync(string id, IDbSession session)
+        {
+            return await UseSessionAsync(async (dbSession) =>
+            {
+                // FOR SHARE blocks an UPDATE or DELETE of the row until the transaction ends, and lets other holders
+                // and the foreign-key checks of inserted children and items through.
+                string query = $@"
+                    SELECT
+                        id,
+                        name,
+                        description,
+                        parent_location_id AS ParentLocationId,
+                        created_at AS CreatedAt,
+                        updated_at AS UpdatedAt
+                    FROM locations
+                    WHERE id = @{nameof(id)}
+                    FOR SHARE";
+
+                LocationDbModel? result = await dbSession.Connection.QuerySingleOrDefaultAsync<LocationDbModel>(
+                    query,
+                    new { id },
+                    transaction: dbSession.Transaction);
+
+                return result;
+            }, session);
+        }
+
         /// <summary>
         /// Gets all locations in the database.
         /// </summary>

@@ -29,6 +29,7 @@ export function anEvent(seq: number, kind: ItemEventKind, changes: Partial<ItemE
     kind,
     note: null,
     move: null,
+    addedTo: null,
     userName: 'Ada',
     occurredAt: new Date(Date.UTC(2026, 11, seq, 10)).toISOString(),
     ...changes,

@@ -77,7 +77,7 @@ namespace Ordning.Server.Items.Controllers
         }
 
         /// <summary>
-        /// Creates a new item.
+        /// Creates a new item, and records who added it, and where, as the first event of its history.
         /// </summary>
         /// <param name="request">The item creation request.</param>
         /// <returns>The created item.</returns>
@@ -91,6 +91,7 @@ namespace Ordning.Server.Items.Controllers
             Item item = await _itemService.CreateItemAsync(
                 name: request.Name,
                 locationId: request.LocationId,
+                actorId: HttpContext.GetUserGuid(),
                 description: request.Description,
                 properties: request.Properties);
 
@@ -312,7 +313,8 @@ namespace Ordning.Server.Items.Controllers
         }
 
         /// <summary>
-        /// Gets an item's history: every take-out, note, put-back and move, newest first.
+        /// Gets an item's history: its <c>added</c> event, when it has one, and every take-out, note, put-back and
+        /// move, newest first.
         /// </summary>
         /// <param name="id">The unique identifier of the item.</param>
         /// <returns>The item's events.</returns>

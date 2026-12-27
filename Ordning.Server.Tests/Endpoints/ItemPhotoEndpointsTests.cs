@@ -14,6 +14,7 @@ using Ordning.Server.Items.Services;
 using Ordning.Server.Locations.Services;
 using Ordning.Server.Tests.Photos;
 using Ordning.Server.Tests.TestUtilities;
+using Ordning.Server.Users.Models;
 
 namespace Ordning.Server.Tests.Endpoints
 {
@@ -162,11 +163,14 @@ namespace Ordning.Server.Tests.Endpoints
 
         private async Task<Guid> CreateItemAsync()
         {
+            // An account of its own adds the item, so a test's other accounts are its own to make.
+            User adder = await CreateAccountAsync($"adder-{Guid.NewGuid():N}@example.com", new[] { UserRole.Write });
+
             using (IServiceScope scope = App.Services.CreateScope())
             {
                 string locationId = $"photos-{Guid.NewGuid():N}";
                 await scope.ServiceProvider.GetRequiredService<ILocationService>().CreateLocationAsync(locationId, "Photo shelf");
-                Item item = await scope.ServiceProvider.GetRequiredService<IItemService>().CreateItemAsync("Drill", locationId);
+                Item item = await scope.ServiceProvider.GetRequiredService<IItemService>().CreateItemAsync("Drill", locationId, adder.Id);
                 return item.Id;
             }
         }
