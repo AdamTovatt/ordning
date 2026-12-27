@@ -30,7 +30,8 @@ namespace Ordning.Server
 
         /// <summary>
         /// The public https origin the web app is served at, as the browser sees it (for example
-        /// <c>https://ordning.example.com</c>): every passkey is bound to its host (<c>Hosting/AppBaseUrl</c>).
+        /// <c>https://ordning.example.com</c>), or <c>http://localhost:44903</c> in development: every passkey is
+        /// bound to its host (<c>Hosting/AppBaseUrl</c>).
         /// </summary>
         [EnvironmentVariableName]
         public static readonly VariableName AppBaseUrl = new VariableName("APP_BASE_URL");

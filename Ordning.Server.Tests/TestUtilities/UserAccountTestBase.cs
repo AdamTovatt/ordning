@@ -22,7 +22,7 @@ namespace Ordning.Server.Tests.TestUtilities
         /// <summary>
         /// Gets the database's connection string, for tests that compose the services as the server does.
         /// </summary>
-        protected string ConnectionString => EnvironmentVariables.DatabaseConnectionString.GetValue();
+        protected static string ConnectionString => EnvironmentVariables.DatabaseConnectionString.GetValue();
 
         /// <summary>
         /// Gets a repository over the accounts, for reading what a test wrote.

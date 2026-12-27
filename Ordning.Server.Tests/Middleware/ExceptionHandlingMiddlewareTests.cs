@@ -99,7 +99,7 @@ namespace Ordning.Server.Tests.Middleware
         {
             // Arrange
             using CancellationTokenSource aborted = new CancellationTokenSource();
-            aborted.Cancel();
+            await aborted.CancelAsync();
             DefaultHttpContext context = new DefaultHttpContext { RequestAborted = aborted.Token };
             context.Response.Body = new MemoryStream();
 

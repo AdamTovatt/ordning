@@ -34,7 +34,7 @@ namespace Ordning.Server.Items.Repositories
         /// <param name="actor">Who takes it out.</param>
         /// <param name="session">The write's session, with its transaction.</param>
         /// <exception cref="Exceptions.ItemChangedConcurrentlyException">Another write got there first.</exception>
-        Task AppendTakenOutAsync(Guid itemId, int seq, string? note, User actor, IDbSession session);
+        Task AppendTakenOutAsync(Guid itemId, int seq, string? note, User actor, IDbTransactionSession session);
 
         /// <summary>
         /// Appends a new note for a taken-out item.
@@ -45,7 +45,7 @@ namespace Ordning.Server.Items.Repositories
         /// <param name="actor">Who gives it.</param>
         /// <param name="session">The write's session, with its transaction.</param>
         /// <exception cref="Exceptions.ItemChangedConcurrentlyException">Another write got there first.</exception>
-        Task AppendNoteAsync(Guid itemId, int seq, string note, User actor, IDbSession session);
+        Task AppendNoteAsync(Guid itemId, int seq, string note, User actor, IDbTransactionSession session);
 
         /// <summary>
         /// Appends a put-back.
@@ -55,7 +55,7 @@ namespace Ordning.Server.Items.Repositories
         /// <param name="actor">Who puts it back.</param>
         /// <param name="session">The write's session, with its transaction.</param>
         /// <exception cref="Exceptions.ItemChangedConcurrentlyException">Another write got there first.</exception>
-        Task AppendPutBackAsync(Guid itemId, int seq, User actor, IDbSession session);
+        Task AppendPutBackAsync(Guid itemId, int seq, User actor, IDbTransactionSession session);
 
         /// <summary>
         /// Appends a move, with both locations as they are named now.
@@ -67,6 +67,6 @@ namespace Ordning.Server.Items.Repositories
         /// <param name="actor">Who moves it.</param>
         /// <param name="session">The write's session, with its transaction.</param>
         /// <exception cref="Exceptions.ItemChangedConcurrentlyException">Another write got there first.</exception>
-        Task AppendMovedAsync(Guid itemId, int seq, ItemEventLocation from, ItemEventLocation to, User actor, IDbSession session);
+        Task AppendMovedAsync(Guid itemId, int seq, ItemEventLocation from, ItemEventLocation to, User actor, IDbTransactionSession session);
     }
 }

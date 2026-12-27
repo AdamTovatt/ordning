@@ -35,6 +35,8 @@ x86/
 bld/
 [Bb]in/
 [Oo]bj/
+# The JavaScript SDK names its intermediate folder obj\Debug, backslash included, off Windows.
+obj\\*
 [Ll]og/
 [Ll]ogs/
 

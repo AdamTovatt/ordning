@@ -126,13 +126,8 @@ namespace Ordning.Server.Users.Repositories
         }
 
         /// <inheritdoc />
-        public async Task<IReadOnlyList<Guid>> LockAdminIdsAsync(IDbSession session)
+        public async Task<IReadOnlyList<Guid>> LockAdminIdsAsync(IDbTransactionSession session)
         {
-            if (session.Transaction == null)
-            {
-                throw new InvalidOperationException("Locking the admins needs a session with a transaction, which holds the locks.");
-            }
-
             return await UseSessionAsync(async (dbSession) =>
             {
                 string adminJson = JsonSerializer.Serialize(new[] { UserRole.Admin });

@@ -6,18 +6,18 @@ namespace Ordning.Server.Items.Models
     public class UpdateItemRequest
     {
         /// <summary>
-        /// Gets or sets the name of the item.
+        /// Gets the name of the item.
         /// </summary>
-        public string Name { get; set; } = string.Empty;
+        public required string Name { get; init; }
 
         /// <summary>
-        /// Gets or sets the description of the item.
+        /// Gets the description of the item.
         /// </summary>
-        public string? Description { get; set; }
+        public string? Description { get; init; }
 
         /// <summary>
-        /// Gets or sets the optional properties of the item as key/value pairs.
+        /// Gets the optional properties of the item as key/value pairs.
         /// </summary>
-        public Dictionary<string, string>? Properties { get; set; }
+        public Dictionary<string, string>? Properties { get; init; }
     }
 }

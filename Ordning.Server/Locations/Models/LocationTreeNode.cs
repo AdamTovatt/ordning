@@ -11,8 +11,8 @@ namespace Ordning.Server.Locations.Models
         public required Location Location { get; init; }
 
         /// <summary>
-        /// Gets or sets the child location nodes.
+        /// Gets the child location nodes, by name.
         /// </summary>
-        public required List<LocationTreeNode> Children { get; set; }
+        public required IReadOnlyList<LocationTreeNode> Children { get; init; }
     }
 }

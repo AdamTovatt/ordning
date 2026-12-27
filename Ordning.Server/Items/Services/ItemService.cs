@@ -72,7 +72,7 @@ namespace Ordning.Server.Items.Services
         /// <inheritdoc />
         public async Task<Item> CreateItemAsync(string name, string locationId, string? description = null, Dictionary<string, string>? properties = null)
         {
-            await using (IDbSession session = await _sessionFactory.CreateSessionWithTransactionAsync())
+            await using (IDbTransactionSession session = await _sessionFactory.CreateSessionWithTransactionAsync())
             {
                 await _placement.RequireCanHoldItemsAsync(locationId, session);
 
@@ -92,7 +92,7 @@ namespace Ordning.Server.Items.Services
         /// <inheritdoc />
         public async Task<Item> UpdateItemAsync(Guid id, string name, string? description = null, Dictionary<string, string>? properties = null)
         {
-            await using (IDbSession session = await _sessionFactory.CreateSessionWithTransactionAsync())
+            await using (IDbTransactionSession session = await _sessionFactory.CreateSessionWithTransactionAsync())
             {
                 bool updated = await _itemRepository.UpdateAsync(
                     id: id,
@@ -117,7 +117,7 @@ namespace Ordning.Server.Items.Services
         /// <inheritdoc />
         public async Task DeleteItemAsync(Guid id)
         {
-            await using (IDbSession session = await _sessionFactory.CreateSessionWithTransactionAsync())
+            await using (IDbTransactionSession session = await _sessionFactory.CreateSessionWithTransactionAsync())
             {
                 // Its history goes with it (ON DELETE CASCADE): the one way an event is ever removed.
                 if (!await _itemRepository.DeleteAsync(id, session))

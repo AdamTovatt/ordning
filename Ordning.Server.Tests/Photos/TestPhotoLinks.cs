@@ -1,4 +1,5 @@
 using System.Collections.Specialized;
+using System.Globalization;
 using System.Web;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.Routing.Template;
@@ -33,7 +34,7 @@ namespace Ordning.Server.Tests.Photos
                 ItemId = Guid.Parse(routeValues["id"] as string ?? string.Empty),
                 Size = PhotoSizes.Parse(size) ?? throw new InvalidOperationException($"The URL names no size: {url}"),
                 FileId = Guid.Parse(query[ItemRoutes.PhotoFileQuery] ?? string.Empty),
-                Expires = long.Parse(query[ItemRoutes.PhotoExpiresQuery] ?? string.Empty),
+                Expires = long.Parse(query[ItemRoutes.PhotoExpiresQuery] ?? string.Empty, CultureInfo.InvariantCulture),
                 Signature = query[ItemRoutes.PhotoSignatureQuery] ?? string.Empty,
             };
         }

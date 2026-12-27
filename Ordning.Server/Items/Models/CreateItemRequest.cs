@@ -6,23 +6,23 @@ namespace Ordning.Server.Items.Models
     public class CreateItemRequest
     {
         /// <summary>
-        /// Gets or sets the name of the item.
+        /// Gets the name of the item.
         /// </summary>
-        public string Name { get; set; } = string.Empty;
+        public required string Name { get; init; }
 
         /// <summary>
-        /// Gets or sets the description of the item.
+        /// Gets the description of the item.
         /// </summary>
-        public string? Description { get; set; }
+        public string? Description { get; init; }
 
         /// <summary>
-        /// Gets or sets the location identifier where the item is stored.
+        /// Gets the location identifier where the item is stored.
         /// </summary>
-        public string LocationId { get; set; } = string.Empty;
+        public required string LocationId { get; init; }
 
         /// <summary>
-        /// Gets or sets the optional properties of the item as key/value pairs.
+        /// Gets the optional properties of the item as key/value pairs.
         /// </summary>
-        public Dictionary<string, string>? Properties { get; set; }
+        public Dictionary<string, string>? Properties { get; init; }
     }
 }

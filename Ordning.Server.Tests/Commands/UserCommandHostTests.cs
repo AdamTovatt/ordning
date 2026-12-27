@@ -83,7 +83,7 @@ namespace Ordning.Server.Tests.Commands
             Assert.Equal(0, console.Questions);
         }
 
-        private async Task<bool> SignsInWithAsync(string email, string password)
+        private static async Task<bool> SignsInWithAsync(string email, string password)
         {
             await using (ServiceProvider services = UserCommandHost.BuildServices(ConnectionString))
             {

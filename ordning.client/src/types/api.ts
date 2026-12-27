@@ -2041,16 +2041,16 @@ export interface components {
             currentPassword: string;
         };
         CreateItemRequest: {
-            name?: string;
+            name: string;
             description?: string | null;
-            locationId?: string;
+            locationId: string;
             properties?: {
                 [key: string]: string;
             } | null;
         };
         CreateLocationRequest: {
-            id?: string;
-            name?: string;
+            id: string;
+            name: string;
             description?: string | null;
             parentLocationId?: string | null;
         };
@@ -2164,7 +2164,7 @@ export interface components {
         };
         MoveItemsRequest: {
             itemIds?: string[];
-            newLocationId?: string;
+            newLocationId: string;
         };
         Passkey: {
             /** Format: uuid */
@@ -2224,14 +2224,14 @@ export interface components {
             expectedSeq: number;
         };
         UpdateItemRequest: {
-            name?: string;
+            name: string;
             description?: string | null;
             properties?: {
                 [key: string]: string;
             } | null;
         };
         UpdateLocationRequest: {
-            name?: string;
+            name: string;
             description?: string | null;
             parentLocationId?: string | null;
         };

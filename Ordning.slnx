@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="ordning.client/ordning.client.esproj" />
+  <Project Path="Ordning.Server/Ordning.Server.csproj" />
+  <Project Path="Ordning.Server.Tests/Ordning.Server.Tests.csproj" />
+</Solution>

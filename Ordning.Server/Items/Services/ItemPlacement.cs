@@ -28,7 +28,7 @@ namespace Ordning.Server.Items.Services
         /// <param name="session">The write's session.</param>
         /// <returns>The location.</returns>
         /// <exception cref="InvalidItemInputException">The location does not exist or has child locations.</exception>
-        public async Task<LocationDbModel> RequireCanHoldItemsAsync(string locationId, IDbSession session)
+        public async Task<LocationDbModel> RequireCanHoldItemsAsync(string locationId, IDbTransactionSession session)
         {
             LocationDbModel location = await _locationRepository.GetByIdAsync(locationId, session)
                 ?? throw InvalidItemInputException.LocationMissing(locationId);

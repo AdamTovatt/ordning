@@ -1,5 +1,5 @@
 using EasyReasy.Auth;
-using Microsoft.OpenApi.Models;
+using Microsoft.OpenApi;
 using Swashbuckle.AspNetCore.SwaggerGen;
 
 namespace Ordning.Server.OpenApi
@@ -26,7 +26,7 @@ namespace Ordning.Server.OpenApi
         private static OpenApiSchema OpenObject()
         {
             // Any member of any value: the browser's types say what each one is.
-            return new OpenApiSchema { Type = "object", AdditionalProperties = new OpenApiSchema() };
+            return new OpenApiSchema { Type = JsonSchemaType.Object, AdditionalProperties = new OpenApiSchema() };
         }
     }
 }

@@ -97,7 +97,7 @@ namespace Ordning.Server.Tests.RateLimiting
             }
         }
 
-        private static HttpContext RequestTo(bool skipsGlobalLimit, string? userId)
+        private static DefaultHttpContext RequestTo(bool skipsGlobalLimit, string? userId)
         {
             List<object> metadata = new List<object> { new EnableRateLimitingAttribute(RateLimitPolicies.Photos) };
             if (skipsGlobalLimit)

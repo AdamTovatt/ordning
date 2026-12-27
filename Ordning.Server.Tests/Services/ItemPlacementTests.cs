@@ -14,7 +14,7 @@ namespace Ordning.Server.Tests.Services
         private const string Shelf = "shelf";
 
         private Mock<ILocationRepository> MockLocations { get; } = new Mock<ILocationRepository>();
-        private IDbSession Session { get; } = new Mock<IDbSession>().Object;
+        private IDbTransactionSession Session { get; } = new Mock<IDbTransactionSession>().Object;
         private ItemPlacement Placement { get; }
 
         public ItemPlacementTests()

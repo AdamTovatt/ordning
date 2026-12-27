@@ -14,6 +14,11 @@ namespace Ordning.Server.Middleware
     /// </summary>
     public class ExceptionHandlingMiddleware
     {
+        private static readonly JsonSerializerOptions BodyJson = new JsonSerializerOptions
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        };
+
         private readonly RequestDelegate _next;
         private readonly ILogger<ExceptionHandlingMiddleware> _logger;
 
@@ -123,12 +128,7 @@ namespace Ordning.Server.Middleware
             context.Response.StatusCode = (int)statusCode;
             context.Response.ContentType = "application/json";
 
-            JsonSerializerOptions options = new JsonSerializerOptions
-            {
-                PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-            };
-
-            string json = JsonSerializer.Serialize(new { message }, options);
+            string json = JsonSerializer.Serialize(new { message }, BodyJson);
             await context.Response.WriteAsync(json);
         }
 

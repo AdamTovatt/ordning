@@ -94,7 +94,7 @@ namespace Ordning.Server.Items.Repositories
         /// <param name="ids">The items' ids.</param>
         /// <param name="session">The write's session, with its transaction.</param>
         /// <returns>The items that exist, by id.</returns>
-        public async Task<IReadOnlyList<ItemDbModel>> GetForWriteAsync(IEnumerable<Guid> ids, IDbSession session)
+        public async Task<IReadOnlyList<ItemDbModel>> GetForWriteAsync(IEnumerable<Guid> ids, IDbTransactionSession session)
         {
             return await UseSessionAsync(async (dbSession) =>
             {
@@ -412,7 +412,7 @@ namespace Ordning.Server.Items.Repositories
             {
                 // Sanitize and prepare search terms
                 string sanitizedTerm = SanitizeSearchTerm(searchTerm);
-                string[] words = sanitizedTerm.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                string[] words = sanitizedTerm.Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
                 // Create prefix queries by appending :* to each word for prefix matching
                 string[] prefixWords = words.Select(w => w + ":*").ToArray();

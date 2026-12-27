@@ -40,7 +40,7 @@ namespace Ordning.Server.Tests.RateLimiting
             Assert.NotEqual(RateLimitCaller.KeyOf(anonymous), RateLimitCaller.KeyOf(SignedIn(userId, IPAddress.Parse("203.0.113.7"))));
         }
 
-        private static HttpContext SignedIn(Guid userId, IPAddress address)
+        private static DefaultHttpContext SignedIn(Guid userId, IPAddress address)
         {
             ClaimsIdentity identity = new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier, userId.ToString()) }, "Bearer");
             DefaultHttpContext context = new DefaultHttpContext { User = new ClaimsPrincipal(identity) };

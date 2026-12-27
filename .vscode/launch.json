@@ -10,7 +10,7 @@
             "request": "launch",
             "preLaunchTask": "build",
             // If you have changed target frameworks, make sure to update the program path.
-            "program": "${workspaceFolder}/Ordning.Server/bin/Debug/net8.0/Ordning.Server.dll",
+            "program": "${workspaceFolder}/Ordning.Server/bin/Debug/net10.0/Ordning.Server.dll",
             "args": [],
             "cwd": "${workspaceFolder}/Ordning.Server",
             "stopAtEntry": false,

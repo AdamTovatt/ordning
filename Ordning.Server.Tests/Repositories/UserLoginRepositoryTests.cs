@@ -24,7 +24,7 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task GetCredentialsByEmailAsync_WhenCaseDiffers_ReturnsTheAccountAndItsHash()
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 User account = await CreateAccountAsync("Ada@Example.com", "Ada", new[] { UserRole.Write }, session);
                 await Repository.CreatePasswordLoginAsync(account.Id, "the-hash", session);
@@ -41,7 +41,7 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task CreatePasswordLoginAsync_KnowsTheAccountByItsId()
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 User account = await CreateAccountAsync("ada@example.com", "Ada", Array.Empty<string>(), session);
 
@@ -58,7 +58,7 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task GetCredentialsByEmailAsync_WhenTheAccountsOnlyLoginIsAnotherProvider_ReturnsNull()
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 User account = await CreateAccountAsync("ada@example.com", "Ada", Array.Empty<string>(), session);
                 await session.Connection.ExecuteAsync(
@@ -75,7 +75,7 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task UpdatePasswordHashAsync_ReplacesTheHash()
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 User account = await CreateAccountAsync("ada@example.com", "Ada", Array.Empty<string>(), session);
                 await Repository.CreatePasswordLoginAsync(account.Id, "old-hash", session);
@@ -100,7 +100,7 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task UpdatePasswordHashAsync_WhenTheAccountsOnlyLoginIsAnotherProvider_ReturnsFalseAndLeavesIt()
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 User account = await CreateAccountAsync("ada@example.com", "Ada", Array.Empty<string>(), session);
                 await session.Connection.ExecuteAsync(

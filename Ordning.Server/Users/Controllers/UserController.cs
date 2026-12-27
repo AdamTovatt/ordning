@@ -50,7 +50,7 @@ namespace Ordning.Server.Users.Controllers
         [Authorize(Roles = UserRole.Admin)]
         [ProducesResponseType(typeof(User), 200)]
         [ProducesResponseType(404)]
-        public async Task<ActionResult<User>> GetUser(Guid id)
+        public async Task<ActionResult<User>> GetUserById(Guid id)
         {
             User? user = await _userService.GetUserByIdAsync(id);
             if (user == null)
@@ -114,7 +114,7 @@ namespace Ordning.Server.Users.Controllers
         public async Task<ActionResult<User>> CreateUser([FromBody] CreateUserRequest request)
         {
             User user = await _userService.CreateUserAsync(request.Email, request.DisplayName, request.Password, Array.Empty<string>());
-            return CreatedAtAction(nameof(GetUser), new { id = user.Id }, user);
+            return CreatedAtAction(nameof(GetUserById), new { id = user.Id }, user);
         }
 
         /// <summary>

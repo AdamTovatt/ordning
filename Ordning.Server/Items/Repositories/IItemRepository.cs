@@ -22,7 +22,7 @@ namespace Ordning.Server.Items.Repositories
         /// <param name="ids">The items' ids.</param>
         /// <param name="session">The write's session, with its transaction.</param>
         /// <returns>The items that exist, by id.</returns>
-        Task<IReadOnlyList<ItemDbModel>> GetForWriteAsync(IEnumerable<Guid> ids, IDbSession session);
+        Task<IReadOnlyList<ItemDbModel>> GetForWriteAsync(IEnumerable<Guid> ids, IDbTransactionSession session);
 
         /// <summary>
         /// Gets all items in the database.

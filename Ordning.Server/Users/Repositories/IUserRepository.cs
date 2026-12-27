@@ -57,10 +57,9 @@ namespace Ordning.Server.Users.Repositories
         /// answers their ids. A second transaction locking them waits, then reads them as the first left them,
         /// so two role changes cannot each see another admin and both remove theirs.
         /// </summary>
-        /// <param name="session">A session with a transaction, which holds the locks.</param>
+        /// <param name="session">The session whose transaction holds the locks.</param>
         /// <returns>The ids of the accounts that are admins.</returns>
-        /// <exception cref="InvalidOperationException"><paramref name="session"/> has no transaction.</exception>
-        Task<IReadOnlyList<Guid>> LockAdminIdsAsync(IDbSession session);
+        Task<IReadOnlyList<Guid>> LockAdminIdsAsync(IDbTransactionSession session);
 
         /// <summary>
         /// Replaces an account's roles.

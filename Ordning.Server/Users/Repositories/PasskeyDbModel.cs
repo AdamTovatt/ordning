@@ -23,7 +23,7 @@ namespace Ordning.Server.Users.Repositories
         public required long SignCount { get; init; }
 
         /// <summary>Gets the transports the browser reported; null when it reported none.</summary>
-        public required string[]? Transports { get; init; }
+        public required IReadOnlyList<string>? Transports { get; init; }
 
         /// <summary>Gets what its owner calls it.</summary>
         public required string Name { get; init; }

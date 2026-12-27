@@ -40,7 +40,7 @@ npm run dev        # Vite dev server (normally started automatically by the back
 npm run codegen    # Regenerate API types from backend Swagger
 ```
 
-The frontend is never started separately — the backend serves it automatically (SpaProxy on `https://localhost:55903`). The backend listens on `https://localhost:7152` / `http://localhost:5196`.
+The frontend is never started separately — the backend serves it automatically (SpaProxy on `http://localhost:44903`). The backend listens on `http://localhost:5196`.
 
 ### Codegen (regenerating API types)
 Swagger is only enabled in Development. After changing backend API endpoints or DTOs, start the backend in Development and regenerate:
@@ -68,7 +68,7 @@ Ordning.Server --set-roles <email> <roles>     # comma-separated; "" clears them
 ## Solution Structure
 
 ```
-Ordning.sln
+Ordning.slnx
 ├── Ordning.Server/                  # ASP.NET Core 10.0 API
 │   ├── Auth/                        # Roles (UserRole) and what a request's token says (user, roles, session)
 │   ├── ByteShelf/                   # The ByteShelf shelf: address, key, HTTP client, IShelfClient
@@ -181,11 +181,11 @@ Defined in `Ordning.Server/EnvironmentVariables.cs` with strong typing via EasyR
 | `JWT_SECRET` | The secret access tokens are signed with; at least 32 characters |
 | `DATABASE_CONNECTION_STRING` | The PostgreSQL connection string |
 | `TRUSTED_PROXY_ADDRESSES` | Comma-separated IP addresses of every proxy hop in front of Kestrel, loopback included. Only they may name the client in `X-Forwarded-For`, whose address the sign-in delay counts by, and so do the rate limits for a caller who is not signed in (`Hosting/TrustedProxies`) |
-| `APP_BASE_URL` | The public https origin, named by a domain; every passkey is bound to its host (`Hosting/AppBaseUrl`) |
+| `APP_BASE_URL` | The public https origin, named by a domain, or `http://localhost:<port>` in development; every passkey is bound to its host (`Hosting/AppBaseUrl`) |
 | `BYTESHELF_URL`, `BYTESHELF_SHELF`, `BYTESHELF_KEY` | The ByteShelf server, the shelf item photos are kept on, and a read-write key for it (`ByteShelf/`); the key is never logged |
 | `PHOTO_URL_SIGNING_KEY` | The secret photo URLs are signed with, so a browser can load a photo without a JWT; at least 32 characters |
 
-Local dev config: copy `Ordning.Server/Properties/launchSettings_git.json` → `launchSettings.json`. It sets them all, with `APP_BASE_URL` at the SpaProxy origin `https://localhost:55903` and placeholders for `BYTESHELF_*`.
+Local dev config: copy `Ordning.Server/Properties/launchSettings_git.json` → `launchSettings.json`. It sets them all, with `APP_BASE_URL` at the SpaProxy origin `http://localhost:44903` and placeholders for `BYTESHELF_*`. Git ignores the copy, so when the template changes, bring the change into it by hand: an `APP_BASE_URL` other than the origin the page is served at breaks passkeys.
 
 Local development stores photos on its own ByteShelf shelf, `ordning-dev`, with its own key. On the dev machine its `BYTESHELF_*` values are in `~/.config/ordning-dev/byteshelf.env`; never commit the key. The placeholders let the server start, as codegen needs, but photo requests answer 502 until your `launchSettings.json` has the real values.
 
@@ -206,7 +206,7 @@ Every proxy in front of the server allows a request body as large as the server 
 
 Prefer these over alternative methods:
 
-- **`glider`**: Roslyn-powered C# semantic analysis. **Must be loaded at conversation start** via `load` with `Ordning.sln` and `workingDirectory` set to repo root. If it stops working, run `dotnet tool update --global glider`.
+- **`glider`**: Roslyn-powered C# semantic analysis. **Must be loaded at conversation start** via `load` with `Ordning.slnx` and `workingDirectory` set to repo root. If it stops working, run `dotnet tool update --global glider`.
 - **`filemover`**: Move files and folders during refactoring.
 - **`sr`**: Search-and-replace. Preferred for bulk refactoring and renaming.
 - **`nugetdocs`**: NuGet package docs, readme files, and member search. Try this first for third-party library questions.

@@ -82,7 +82,7 @@ namespace Ordning.Server.Tests.Services
             int moved = await Service.MoveItemsAsync(new[] { hammer.Id, drill.Id }, Garage, Actor.Id);
 
             Assert.Equal(1, moved);
-            MockEvents.Verify(r => r.AppendMovedAsync(drill.Id, It.IsAny<int>(), It.IsAny<ItemEventLocation>(), It.IsAny<ItemEventLocation>(), It.IsAny<User>(), It.IsAny<IDbSession>()), Times.Never);
+            MockEvents.Verify(r => r.AppendMovedAsync(drill.Id, It.IsAny<int>(), It.IsAny<ItemEventLocation>(), It.IsAny<ItemEventLocation>(), It.IsAny<User>(), It.IsAny<IDbTransactionSession>()), Times.Never);
             MockItems.Verify(r => r.MoveItemsAsync(It.Is<IEnumerable<Guid>>(ids => ids.SequenceEqual(new[] { hammer.Id })), Garage, MockSession.Object), Times.Once);
         }
 
@@ -97,7 +97,7 @@ namespace Ordning.Server.Tests.Services
             int moved = await Service.MoveItemsAsync(new[] { hammer.Id, drill.Id }, Garage, Actor.Id);
 
             Assert.Equal(0, moved);
-            MockEvents.Verify(r => r.AppendMovedAsync(It.IsAny<Guid>(), It.IsAny<int>(), It.IsAny<ItemEventLocation>(), It.IsAny<ItemEventLocation>(), It.IsAny<User>(), It.IsAny<IDbSession>()), Times.Never);
+            MockEvents.Verify(r => r.AppendMovedAsync(It.IsAny<Guid>(), It.IsAny<int>(), It.IsAny<ItemEventLocation>(), It.IsAny<ItemEventLocation>(), It.IsAny<User>(), It.IsAny<IDbTransactionSession>()), Times.Never);
             MockItems.Verify(r => r.MoveItemsAsync(It.IsAny<IEnumerable<Guid>>(), It.IsAny<string>(), It.IsAny<IDbSession?>()), Times.Never);
             VerifyCommitted();
         }
@@ -160,7 +160,7 @@ namespace Ordning.Server.Tests.Services
 
             await Assert.ThrowsAsync<ItemChangedConcurrentlyException>(() => Service.MoveItemsAsync(new[] { hammer.Id }, Garage, Actor.Id));
 
-            MockEvents.Verify(r => r.AppendMovedAsync(It.IsAny<Guid>(), It.IsAny<int>(), It.IsAny<ItemEventLocation>(), It.IsAny<ItemEventLocation>(), It.IsAny<User>(), It.IsAny<IDbSession>()), Times.Never);
+            MockEvents.Verify(r => r.AppendMovedAsync(It.IsAny<Guid>(), It.IsAny<int>(), It.IsAny<ItemEventLocation>(), It.IsAny<ItemEventLocation>(), It.IsAny<User>(), It.IsAny<IDbTransactionSession>()), Times.Never);
             VerifyNothingMoved();
         }
 
@@ -482,9 +482,9 @@ namespace Ordning.Server.Tests.Services
 
         private void VerifyNothingAppended()
         {
-            MockEvents.Verify(r => r.AppendTakenOutAsync(It.IsAny<Guid>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<User>(), It.IsAny<IDbSession>()), Times.Never);
-            MockEvents.Verify(r => r.AppendNoteAsync(It.IsAny<Guid>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<User>(), It.IsAny<IDbSession>()), Times.Never);
-            MockEvents.Verify(r => r.AppendPutBackAsync(It.IsAny<Guid>(), It.IsAny<int>(), It.IsAny<User>(), It.IsAny<IDbSession>()), Times.Never);
+            MockEvents.Verify(r => r.AppendTakenOutAsync(It.IsAny<Guid>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<User>(), It.IsAny<IDbTransactionSession>()), Times.Never);
+            MockEvents.Verify(r => r.AppendNoteAsync(It.IsAny<Guid>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<User>(), It.IsAny<IDbTransactionSession>()), Times.Never);
+            MockEvents.Verify(r => r.AppendPutBackAsync(It.IsAny<Guid>(), It.IsAny<int>(), It.IsAny<User>(), It.IsAny<IDbTransactionSession>()), Times.Never);
         }
     }
 }

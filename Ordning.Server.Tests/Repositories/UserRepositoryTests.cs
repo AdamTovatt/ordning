@@ -24,7 +24,7 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task CreateAsync_ThenGetByIdAsync_ReturnsTheAccountWithItsRoles()
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 User created = await Repository.CreateAsync("ada@example.com", "Ada", new[] { UserRole.Admin, UserRole.Write }, session);
 
@@ -48,7 +48,7 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task GetByEmailAsync_WhenCaseDiffers_ReturnsTheAccount()
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 User created = await CreateAccountAsync("Ada@Example.com", "Ada", Array.Empty<string>(), session);
 
@@ -62,7 +62,7 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task CreateAsync_WhenEmailIsTakenInAnotherCase_ThrowsDuplicateEmail()
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 await CreateAccountAsync("ada@example.com", "Ada", Array.Empty<string>(), session);
 
@@ -73,7 +73,7 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task GetAllAsync_ReturnsEveryAccountByDisplayName()
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 await Repository.CreateAsync("bea@example.com", "Bea", Array.Empty<string>(), session);
                 await Repository.CreateAsync("ada@example.com", "Ada", Array.Empty<string>(), session);
@@ -88,7 +88,7 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task UpdateRolesAsync_ReplacesTheWholeSet()
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 User created = await CreateAccountAsync("ada@example.com", "Ada", new[] { UserRole.Admin, UserRole.Write }, session);
 
@@ -131,7 +131,7 @@ namespace Ordning.Server.Tests.Repositories
         [Fact]
         public async Task LockAdminIdsAsync_ReturnsOnlyTheAdmins()
         {
-            await using (IDbSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
+            await using (IDbTransactionSession session = await TestDatabaseManager.CreateTransactionSessionAsync())
             {
                 User admin = await CreateAccountAsync("ada@example.com", "Ada", new[] { UserRole.Admin }, session);
                 await CreateAccountAsync("bea@example.com", "Bea", new[] { UserRole.Write }, session);
@@ -139,15 +139,6 @@ namespace Ordning.Server.Tests.Repositories
                 IReadOnlyList<Guid> result = await Repository.LockAdminIdsAsync(session);
 
                 Assert.Equal(new[] { admin.Id }, result);
-            }
-        }
-
-        [Fact]
-        public async Task LockAdminIdsAsync_WithoutTransaction_Throws()
-        {
-            await using (IDbSession session = await SessionFactory.CreateSessionAsync())
-            {
-                await Assert.ThrowsAsync<InvalidOperationException>(() => Repository.LockAdminIdsAsync(session));
             }
         }
     }

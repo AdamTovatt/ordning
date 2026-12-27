@@ -16,7 +16,7 @@ namespace Ordning.Server.Database
         /// <returns>The service collection for chaining.</returns>
         public static IServiceCollection AddDatabaseServices(this IServiceCollection services, string connectionString)
         {
-            IDataSourceFactory dataSourceFactory = new NpgsqlDataSourceFactory();
+            NpgsqlDataSourceFactory dataSourceFactory = new NpgsqlDataSourceFactory();
             DbDataSource dataSource = dataSourceFactory.CreateDataSource(connectionString);
 
             services.AddSingleton(dataSource);

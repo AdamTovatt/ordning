@@ -748,15 +748,15 @@ namespace Ordning.Server.Tests.Services
         }
 
         [Fact]
-        public async Task GetLocationTreeAsync_WhenMultipleRootLocations_ReturnsMultipleRootNodes()
+        public async Task GetLocationTreeAsync_WhenMultipleRootLocations_ReturnsThemByName()
         {
-            // Arrange
+            // Arrange: the ids order otherwise than the names, which the tree goes by.
             DateTimeOffset timestamp = DateTimeOffset.UtcNow;
             IEnumerable<LocationDbModel> locations = new[]
             {
-                new LocationDbModel { Id = "root-2", Name = "Root 2", Description = null, ParentLocationId = null, CreatedAt = timestamp, UpdatedAt = timestamp },
-                new LocationDbModel { Id = "root-1", Name = "Root 1", Description = null, ParentLocationId = null, CreatedAt = timestamp, UpdatedAt = timestamp },
-                new LocationDbModel { Id = "root-3", Name = "Root 3", Description = null, ParentLocationId = null, CreatedAt = timestamp, UpdatedAt = timestamp }
+                new LocationDbModel { Id = "root-1", Name = "Root 2", Description = null, ParentLocationId = null, CreatedAt = timestamp, UpdatedAt = timestamp },
+                new LocationDbModel { Id = "root-3", Name = "Root 1", Description = null, ParentLocationId = null, CreatedAt = timestamp, UpdatedAt = timestamp },
+                new LocationDbModel { Id = "root-2", Name = "Root 3", Description = null, ParentLocationId = null, CreatedAt = timestamp, UpdatedAt = timestamp }
             };
 
             MockRepository
@@ -806,16 +806,16 @@ namespace Ordning.Server.Tests.Services
         }
 
         [Fact]
-        public async Task GetLocationTreeAsync_WhenMultipleChildren_ReturnsAllChildren()
+        public async Task GetLocationTreeAsync_WhenMultipleChildren_ReturnsThemByName()
         {
-            // Arrange
+            // Arrange: the ids order otherwise than the names, which the tree goes by.
             DateTimeOffset timestamp = DateTimeOffset.UtcNow;
             IEnumerable<LocationDbModel> locations = new[]
             {
                 new LocationDbModel { Id = "parent-1", Name = "Parent", Description = null, ParentLocationId = null, CreatedAt = timestamp, UpdatedAt = timestamp },
-                new LocationDbModel { Id = "child-2", Name = "Child 2", Description = null, ParentLocationId = "parent-1", CreatedAt = timestamp, UpdatedAt = timestamp },
-                new LocationDbModel { Id = "child-1", Name = "Child 1", Description = null, ParentLocationId = "parent-1", CreatedAt = timestamp, UpdatedAt = timestamp },
-                new LocationDbModel { Id = "child-3", Name = "Child 3", Description = null, ParentLocationId = "parent-1", CreatedAt = timestamp, UpdatedAt = timestamp }
+                new LocationDbModel { Id = "child-1", Name = "Child 2", Description = null, ParentLocationId = "parent-1", CreatedAt = timestamp, UpdatedAt = timestamp },
+                new LocationDbModel { Id = "child-3", Name = "Child 1", Description = null, ParentLocationId = "parent-1", CreatedAt = timestamp, UpdatedAt = timestamp },
+                new LocationDbModel { Id = "child-2", Name = "Child 3", Description = null, ParentLocationId = "parent-1", CreatedAt = timestamp, UpdatedAt = timestamp }
             };
 
             MockRepository

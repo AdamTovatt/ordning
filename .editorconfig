@@ -1,0 +1,61 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+[*.{ts,tsx,js,css,html,json,yml,yaml,md,csproj,esproj,props,targets,slnx}]
+indent_size = 2
+
+[*.cs]
+# Block-scoped namespaces (per CLAUDE.md)
+csharp_style_namespace_declarations = block_scoped:warning
+
+# Never use var (per CLAUDE.md)
+csharp_style_var_for_built_in_types = false:warning
+csharp_style_var_when_type_is_apparent = false:warning
+csharp_style_var_elsewhere = false:warning
+
+# ── Suppressed analyzer rules ──────────────────────────────────────────────────
+# Each is off for the reason beside it; a warning of any other rule is fixed.
+# CA2007: ConfigureAwait — ASP.NET Core has no SynchronizationContext to return to
+dotnet_diagnostic.CA2007.severity = none
+# CA1515: Make public types internal — controllers must be public, and the tests read the rest
+dotnet_diagnostic.CA1515.severity = none
+# CA1848, CA1873: LoggerMessage delegates, guarded log arguments — the log calls are few and pass only values at hand
+dotnet_diagnostic.CA1848.severity = none
+dotnet_diagnostic.CA1873.severity = none
+# CA1062: Validate arguments of public methods — nullable annotations, model binding and DI already rule null out
+dotnet_diagnostic.CA1062.severity = none
+# CA1032: Standard exception constructors — an exception has only the ones that carry what its handler answers
+dotnet_diagnostic.CA1032.severity = none
+# CA1054, CA1056: Uri instead of string — the photo URLs are relative paths sent as JSON strings, and PhotoUrlSigningKey is a key
+dotnet_diagnostic.CA1054.severity = none
+dotnet_diagnostic.CA1056.severity = none
+# CA1716: Names that are keywords in other languages — only C# calls this code
+dotnet_diagnostic.CA1716.severity = none
+# CA1724: Type names that match a namespace — EnvironmentVariables is named after the package that reads it
+dotnet_diagnostic.CA1724.severity = none
+
+# ── Test project relaxations ───────────────────────────────────────────────────
+[Ordning.Server.Tests/**.cs]
+# CA1707: Underscores in names — tests are named MethodName_Scenario_ExpectedBehavior (per CLAUDE.md)
+dotnet_diagnostic.CA1707.severity = none
+# CA1711: The suffix Collection — xUnit's own word for a collection definition
+dotnet_diagnostic.CA1711.severity = none
+# CA1861: Constant arrays as arguments — a test's expected values read best where they are asserted, and run once
+dotnet_diagnostic.CA1861.severity = none
+# CA1307: StringComparison — Assert.Contains on the server's own messages, the same in every culture
+dotnet_diagnostic.CA1307.severity = none
+# CA2234: Uri instead of string — tests request the paths a client sends, as strings
+dotnet_diagnostic.CA2234.severity = none
+# CA1001: Disposable fields — xUnit disposes a test class through IAsyncLifetime, which the rule does not know
+dotnet_diagnostic.CA1001.severity = none
+# CA2000: Dispose before losing scope — what a test hands over is disposed by what it is handed to
+dotnet_diagnostic.CA2000.severity = none
+# CA1812: Uninstantiated classes — JSON deserialization makes them
+dotnet_diagnostic.CA1812.severity = none

@@ -9,7 +9,7 @@ namespace Ordning.Server
     /// The server's entry point, in one of two modes: a user command (<see cref="UserCommand.Flags"/>), which
     /// changes accounts on the server's machine and exits, or, by default, the web host.
     /// </summary>
-    public class Program
+    public sealed class Program
     {
         /// <summary>
         /// Runs the user command <paramref name="args"/> name, before anything of the web host is made or its

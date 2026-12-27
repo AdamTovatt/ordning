@@ -1,62 +1,43 @@
 import { fileURLToPath, URL } from 'node:url';
-
-import { defineConfig } from 'vite';
+import { env } from 'node:process';
 import plugin from '@vitejs/plugin-react';
-import fs from 'fs';
-import path from 'path';
-import child_process from 'child_process';
-import { env } from 'process';
+import { defineConfig } from 'vitest/config';
 
-const baseFolder =
-    env.APPDATA !== undefined && env.APPDATA !== ''
-        ? `${env.APPDATA}/ASP.NET/https`
-        : `${env.HOME}/.aspnet/https`;
+// The backend's own address: SpaProxy starts Vite with the backend's environment.
+const target = env.ASPNETCORE_URLS
+  ? env.ASPNETCORE_URLS.split(';')[0].replace('localhost', '127.0.0.1')
+  : 'http://127.0.0.1:5196';
 
-const certificateName = "ordning.client";
-const certFilePath = path.join(baseFolder, `${certificateName}.pem`);
-const keyFilePath = path.join(baseFolder, `${certificateName}.key`);
+const toServer = { target, secure: false };
 
-if (!fs.existsSync(baseFolder)) {
-    fs.mkdirSync(baseFolder, { recursive: true });
-}
-
-if (!fs.existsSync(certFilePath) || !fs.existsSync(keyFilePath)) {
-    if (0 !== child_process.spawnSync('dotnet', [
-        'dev-certs',
-        'https',
-        '--export-path',
-        certFilePath,
-        '--format',
-        'Pem',
-        '--no-password',
-    ], { stdio: 'inherit', }).status) {
-        throw new Error("Could not create certificate.");
-    }
-}
-
-const target = env.ASPNETCORE_HTTPS_PORT ? `https://127.0.0.1:${env.ASPNETCORE_HTTPS_PORT}` :
-    env.ASPNETCORE_URLS ? env.ASPNETCORE_URLS.split(';')[0].replace('localhost', '127.0.0.1') : 'https://127.0.0.1:7152';
-
-// https://vitejs.dev/config/
 export default defineConfig({
-    plugins: [plugin()],
-    resolve: {
-        alias: {
-            '@': fileURLToPath(new URL('./src', import.meta.url))
-        }
+  plugins: [plugin()],
+  resolve: {
+    alias: {
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
-    server: {
-        proxy: {
-            '^/api/*': {
-                target,
-                secure: false
-            }
-        },
-        port: parseInt(env.DEV_SERVER_PORT || '55903'),
-        open: false,
-        https: {
-            key: fs.readFileSync(keyFilePath),
-            cert: fs.readFileSync(certFilePath),
-        }
-    }
-})
+  },
+  // Listens on localhost only; `npm run dev -- --host <address>` serves it elsewhere.
+  server: {
+    proxy: {
+      '^/api/*': toServer,
+      // The API explorer, so the dev port serves it as the server's own port does.
+      '/swagger': toServer,
+    },
+    // SpaProxyServerUrl in Ordning.Server.csproj and APP_BASE_URL in launchSettings_git.json name this port. It is
+    // the house dev port, the one a dev subdomain's reverse proxy forwards to, so another app's dev server on it
+    // must stop first.
+    port: 44903,
+    strictPort: true,
+    open: false,
+    // Requests arrive through that proxy under its own host name. `true` turns off Vite's DNS-rebinding check,
+    // because the proxied name differs per developer and nothing tells this file what it is.
+    allowedHosts: true,
+  },
+  test: {
+    environment: 'node',
+    include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
+    // A .only left behind fails the run instead of quietly running one test.
+    allowOnly: false,
+  },
+});
