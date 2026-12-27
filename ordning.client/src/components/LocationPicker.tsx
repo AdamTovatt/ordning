@@ -187,19 +187,13 @@ export function LocationPicker({ selectedLocationId, onSelectLocation, allowNone
         className="max-w-2xl"
       >
         <div className="space-y-4">
-          <div className="relative">
-            <IconSearch 
-              className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--color-fg)] opacity-50" 
-              size={20} 
-            />
-            <Input
-              type="text"
-              placeholder="Search locations..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-12"
-            />
-          </div>
+          <Input
+            type="text"
+            placeholder="Search locations..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            startElement={<IconSearch size={20} />}
+          />
 
           {hasSearchQuery ? (
             <>
