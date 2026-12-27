@@ -104,17 +104,13 @@ export function LocationsPage() {
       <div className="p-4">
         <div className="max-w-4xl mx-auto">
           <div className="mb-6 flex flex-col md:flex-row gap-3">
-            <div className="relative flex-1">
-              <IconSearch 
-                className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--color-fg)] opacity-50" 
-                size={20} 
-              />
+            <div className="flex-1">
               <Input
                 type="text"
                 placeholder="Search locations..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-12"
+                startElement={<IconSearch size={20} />}
               />
             </div>
             <Button
