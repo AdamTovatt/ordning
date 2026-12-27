@@ -14,6 +14,19 @@ namespace Ordning.Server.Tests.OpenApi
     [Collection(UserAccountsCollection.Name)]
     public class ApiDocumentTests : WebHostTestBase
     {
+        // What every kind of item event is written with.
+        private static readonly string[] MembersOfEveryItemEvent = { "kind", "id", "seq", "userName", "occurredAt" };
+
+        // Each kind of item event, by the name item_event.kind stores: its schema, and what else it is written with.
+        private static readonly Dictionary<string, (string Schema, string[] OwnMembers)> ItemEventKinds = new Dictionary<string, (string Schema, string[] OwnMembers)>
+        {
+            ["added"] = ("ItemAddedEvent", new[] { "to" }),
+            ["taken_out"] = ("ItemTakenOutEvent", new[] { "note" }),
+            ["note"] = ("ItemNoteEvent", new[] { "note" }),
+            ["put_back"] = ("ItemPutBackEvent", Array.Empty<string>()),
+            ["moved"] = ("ItemMovedEvent", new[] { "from", "to" }),
+        };
+
         [Fact]
         public void GetSwagger_ListsTheRolesOnce_AndEveryRoleListHoldsThem()
         {
@@ -28,8 +41,6 @@ namespace Ordning.Server.Tests.OpenApi
         [Theory]
         [InlineData("Item", "takeOut", "ItemTakeOut")]
         [InlineData("Item", "photo", "ItemPhoto")]
-        [InlineData("ItemEvent", "move", "ItemEventMove")]
-        [InlineData("ItemEvent", "addedTo", "ItemEventLocation")]
         public void GetSwagger_MarksAPropertyOfAClassTypeThatMayBeNullAsNullable(string schema, string property, string referenced)
         {
             OpenApiDocument document = App.Services.GetRequiredService<ISwaggerProvider>().GetSwagger("v1");
@@ -42,11 +53,24 @@ namespace Ordning.Server.Tests.OpenApi
         }
 
         [Theory]
-        [InlineData("ItemEventMove", "from")]
-        [InlineData("ItemEventMove", "to")]
+        [InlineData("ItemTakenOutEvent", "note")]
+        [InlineData("Location", "description")]
+        public void GetSwagger_MarksAStringThatMayBeNullAsNullable(string schema, string property)
+        {
+            OpenApiDocument document = App.Services.GetRequiredService<ISwaggerProvider>().GetSwagger("v1");
+
+            // The client's generated type is then "string | null", and its pages handle the null.
+            Assert.True(document.Components.Schemas[schema].Properties[property].Nullable);
+        }
+
+        [Theory]
+        [InlineData("ItemMovedEvent", "from")]
+        [InlineData("ItemMovedEvent", "to")]
+        [InlineData("ItemAddedEvent", "to")]
+        [InlineData("ItemNoteEvent", "note")]
         [InlineData("LocationTreeNode", "location")]
         [InlineData("Item", "name")]
-        [InlineData("ItemEvent", "userName")]
+        [InlineData("ItemPutBackEvent", "userName")]
         public void GetSwagger_MarksAPropertyThatIsNeverNullAsNotNullable(string schema, string property)
         {
             OpenApiDocument document = App.Services.GetRequiredService<ISwaggerProvider>().GetSwagger("v1");
@@ -62,6 +86,8 @@ namespace Ordning.Server.Tests.OpenApi
         [InlineData("LocationTreeNode", "location")]
         [InlineData("LocationTreeNode", "children")]
         [InlineData("Item", "lastSeq")]
+        [InlineData("ItemTakenOutEvent", "note")]
+        [InlineData("ItemMovedEvent", "seq")]
         [InlineData("TakeOutItemRequest", "expectedSeq")]
         [InlineData("AddItemNoteRequest", "expectedSeq")]
         [InlineData("PutBackItemRequest", "expectedSeq")]
@@ -79,11 +105,36 @@ namespace Ordning.Server.Tests.OpenApi
         }
 
         [Fact]
-        public void GetSwagger_NamesTheKindsOfItemEventsAsTheDatabaseDoes()
+        public void GetSwagger_DescribesAnItemEventAsOneOfItsKinds_EachNamedAsTheDatabaseDoes()
         {
             OpenApiDocument document = App.Services.GetRequiredService<ISwaggerProvider>().GetSwagger("v1");
 
-            Assert.Equal(new[] { "added", "taken_out", "note", "put_back", "moved" }, document.Components.Schemas["ItemEventKind"].Enum.Select(value => ((OpenApiString)value).Value));
+            // The client's generated ItemEvent is then a union it narrows by kind.
+            OpenApiSchema itemEvent = document.Components.Schemas["ItemEvent"];
+            Assert.Equal(ItemEventKinds.Values.Select(kind => kind.Schema).Order(), itemEvent.OneOf.Select(kind => kind.Reference.Id).Order());
+            Assert.Null(itemEvent.Type);
+            Assert.Empty(itemEvent.Properties);
+            Assert.Empty(itemEvent.Required);
+            Assert.True(itemEvent.AdditionalPropertiesAllowed);
+            Assert.Equal("kind", itemEvent.Discriminator.PropertyName);
+            Assert.Equal(ItemEventKinds.ToDictionary(kind => kind.Key, kind => $"#/components/schemas/{kind.Value.Schema}"), itemEvent.Discriminator.Mapping);
+        }
+
+        [Fact]
+        public void GetSwagger_DescribesEachKindOfItemEventByItsNameFirst_ThenEveryOtherMemberItIsWrittenWith()
+        {
+            OpenApiDocument document = App.Services.GetRequiredService<ISwaggerProvider>().GetSwagger("v1");
+
+            Assert.All(ItemEventKinds, kind =>
+            {
+                OpenApiSchema schema = document.Components.Schemas[kind.Value.Schema];
+                // First, as the serializer writes it.
+                Assert.Equal("kind", schema.Properties.Keys.First());
+                Assert.Equal(kind.Key, ((OpenApiString)Assert.Single(schema.Properties["kind"].Enum)).Value);
+                Assert.Contains("kind", schema.Required);
+                Assert.Equal(MembersOfEveryItemEvent.Concat(kind.Value.OwnMembers).Order(), schema.Properties.Keys.Order());
+                Assert.Empty(schema.AllOf);
+            });
         }
     }
 }

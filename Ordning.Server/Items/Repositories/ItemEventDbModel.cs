@@ -44,41 +44,63 @@ namespace Ordning.Server.Items.Repositories
         /// <exception cref="InvalidOperationException">The row breaks <c>ck_item_event_kind</c>, which the database does not let happen.</exception>
         public ItemEvent ToDomainEvent()
         {
-            ItemEventKind kind = Kind switch
+            // Each kind sets what every event records itself. Those members are required, so a kind that misses one,
+            // or a member added to every event, does not compile until each kind sets it; sharing them would take a
+            // constructor on every event type in place of required members.
+            return Kind switch
             {
-                ItemEventKindNames.Added => ItemEventKind.Added,
-                ItemEventKindNames.TakenOut => ItemEventKind.TakenOut,
-                ItemEventKindNames.Note => ItemEventKind.Note,
-                ItemEventKindNames.PutBack => ItemEventKind.PutBack,
-                ItemEventKindNames.Moved => ItemEventKind.Moved,
+                ItemEventKindNames.Added => new ItemAddedEvent
+                {
+                    Id = Id,
+                    Seq = Seq,
+                    UserName = UserName,
+                    OccurredAt = OccurredAt,
+                    To = ToDestination(),
+                },
+                ItemEventKindNames.TakenOut => new ItemTakenOutEvent
+                {
+                    Id = Id,
+                    Seq = Seq,
+                    UserName = UserName,
+                    OccurredAt = OccurredAt,
+                    Note = Note,
+                },
+                ItemEventKindNames.Note => new ItemNoteEvent
+                {
+                    Id = Id,
+                    Seq = Seq,
+                    UserName = UserName,
+                    OccurredAt = OccurredAt,
+                    Note = Note ?? throw new InvalidOperationException($"Note item event {Id} lacks its note."),
+                },
+                ItemEventKindNames.PutBack => new ItemPutBackEvent
+                {
+                    Id = Id,
+                    Seq = Seq,
+                    UserName = UserName,
+                    OccurredAt = OccurredAt,
+                },
+                ItemEventKindNames.Moved => new ItemMovedEvent
+                {
+                    Id = Id,
+                    Seq = Seq,
+                    UserName = UserName,
+                    OccurredAt = OccurredAt,
+                    From = ToSource(),
+                    To = ToDestination(),
+                },
                 _ => throw new InvalidOperationException($"Item event {Id} has the unknown kind '{Kind}'."),
-            };
-
-            return new ItemEvent
-            {
-                Id = Id,
-                Seq = Seq,
-                Kind = kind,
-                Note = Note,
-                Move = kind == ItemEventKind.Moved ? ToMove() : null,
-                AddedTo = kind == ItemEventKind.Added ? ToDestination() : null,
-                UserName = UserName,
-                OccurredAt = OccurredAt,
             };
         }
 
-        private ItemEventMove ToMove()
+        private ItemEventLocation ToSource()
         {
             if (FromLocationId == null || FromLocationName == null)
             {
-                throw new InvalidOperationException($"Moved item event {Id} lacks the location it was moved from.");
+                throw new InvalidOperationException($"Item event {Id} ({Kind}) lacks the location it came from.");
             }
 
-            return new ItemEventMove
-            {
-                From = new ItemEventLocation { Id = FromLocationId, Name = FromLocationName },
-                To = ToDestination(),
-            };
+            return new ItemEventLocation { Id = FromLocationId, Name = FromLocationName };
         }
 
         private ItemEventLocation ToDestination()

@@ -54,18 +54,18 @@ namespace Ordning.Server.Tests.Repositories
                 IReadOnlyList<ItemEvent> history = (await Rows.Events.GetHistoryAsync(item.Id, session)).Select(row => row.ToDomainEvent()).ToList();
 
                 Assert.Equal(new[] { 5, 4, 3, 2, 1 }, history.Select(itemEvent => itemEvent.Seq));
-                Assert.Equal(new[] { ItemEventKind.PutBack, ItemEventKind.Moved, ItemEventKind.Note, ItemEventKind.TakenOut, ItemEventKind.Added }, history.Select(itemEvent => itemEvent.Kind));
                 Assert.Equal(new[] { "Bea", "Ada", "Bea", "Ada", "Bea" }, history.Select(itemEvent => itemEvent.UserName));
-                Assert.Equal(new string?[] { null, null, "Bea has it", "Lent to Bea", null }, history.Select(itemEvent => itemEvent.Note));
-                Assert.Null(history[0].Move);
-                Assert.Equal(shelf, history[1].Move?.From.Id);
-                Assert.Equal("Shelf", history[1].Move?.From.Name);
-                Assert.Equal("garage-that-was", history[1].Move?.To.Id);
-                Assert.Equal("Old garage", history[1].Move?.To.Name);
-                Assert.Null(history[4].Move);
-                Assert.Equal(shelf, history[4].AddedTo?.Id);
-                Assert.Equal("Shelf", history[4].AddedTo?.Name);
-                Assert.All(history.Take(4), itemEvent => Assert.Null(itemEvent.AddedTo));
+                Assert.IsType<ItemPutBackEvent>(history[0]);
+                ItemMovedEvent moved = Assert.IsType<ItemMovedEvent>(history[1]);
+                Assert.Equal(shelf, moved.From.Id);
+                Assert.Equal("Shelf", moved.From.Name);
+                Assert.Equal("garage-that-was", moved.To.Id);
+                Assert.Equal("Old garage", moved.To.Name);
+                Assert.Equal("Bea has it", Assert.IsType<ItemNoteEvent>(history[2]).Note);
+                Assert.Equal("Lent to Bea", Assert.IsType<ItemTakenOutEvent>(history[3]).Note);
+                ItemAddedEvent added = Assert.IsType<ItemAddedEvent>(history[4]);
+                Assert.Equal(shelf, added.To.Id);
+                Assert.Equal("Shelf", added.To.Name);
                 Assert.All(history, itemEvent => Assert.NotEqual(default, itemEvent.OccurredAt));
             }
         }

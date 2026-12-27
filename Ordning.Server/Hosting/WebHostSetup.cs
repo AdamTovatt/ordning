@@ -37,6 +37,7 @@ namespace Ordning.Server.Hosting
                 options.SupportNonNullableReferenceTypes();
                 options.UseAllOfToExtendReferenceSchemas();
                 options.MapWebAuthnTypes();
+                options.SchemaFilter<JsonPolymorphismSchemaFilter>();
                 options.SchemaFilter<UserRoleSchemaFilter>();
             });
 

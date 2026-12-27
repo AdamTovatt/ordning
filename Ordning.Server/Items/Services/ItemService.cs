@@ -4,7 +4,7 @@ using Ordning.Server.Items.Exceptions;
 using Ordning.Server.Items.Models;
 using Ordning.Server.Items.Photos;
 using Ordning.Server.Items.Repositories;
-using Ordning.Server.Users.Models;
+using Ordning.Server.Locations.Repositories;
 
 namespace Ordning.Server.Items.Services
 {
@@ -18,8 +18,7 @@ namespace Ordning.Server.Items.Services
         private const int MaxSearchLimit = 100;
 
         private readonly IItemRepository _itemRepository;
-        private readonly IItemEventRepository _itemEventRepository;
-        private readonly ItemEventRecording _recording;
+        private readonly ItemHistoryWriterFactory _historyWriters;
         private readonly ItemPlacement _placement;
         private readonly ItemMapper _mapper;
         private readonly IDbSessionFactory _sessionFactory;
@@ -30,8 +29,7 @@ namespace Ordning.Server.Items.Services
         /// Initializes a new instance of the <see cref="ItemService"/> class.
         /// </summary>
         /// <param name="itemRepository">The item repository for database access.</param>
-        /// <param name="itemEventRepository">The items' histories, which creating an item starts.</param>
-        /// <param name="recording">Who adds an item, and the location it is added to, as its history records them.</param>
+        /// <param name="historyWriters">Makes the writer creating an item starts its history through.</param>
         /// <param name="placement">Which locations items can be created in.</param>
         /// <param name="mapper">Turns the items read into the items answered with.</param>
         /// <param name="sessionFactory">Opens the transaction each write command runs in.</param>
@@ -39,8 +37,7 @@ namespace Ordning.Server.Items.Services
         /// <param name="photoUrlSigner">Verifies the URLs a browser gets a photo from.</param>
         public ItemService(
             IItemRepository itemRepository,
-            IItemEventRepository itemEventRepository,
-            ItemEventRecording recording,
+            ItemHistoryWriterFactory historyWriters,
             ItemPlacement placement,
             ItemMapper mapper,
             IDbSessionFactory sessionFactory,
@@ -48,8 +45,7 @@ namespace Ordning.Server.Items.Services
             IPhotoUrlSigner photoUrlSigner)
         {
             _itemRepository = itemRepository;
-            _itemEventRepository = itemEventRepository;
-            _recording = recording;
+            _historyWriters = historyWriters;
             _placement = placement;
             _mapper = mapper;
             _sessionFactory = sessionFactory;
@@ -83,8 +79,8 @@ namespace Ordning.Server.Items.Services
         {
             await using (IDbSession session = await _sessionFactory.CreateSessionWithTransactionAsync())
             {
-                User actor = await _recording.GetActorAsync(actorId, session);
-                ItemEventLocation addedTo = ItemEventRecording.AsRecorded(await _placement.RequireCanHoldItemsAsync(locationId, session));
+                ItemHistoryWriter history = await _historyWriters.CreateAsync(actorId, session);
+                LocationDbModel location = await _placement.RequireCanHoldItemsAsync(locationId, session);
 
                 ItemDbModel created = await _itemRepository.CreateAsync(
                     id: Guid.NewGuid(),
@@ -94,7 +90,7 @@ namespace Ordning.Server.Items.Services
                     properties: properties,
                     session: session);
 
-                await _itemEventRepository.AppendAddedAsync(created.Id, addedTo, actor, session);
+                await history.AppendAddedAsync(created, location);
 
                 // Read again for the history's one event, which the insert's row was read before. The item is in
                 // this transaction alone until the commit, so it is still there to read.

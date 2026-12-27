@@ -6,9 +6,8 @@ import { Section } from './Section';
 
 type Item = components['schemas']['Item'];
 type ItemEvent = components['schemas']['ItemEvent'];
-type ItemEventKind = components['schemas']['ItemEventKind'];
 
-const KINDS: Record<ItemEventKind, { title: string; icon: ReactNode }> = {
+const KINDS: Record<ItemEvent['kind'], { title: string; icon: ReactNode }> = {
   added: { title: 'Added', icon: <IconPackageImport size={18} /> },
   taken_out: { title: 'Taken out', icon: <IconPackageExport size={18} /> },
   note: { title: 'New note', icon: <IconNote size={18} /> },
@@ -16,12 +15,30 @@ const KINDS: Record<ItemEventKind, { title: string; icon: ReactNode }> = {
   moved: { title: 'Moved', icon: <IconArrowsMove size={18} /> },
 };
 
-/** Where an event took the item: from and to for a move, to for an `added` event; null for the other kinds. */
-function whereTo(itemEvent: ItemEvent): string | null {
-  if (itemEvent.move) {
-    return `From ${itemEvent.move.from.name} to ${itemEvent.move.to.name}`;
+/**
+ * What an event records beyond what happened, when and who: where it took the item, or its note if it has one. It
+ * compiles only while it names every kind.
+ */
+function EventDetail({ itemEvent }: { itemEvent: ItemEvent }) {
+  switch (itemEvent.kind) {
+    case 'added':
+      return <EventWhere where={`To ${itemEvent.to.name}`} />;
+    case 'moved':
+      return <EventWhere where={`From ${itemEvent.from.name} to ${itemEvent.to.name}`} />;
+    case 'taken_out':
+    case 'note':
+      return itemEvent.note && (
+        <p className="text-[var(--color-fg)] opacity-80 text-sm whitespace-pre-wrap break-words">{itemEvent.note}</p>
+      );
+    case 'put_back':
+      return null;
+    default:
+      return itemEvent satisfies never;
   }
-  return itemEvent.addedTo ? `To ${itemEvent.addedTo.name}` : null;
+}
+
+function EventWhere({ where }: { where: string }) {
+  return <div className="text-[var(--color-fg)] opacity-80 text-sm">{where}</div>;
 }
 
 /**
@@ -67,24 +84,18 @@ export function ItemHistorySection({ item }: { item: Item }) {
         <div className="text-[var(--color-fg)] opacity-60 text-sm">Not taken out or moved yet</div>
       ) : (
         <ol className="divide-y divide-[var(--color-border)]">
-          {events.map((itemEvent) => {
-            const where = whereTo(itemEvent);
-            return (
-              <li key={itemEvent.id} className="py-3 first:pt-0 last:pb-0 space-y-1">
-                <div className="flex items-center gap-2 text-[var(--color-fg)] font-medium">
-                  <span className="opacity-60">{KINDS[itemEvent.kind].icon}</span>
-                  <span>{KINDS[itemEvent.kind].title}</span>
-                </div>
-                {where && <div className="text-[var(--color-fg)] opacity-80 text-sm">{where}</div>}
-                {itemEvent.note && (
-                  <p className="text-[var(--color-fg)] opacity-80 text-sm whitespace-pre-wrap break-words">{itemEvent.note}</p>
-                )}
-                <div className="text-[var(--color-fg)] opacity-50 text-xs">
-                  {new Date(itemEvent.occurredAt).toLocaleString()} · {itemEvent.userName}
-                </div>
-              </li>
-            );
-          })}
+          {events.map((itemEvent) => (
+            <li key={itemEvent.id} className="py-3 first:pt-0 last:pb-0 space-y-1">
+              <div className="flex items-center gap-2 text-[var(--color-fg)] font-medium">
+                <span className="opacity-60">{KINDS[itemEvent.kind].icon}</span>
+                <span>{KINDS[itemEvent.kind].title}</span>
+              </div>
+              <EventDetail itemEvent={itemEvent} />
+              <div className="text-[var(--color-fg)] opacity-50 text-xs">
+                {new Date(itemEvent.occurredAt).toLocaleString()} · {itemEvent.userName}
+              </div>
+            </li>
+          ))}
         </ol>
       )}
     </Section>

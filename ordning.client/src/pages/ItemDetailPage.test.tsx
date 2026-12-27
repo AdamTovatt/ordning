@@ -17,7 +17,7 @@ const attic = { ...shelf, id: 'attic', name: 'Attic' };
 // The item as the server answers it at each step of its history: each write moves its lastSeq on by one.
 const takenOutAt = '2026-12-18T09:30:00Z';
 const outItem = anItem({ takeOut: { takenOutAt, note: 'Lent to Bea' }, lastSeq: 1 });
-const takenOut = anEvent(1, 'taken_out', { note: 'Lent to Bea', occurredAt: takenOutAt });
+const takenOut = anEvent(1, { kind: 'taken_out', note: 'Lent to Bea', occurredAt: takenOutAt });
 const backItem = anItem({ lastSeq: 2 });
 
 describe('ItemDetailPage', () => {
@@ -139,7 +139,7 @@ describe('ItemDetailPage', () => {
     const seen = renderPage({
       [ITEM_PATH]: [json(200, outItem)],
       [`${ITEM_PATH}/put-back`]: [json(200, backItem)],
-      [HISTORY_PATH]: [json(200, [takenOut]), json(200, [anEvent(2, 'put_back'), takenOut])],
+      [HISTORY_PATH]: [json(200, [takenOut]), json(200, [anEvent(2, { kind: 'put_back' }), takenOut])],
     });
 
     const banner = await screen.findByRole('region', { name: 'Taken out' });
@@ -161,7 +161,7 @@ describe('ItemDetailPage', () => {
     const seen = renderPage({
       [ITEM_PATH]: [json(200, outItem)],
       [`${ITEM_PATH}/notes`]: [json(200, noted)],
-      [HISTORY_PATH]: [json(200, [takenOut]), json(200, [anEvent(2, 'note', { note: 'Bea has it until Friday' }), takenOut])],
+      [HISTORY_PATH]: [json(200, [takenOut]), json(200, [anEvent(2, { kind: 'note', note: 'Bea has it until Friday' }), takenOut])],
     });
 
     await userEvent.click(within(await screen.findByRole('region', { name: 'Taken out' })).getByRole('button', { name: 'New note' }));
@@ -180,7 +180,7 @@ describe('ItemDetailPage', () => {
     const seen = renderPage({
       [ITEM_PATH]: [json(200, outItem), json(200, backItem)],
       [`${ITEM_PATH}/put-back`]: [json(409, { message: 'Someone else changed this item since you last saw it. Check it and try again.' })],
-      [HISTORY_PATH]: [json(200, [takenOut]), json(200, [anEvent(2, 'put_back', { userName: 'Bea' }), takenOut])],
+      [HISTORY_PATH]: [json(200, [takenOut]), json(200, [anEvent(2, { kind: 'put_back', userName: 'Bea' }), takenOut])],
     });
 
     await userEvent.click(within(await screen.findByRole('region', { name: 'Taken out' })).getByRole('button', { name: 'Put back' }));
@@ -261,7 +261,7 @@ describe('ItemDetailPage', () => {
     renderPage({
       [ITEM_PATH]: [json(200, inItem), json(200, anItem({ lastSeq: 2 }))],
       [`${ITEM_PATH}/take-out`]: [json(409, { message: 'Someone else changed this item since you last saw it. Check it and try again.' })],
-      [HISTORY_PATH]: [json(200, []), json(200, [anEvent(2, 'put_back', { userName: 'Bea' }), anEvent(1, 'taken_out', { userName: 'Bea' })])],
+      [HISTORY_PATH]: [json(200, []), json(200, [anEvent(2, { kind: 'put_back', userName: 'Bea' }), anEvent(1, { kind: 'taken_out', note: null, userName: 'Bea' })])],
     });
 
     await userEvent.click(await screen.findByRole('button', { name: 'Take out' }));
@@ -279,7 +279,7 @@ describe('ItemDetailPage', () => {
       [ITEM_PATH]: [json(200, inItem), json(200, outItem)],
       [`${ITEM_PATH}/take-out`]: [json(409, { message: 'Someone else changed this item since you last saw it. Check it and try again.' })],
       [`${ITEM_PATH}/put-back`]: [json(200, backItem)],
-      [HISTORY_PATH]: [json(200, []), json(200, [takenOut]), json(200, [anEvent(2, 'put_back'), takenOut])],
+      [HISTORY_PATH]: [json(200, []), json(200, [takenOut]), json(200, [anEvent(2, { kind: 'put_back' }), takenOut])],
     });
 
     await userEvent.click(await screen.findByRole('button', { name: 'Take out' }));
@@ -296,7 +296,7 @@ describe('ItemDetailPage', () => {
     renderPage({
       [ITEM_PATH]: [json(200, outItem), json(200, anItem({ takeOut: { takenOutAt, note: 'Bea has it' }, lastSeq: 2 }))],
       [`${ITEM_PATH}/notes`]: [json(409, { message: 'Someone else changed this item since you last saw it. Check it and try again.' })],
-      [HISTORY_PATH]: [json(200, [takenOut]), json(200, [anEvent(2, 'note', { note: 'Bea has it', userName: 'Bea' }), takenOut])],
+      [HISTORY_PATH]: [json(200, [takenOut]), json(200, [anEvent(2, { kind: 'note', note: 'Bea has it', userName: 'Bea' }), takenOut])],
     });
 
     await userEvent.click(within(await screen.findByRole('region', { name: 'Taken out' })).getByRole('button', { name: 'New note' }));
@@ -318,13 +318,15 @@ describe('ItemDetailPage', () => {
   });
 
   it('lists the history newest first: what happened, the note or the locations, when, and who', async () => {
-    const moved = anEvent(3, 'moved', {
-      move: { from: { id: 'garage-shelf', name: 'Garage shelf' }, to: { id: 'attic', name: 'Attic' } },
+    const moved = anEvent(3, {
+      kind: 'moved',
+      from: { id: 'garage-shelf', name: 'Garage shelf' },
+      to: { id: 'attic', name: 'Attic' },
       userName: 'Bea',
     });
     renderPage({
       [ITEM_PATH]: [json(200, inItem)],
-      [HISTORY_PATH]: [json(200, [moved, anEvent(2, 'put_back'), takenOut])],
+      [HISTORY_PATH]: [json(200, [moved, anEvent(2, { kind: 'put_back' }), takenOut])],
     });
 
     await waitFor(() => expect(historyEntries()).toHaveLength(3));

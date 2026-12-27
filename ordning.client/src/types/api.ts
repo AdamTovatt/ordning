@@ -2090,32 +2090,74 @@ export interface components {
             /** Format: int32 */
             lastSeq: number;
         };
-        ItemEvent: {
+        ItemAddedEvent: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "added";
             /** Format: uuid */
             id: string;
             /** Format: int32 */
             seq: number;
-            kind: components["schemas"]["ItemEventKind"];
-            note: string | null;
-            move: components["schemas"]["ItemEventMove"] | null;
-            addedTo: components["schemas"]["ItemEventLocation"] | null;
             userName: string;
             /** Format: date-time */
             occurredAt: string;
+            to: components["schemas"]["ItemEventLocation"];
         };
-        /** @enum {string} */
-        ItemEventKind: "added" | "taken_out" | "note" | "put_back" | "moved";
+        ItemEvent: components["schemas"]["ItemAddedEvent"] | components["schemas"]["ItemTakenOutEvent"] | components["schemas"]["ItemNoteEvent"] | components["schemas"]["ItemPutBackEvent"] | components["schemas"]["ItemMovedEvent"];
         ItemEventLocation: {
             id: string;
             name: string;
         };
-        ItemEventMove: {
+        ItemMovedEvent: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "moved";
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            seq: number;
+            userName: string;
+            /** Format: date-time */
+            occurredAt: string;
             from: components["schemas"]["ItemEventLocation"];
             to: components["schemas"]["ItemEventLocation"];
+        };
+        ItemNoteEvent: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "note";
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            seq: number;
+            userName: string;
+            /** Format: date-time */
+            occurredAt: string;
+            note: string;
         };
         ItemPhoto: {
             thumbnailUrl: string;
             previewUrl: string;
+        };
+        ItemPutBackEvent: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "put_back";
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            seq: number;
+            userName: string;
+            /** Format: date-time */
+            occurredAt: string;
         };
         ItemSearchResponse: {
             results: components["schemas"]["Item"][];
@@ -2130,6 +2172,21 @@ export interface components {
         ItemTakeOut: {
             /** Format: date-time */
             takenOutAt: string;
+            note: string | null;
+        };
+        ItemTakenOutEvent: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "taken_out";
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            seq: number;
+            userName: string;
+            /** Format: date-time */
+            occurredAt: string;
             note: string | null;
         };
         Location: {
@@ -2268,6 +2325,10 @@ type ReadonlyArray<T> = [
 ] extends [
     unknown[]
 ] ? Readonly<Exclude<T, undefined>> : Readonly<Exclude<T, undefined>[]>;
-export const itemEventKindValues: ReadonlyArray<components["schemas"]["ItemEventKind"]> = ["added", "taken_out", "note", "put_back", "moved"];
+export const itemAddedEventKindValues: ReadonlyArray<components["schemas"]["ItemAddedEvent"]["kind"]> = ["added"];
+export const itemMovedEventKindValues: ReadonlyArray<components["schemas"]["ItemMovedEvent"]["kind"]> = ["moved"];
+export const itemNoteEventKindValues: ReadonlyArray<components["schemas"]["ItemNoteEvent"]["kind"]> = ["note"];
+export const itemPutBackEventKindValues: ReadonlyArray<components["schemas"]["ItemPutBackEvent"]["kind"]> = ["put_back"];
+export const itemTakenOutEventKindValues: ReadonlyArray<components["schemas"]["ItemTakenOutEvent"]["kind"]> = ["taken_out"];
 export const userRoleValues: ReadonlyArray<components["schemas"]["UserRole"]> = ["admin", "write"];
 export type operations = Record<string, never>;

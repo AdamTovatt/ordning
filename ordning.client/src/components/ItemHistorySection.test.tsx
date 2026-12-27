@@ -24,8 +24,8 @@ describe('ItemHistorySection', () => {
   it('reads the history again when the item comes back with a new last seq, and not when only the rest of it does', async () => {
     const seen = fakeServer({
       [HISTORY_PATH]: [
-        json(200, [anEvent(1, 'taken_out', { note: 'Lent to Bea' })]),
-        json(200, [anEvent(2, 'put_back'), anEvent(1, 'taken_out', { note: 'Lent to Bea' })]),
+        json(200, [anEvent(1, { kind: 'taken_out', note: 'Lent to Bea' })]),
+        json(200, [anEvent(2, { kind: 'put_back' }), anEvent(1, { kind: 'taken_out', note: 'Lent to Bea' })]),
       ],
     });
     const { rerender } = render(<ItemHistorySection item={item} />);
@@ -41,8 +41,8 @@ describe('ItemHistorySection', () => {
   });
 
   it("shows an item's added event as its last row: where it was added to, then when and by whom", async () => {
-    const added = anEvent(1, 'added', { addedTo: { id: 'garage-shelf', name: 'Garage shelf' } });
-    const moved = anEvent(2, 'moved', { move: { from: { id: 'garage-shelf', name: 'Garage shelf' }, to: { id: 'attic', name: 'Attic' } } });
+    const added = anEvent(1, { kind: 'added', to: { id: 'garage-shelf', name: 'Garage shelf' } });
+    const moved = anEvent(2, { kind: 'moved', from: { id: 'garage-shelf', name: 'Garage shelf' }, to: { id: 'attic', name: 'Attic' } });
     fakeServer({ [HISTORY_PATH]: [json(200, [moved, added])] });
 
     render(<ItemHistorySection item={{ ...item, lastSeq: 2 }} />);

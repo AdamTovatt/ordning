@@ -32,7 +32,7 @@ namespace Ordning.Server.Tests.Services
             Service = new ItemHistoryService(
                 Rows.Items,
                 Rows.Events,
-                new ItemEventRecording(new UserRepository(TestDatabaseManager.DataSource, SessionFactory)),
+                new ItemHistoryWriterFactory(new UserRepository(TestDatabaseManager.DataSource, SessionFactory), Rows.Events),
                 locations,
                 new ItemPlacement(locations),
                 // The items here have no photos, so nothing signs one.
@@ -140,13 +140,14 @@ namespace Ordning.Server.Tests.Services
             Assert.Equal(4, putBack.LastSeq);
 
             IReadOnlyList<ItemEvent> history = await Service.GetItemHistoryAsync(itemId);
-            Assert.Equal(new[] { ItemEventKind.PutBack, ItemEventKind.Moved, ItemEventKind.Note, ItemEventKind.TakenOut }, history.Select(itemEvent => itemEvent.Kind));
+            Assert.Equal(new[] { typeof(ItemPutBackEvent), typeof(ItemMovedEvent), typeof(ItemNoteEvent), typeof(ItemTakenOutEvent) }, history.Select(itemEvent => itemEvent.GetType()));
             Assert.Equal(new[] { 4, 3, 2, 1 }, history.Select(itemEvent => itemEvent.Seq));
             Assert.All(history, itemEvent => Assert.Equal("Ada", itemEvent.UserName));
-            Assert.Equal(shelf, history[1].Move?.From.Id);
-            Assert.Equal("Shelf", history[1].Move?.From.Name);
-            Assert.Equal(garage, history[1].Move?.To.Id);
-            Assert.Equal("Garage", history[1].Move?.To.Name);
+            ItemMovedEvent movedEvent = Assert.IsType<ItemMovedEvent>(history[1]);
+            Assert.Equal(shelf, movedEvent.From.Id);
+            Assert.Equal("Shelf", movedEvent.From.Name);
+            Assert.Equal(garage, movedEvent.To.Id);
+            Assert.Equal("Garage", movedEvent.To.Name);
         }
 
         [Fact]
