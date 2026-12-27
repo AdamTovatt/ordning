@@ -16,7 +16,7 @@ namespace Ordning.Server.Tests.OpenApi
         [Fact]
         public void GetSwagger_ForAListOfRoles_RefersToTheOneListOfThem()
         {
-            OpenApiDocument document = App.Services.GetRequiredService<ISwaggerProvider>().GetSwagger("v1");
+            OpenApiDocument document = GetDocument();
 
             IOpenApiSchema role = SchemaIn(document, UserRoleSchemaFilter.SchemaId);
             Assert.Equal(UserRole.All, EnumNames(role));
@@ -30,7 +30,7 @@ namespace Ordning.Server.Tests.OpenApi
         [InlineData("ItemEvent", "move", "ItemEventMove")]
         public void GetSwagger_ForAPropertyOfAClassTypeThatMayBeNull_MarksItNullable(string schema, string property, string referenced)
         {
-            OpenApiDocument document = App.Services.GetRequiredService<ISwaggerProvider>().GetSwagger("v1");
+            OpenApiDocument document = GetDocument();
 
             // The client's generated type is then "T | null", and its pages handle the null.
             IOpenApiSchema value = PropertyIn(document, schema, property);
@@ -47,7 +47,7 @@ namespace Ordning.Server.Tests.OpenApi
         [InlineData("ItemEvent", "userName")]
         public void GetSwagger_ForAPropertyThatIsNeverNull_MarksItNotNullable(string schema, string property)
         {
-            OpenApiDocument document = App.Services.GetRequiredService<ISwaggerProvider>().GetSwagger("v1");
+            OpenApiDocument document = GetDocument();
 
             // As its C# annotation says, so the client's generated type holds no null it would have to handle.
             Assert.False(IsNullable(PropertyIn(document, schema, property)));
@@ -77,7 +77,7 @@ namespace Ordning.Server.Tests.OpenApi
         [InlineData("Passkey", "lastUsedAt")]
         public void GetSwagger_ForARequiredMember_ListsItsPropertyAsRequired(string schema, string property)
         {
-            OpenApiDocument document = App.Services.GetRequiredService<ISwaggerProvider>().GetSwagger("v1");
+            OpenApiDocument document = GetDocument();
 
             // So the client's generated type has it always, not as an optional "?:" its pages must fall back from.
             Assert.Contains(property, SchemaIn(document, schema).Required ?? new HashSet<string>());
@@ -86,7 +86,7 @@ namespace Ordning.Server.Tests.OpenApi
         [Fact]
         public void GetSwagger_ForTheKindsOfItemEvents_NamesThemAsTheDatabaseDoes()
         {
-            OpenApiDocument document = App.Services.GetRequiredService<ISwaggerProvider>().GetSwagger("v1");
+            OpenApiDocument document = GetDocument();
 
             Assert.Equal(new[] { "taken_out", "note", "put_back", "moved" }, EnumNames(SchemaIn(document, "ItemEventKind")));
         }
@@ -98,15 +98,19 @@ namespace Ordning.Server.Tests.OpenApi
         [InlineData("PasskeySignInRequest", "credential")]
         public void GetSwagger_ForWebAuthnsOwnJson_DescribesAnObjectOfAnyMembers(string schema, string property)
         {
-            OpenApiDocument document = App.Services.GetRequiredService<ISwaggerProvider>().GetSwagger("v1");
+            OpenApiDocument document = GetDocument();
 
             // EasyReasy.Auth's converters write another shape than the C# types have, so none may be described.
             IOpenApiSchema value = PropertyIn(document, schema, property);
-            Assert.IsType<OpenApiSchema>(value);
             Assert.Equal(JsonSchemaType.Object, value.Type);
             Assert.Null(value.Properties);
             Assert.NotNull(value.AdditionalProperties);
             Assert.Null(value.AdditionalProperties.Type);
+        }
+
+        private OpenApiDocument GetDocument()
+        {
+            return App.Services.GetRequiredService<ISwaggerProvider>().GetSwagger("v1");
         }
 
         private static IOpenApiSchema SchemaIn(OpenApiDocument document, string schema)

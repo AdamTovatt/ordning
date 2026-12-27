@@ -26,7 +26,7 @@ What it should and should not do is in [spec.md](spec.md).
 
 ## Running it
 
-You need the .NET 10 SDK, Node.js 20.19 or later (or 22.12 or later) with npm, and Docker or a PostgreSQL of
+You need the .NET 10 SDK, Node.js 20.19 to 20.x, or 22.12 or later, with npm, and Docker or a PostgreSQL of
 your own.
 
 1. **The database.** `setup_test_db.sh` starts PostgreSQL in Docker on port 5432, as `postgres-test`. Once it has

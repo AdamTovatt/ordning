@@ -34,8 +34,8 @@ locations take items is Items' rule ([Items](../Items/Items.md#items-items)).
 | `GET /api/Location/{id}` | signed in | One location; 404 for no such location. |
 | `GET /api/Location/{id}/children`, `GET /api/Location/{id}/path` | signed in | Its child locations; the locations from the root down to it. Both are empty for no such location. |
 | `GET /api/Location/search?q=&offset=&limit=` | signed in | Locations that match, best first; every location when `q` is empty. 400 for a page out of range (`limit` is 1 to 100). |
-| `POST /api/Location` | write, admin | Makes a location (201). 400 for an id in use or a parent that does not exist. |
-| `PUT /api/Location/{id}` | write, admin | Sets its name, description and parent, all three: one left out is cleared, and the name is required. 400 for no such location, a parent that does not exist, or one that would make a circle. |
+| `POST /api/Location` | write, admin | `{ id, name, description?, parentLocationId? }`: makes a location (201). 400 for an id in use or a parent that does not exist. |
+| `PUT /api/Location/{id}` | write, admin | `{ name, description?, parentLocationId? }`: sets its name, description and parent, all three: one left out is cleared, and the name is required. 400 for no such location, a parent that does not exist, or one that would make a circle. |
 | `DELETE /api/Location/{id}` | write, admin | Deletes it (204). 404 for no such location, 400 while it has child locations or items. |
 
 Unlike the other domains, Locations refuses with `ArgumentException`, `InvalidOperationException` and

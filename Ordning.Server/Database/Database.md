@@ -30,7 +30,7 @@ list, or a parameter's name with `nameof`.
 order and all in one transaction, so a failure leaves the database as it was. It runs before the web host starts
 and before a [user command](../Users/Users.md#the-user-commands). A failed migration stops either one.
 
-- **Name**: the next number and what it does, `008_AddItemColor.sql`.
+- **Name**: the next number, in three digits, and what it does: `NNN_AddItemColor.sql`.
 - **One per feature.** While its branch is not merged, change the migration itself instead of adding a second. A
   database that has already run it does not run it again, so make the local one anew.
 - **Never change one that is on `master`.** Databases have run it.
